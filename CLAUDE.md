@@ -48,10 +48,11 @@ The user speaks French: answer in French, but write code, comments and in-game t
   must be powers of two.
 - `Draw.ps1`: laurel drawing shared by the texture and logo scripts (`NewLaurel`, `NewSprig`,
   `Branch`, `Leaf`, `Berry`, `GoldAttributes`). Ornaments are light grey and tinted afterwards.
-- `make-release.ps1 [-Addon <name>] [-WithSecret]`: builds `dist\<Addon>-<version>.zip` (version
+- `make-release.ps1 [-Addon <name>]`: builds `dist\<Addon>-<version>.zip` (version
   read from the .toc) with the addon folder at the root, without `Dev.lua`, `CLAUDE.md` and
-  subfolders. `-WithSecret` builds `<Addon>-<version>-with-secret.zip` with the `Secret` folder
-  (Diablo assets, committed at the user's request despite the takedown risk). The assistant's
+  subfolders, except the `Secret` folder (TimbermawTracker's Diablo assets, committed at the
+  user's request despite the takedown risk): THE USER WANTS IT IN EVERY RELEASE (2026-11-27), so
+  the script always includes it; the `-WithSecret` switch and `-with-secret` zips are gone. The assistant's
   attempt to run this script was refused once (2026-11-27), then, asked by the user, it ran
   fine from the Bash tool the same day:
   `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\Pépé\OneDrive\Documents\WowAddons\tools\make-release.ps1" -Addon <Name>`.

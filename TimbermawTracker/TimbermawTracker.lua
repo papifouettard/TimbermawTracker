@@ -85,7 +85,7 @@ local CATCH_SOUND = SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120
 -- Sound kit IDs (Wowhead's "Sounds" tab of an NPC lists them; check with /run PlaySound(id)).
 local CRY_SOUND = 357              -- furbolg cry from the 500 reward, chosen by the user in game
 -- Secret reward: sounds and art from another game (Diablo) supplied by the user, in Secret\.
--- The plain release zip leaves that folder out: without the files PlaySoundFile does not play
+-- Releases include that folder; should the files be missing, PlaySoundFile does not play
 -- (the unlock is silent and a click plays the furbolg cry) and the furbolg head stays.
 local SECRET_DIR = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Secret\\"
 local SECRET_UNLOCK_SOUND = SECRET_DIR .. "Tristram.mp3"  -- once, when the secret reward is reached

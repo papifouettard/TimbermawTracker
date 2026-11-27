@@ -1,10 +1,9 @@
-param([string]$Addon = "TimbermawTracker", [switch]$WithSecret)
+param([string]$Addon = "TimbermawTracker")
 # Builds dist\<Addon>-<version>.zip, ready to upload to CurseForge: the addon folder at the root
 # of the archive, without Dev.lua and without its line in the .toc, so the release has no
 # development commands, and without the assistant notes (CLAUDE.md). Only the files at the top of
-# the addon folder are copied, so subfolders such as TimbermawTracker\Secret (Diablo sounds and
-# art) stay out.
-# -WithSecret builds dist\<Addon>-<version>-with-secret.zip instead, with the Secret folder.
+# the addon folder are copied, plus its Secret folder when it has one (TimbermawTracker's Diablo
+# sounds and art): the user wants it in every release.
 
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression
@@ -21,12 +20,9 @@ $target = Join-Path $stage $Addon
 New-Item -ItemType Directory -Path $target | Out-Null
 $devOnly = @("Dev.lua", "CLAUDE.md")
 Get-ChildItem $source -File | Where-Object { $devOnly -notcontains $_.Name } | Copy-Item -Destination $target
-$suffix = ""
-if ($WithSecret) {
-    $secret = Join-Path $source "Secret"
-    if (-not (Test-Path $secret)) { throw "No Secret folder in $source" }
+$secret = Join-Path $source "Secret"
+if (Test-Path $secret) {
     Copy-Item -LiteralPath $secret -Destination $target -Recurse
-    $suffix = "-with-secret"
 }
 
 $tocLines = [System.IO.File]::ReadAllLines((Join-Path $target "$Addon.toc"))
@@ -35,7 +31,7 @@ $kept = $tocLines | Where-Object { $_ -ne "Dev.lua" -and $_ -notmatch '^# Dev\.l
 
 $dist = Join-Path $root "dist"
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
-$zip = Join-Path $dist "$Addon-$version$suffix.zip"
+$zip = Join-Path $dist "$Addon-$version.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 # Entries are added one by one so their paths use "/": Windows PowerShell's CreateFromDirectory
 # writes "\", which CurseForge and non-Windows unzip tools read as part of the file name.

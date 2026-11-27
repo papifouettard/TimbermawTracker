@@ -119,7 +119,7 @@ it is here.
   Bovine (`Bovine.tga`, `BOVINE`, `BOVINE_SCALE` 1.5 times the head) replaces the furbolg head
   before the virtual kills line. They are Blizzard assets: at first kept out of git, then
   committed to the public repository on 2026-11-27 at the user's request, who accepts the risk
-  of a takedown. The plain release zip still leaves `Secret\` out (`-WithSecret` adds it).
+  of a takedown. Every release zip includes `Secret\` (user's rule, 2026-11-27).
   Without the files `PlaySoundFile` returns false and the 357 cry plays, and `SetTexture`
   returns false and the head stays (both return values unverified on this client). The secret is kept
   out of `/grume rewards`, of the "next reward at" text and of the README until reached; then

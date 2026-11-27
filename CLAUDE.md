@@ -33,7 +33,10 @@ The user speaks French: answer in French, but write code, comments and in-game t
 - Install: copy the addon folder into `World of Warcraft\<client folder>\Interface\AddOns\`.
   On this machine: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`.
   The `deploy-addon` skill (`.claude/skills/`) does it: the assistant installs an addon for an
-  in-game test by itself, then tells the user to `/reload` or restart.
+  in-game test by itself, then tells the user to `/reload` or restart. A test build always goes
+  to `AddOns\<Name>-test` (user's rule, 2026-11-27), next to the release build in
+  `AddOns\<Name>`; only one of the two may be enabled at a time, and each keeps its own saved
+  variables.
 - Each addon has its own `CLAUDE.md` describing what exists: read it before changing the addon.
 
 ## Tools (`tools/`, Windows PowerShell 5.1)

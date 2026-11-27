@@ -55,16 +55,18 @@ local DRAGON_CROP = { 146 / 256, 1, 0, 100 / 128 }
 local DRAGON_SIZE = { 110, 100 }
 local PORTRAIT = { x = 4, y = -12, size = 64 }
 
--- Virtual kills: a small furbolg runs under the window now and then, and a click on it counts
--- one. Unverified in game: the model, its facing, its animations, the sizes and offsets.
+-- Virtual kills: a small furbolg pops up anywhere on the screen now and then and runs a stretch,
+-- and a click on it counts one. Unverified in game: the model, its facing, its animations, the
+-- sizes and offsets.
 local FURBOLG_NPC_ID = 7153        -- Deadwood Warrior, shown with PlayerModel:SetCreature
 local RUN_DELAY = { 15, 50 }       -- seconds before the next furbolg
-local RUN_TIME = { 1, 10 }         -- seconds it takes to cross the window
+local RUN_TIME = { 1, 10 }         -- seconds a run lasts
+local RUN_DISTANCE = 360           -- pixels a run covers (about the old crossing below the window)
 local RUNNER_SIZE = 56
-local RUNNER_Y = -4                -- top of the runner, below the bottom edge of the window
 local FACING_RIGHT = math.pi / 2   -- model facing when running to the right; flip if it runs backwards
 local ANIM = { stand = 0, death = 1, run = 5, roar = 55, sit = 97 } -- AnimationData IDs
-local GOLDEN_CHANCE = 1 / 20
+local GOLDEN_ODDS = 6              -- one run in GOLDEN_ODDS is golden, at random (user's choice)
+local GOLDEN_SOUND = 3175          -- plays when a golden furbolg pops up, chosen by the user in game
 local GOLDEN_KILLS = 10            -- virtual kills for a golden furbolg
 local PAW_TEXTURE = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Paw" -- tools/make-paw.ps1
 local PAW_STEP = 14                -- pixels between two paw prints
@@ -93,7 +95,7 @@ local BOVINE = { texture = SECRET_DIR .. "Bovine", frames = 10, perRow = 4, cell
 -- window shows the last one unlocked, in its item quality color.
 local REWARDS = {
     { kills = 10,   key = "paws",         text = "paw prints behind the running furbolg" },
-    { kills = 25,   key = "golden",       text = "golden furbolgs (1 in 20, worth 10)" },
+    { kills = 25,   key = "golden",       text = "golden furbolgs (1 in " .. GOLDEN_ODDS .. ", worth " .. GOLDEN_KILLS .. ")" },
     { kills = 50,   key = "spotter",      text = "a furbolg head", title = "Furbolg Spotter", color = "1eff00" },
     { kills = 100,  key = "companion",    text = "a furbolg companion sitting on the window", title = "Furbolg Tracker", color = "1eff00" },
     { kills = 200,  key = "felwood",      text = "the Felwood theme (/grume theme felwood)", title = "Deadwood Hunter", color = "0070dd" },
@@ -116,7 +118,7 @@ local THEMES = {
 }
 local PARTICLES = 12
 
-local DEFAULTS = { cap = "revered", diplo = 0, shown = true, virtualKills = 0 }
+local DEFAULTS = { cap = "revered", diplo = 0, shown = true, virtualKills = 0, pop = true }
 
 local GetCount = (C_Item and C_Item.GetItemCount) or GetItemCount
 local GetIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
@@ -283,8 +285,7 @@ end
 -- Text width: the default, or what the player set with the resize grip (db.width), within
 -- TEXT_WIDTH_BOUNDS. Resizing is responsive: the font and the furbolg head scale with the width,
 -- so the lines wrap the same way at any size, and the height always fits the text. The window
--- adds its padding around the text. A wider window makes the runners faster, since a run lasts
--- RUN_TIME whatever the width.
+-- adds its padding around the text.
 local TEXT_WIDTH = 300
 local TEXT_WIDTH_BOUNDS = { 260, 520 }
 local HEAD_SIZE = 28   -- furbolg head before the virtual kills line, at the default width
@@ -843,7 +844,8 @@ Refresh = function()
     end
 end
 
--- Runs: one furbolg at a time crosses below the window, then the next one is scheduled -------
+-- Runs: one furbolg at a time pops up somewhere on the screen and runs a stretch, then the next
+-- one is scheduled. `/grume pop off` (db.pop) stops scheduling them. ------------------------
 
 local run, runTimer -- the current run, and the timer of the next one
 local StartRun
@@ -851,6 +853,10 @@ local StartRun
 local function ScheduleRun()
     if runTimer then
         runTimer:Cancel()
+        runTimer = nil
+    end
+    if not db.pop then
+        return
     end
     runTimer = C_Timer.NewTimer(math.random(RUN_DELAY[1], RUN_DELAY[2]), function()
         runTimer = nil
@@ -867,7 +873,7 @@ local function EndRun()
     end
 end
 
--- The window was hidden: no furbolg runs below a hidden window.
+-- The window was hidden or pops were switched off: no furbolg runs.
 local function StopRuns()
     if runTimer then
         runTimer:Cancel()
@@ -878,9 +884,11 @@ local function StopRuns()
     auraAnim:Stop()
 end
 
+-- run.x and run.y are the runner's bottom left corner, from the bottom left of the screen. The
+-- runner stays a child of the window (hidden with it, same scale), only its anchor is UIParent.
 local function PlaceRunner()
     runner:ClearAllPoints()
-    runner:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", run.x, RUNNER_Y)
+    runner:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", run.x, run.y)
 end
 
 local function DropPaw()
@@ -899,14 +907,14 @@ local function DropPaw()
     -- Toes point up in the texture: turn them toward the running direction, alternate the feet.
     paw:SetRotation(run.speed > 0 and -math.pi / 2 or math.pi / 2)
     paw:ClearAllPoints()
-    paw:SetPoint("CENTER", frame, "BOTTOMLEFT", run.x + RUNNER_SIZE / 2,
-        RUNNER_Y - RUNNER_SIZE + 6 + (pawIndex % 2 == 0 and 3 or -3))
+    paw:SetPoint("CENTER", UIParent, "BOTTOMLEFT", run.x + RUNNER_SIZE / 2,
+        run.y + 6 + (pawIndex % 2 == 0 and 3 or -3))
     paw:Show()
     paw.fade:Stop()
     paw.fade:Play()
 end
 
--- golden: true forces a golden furbolg (dev command), otherwise 1 in 20 once unlocked.
+-- golden: true forces a golden furbolg (dev command), otherwise 1 in GOLDEN_ODDS once unlocked.
 StartRun = function(golden)
     if runTimer then
         runTimer:Cancel()
@@ -915,15 +923,20 @@ StartRun = function(golden)
     if not frame:IsShown() then
         return
     end
-    local from, to = -RUNNER_SIZE, frame:GetWidth()
+    -- A random stretch that stays on the screen, at a random height.
+    local maxX = math.max(UIParent:GetWidth() - RUNNER_SIZE, 0)
+    local distance = math.min(RUN_DISTANCE, maxX)
+    local from = math.random() * (maxX - distance)
+    local to = from + distance
     if math.random(2) == 1 then
         from, to = to, from
     end
     local duration = RUN_TIME[1] + math.random() * (RUN_TIME[2] - RUN_TIME[1])
     run = {
         x = from, to = to, lastPaw = from,
+        y = math.random() * math.max(UIParent:GetHeight() - RUNNER_SIZE, 0),
         speed = (to - from) / duration,
-        golden = golden or (Unlocked("golden") and math.random() < GOLDEN_CHANCE),
+        golden = golden or (Unlocked("golden") and math.random(GOLDEN_ODDS) == 1),
     }
     PlaceRunner()
     runner:EnableMouse(true)
@@ -932,6 +945,7 @@ StartRun = function(golden)
     aura:SetShown(run.golden)
     if run.golden then
         auraAnim:Play()
+        PlaySound(GOLDEN_SOUND)
     end
     runnerCrown:SetShown(Unlocked("legend"))
 end
@@ -1118,6 +1132,18 @@ SlashCmdList.TIMBERMAWTRACKER = function(input)
         SetShown(true)
     elseif cmd == "rewards" then
         PrintRewards()
+    elseif cmd == "pop" and (arg == "" or arg == "on" or arg == "off") then
+        if arg == "" then
+            db.pop = not db.pop
+        else
+            db.pop = arg == "on"
+        end
+        if not db.pop then
+            StopRuns()
+        elseif frame:IsShown() and not run then
+            ScheduleRun()
+        end
+        Print("furbolgs " .. (db.pop and "pop up on the screen again." or "no longer pop up."))
     elseif cmd == "theme" and (THEMES[arg] or arg == "off") then
         if arg == "off" then
             db.theme = nil
@@ -1148,6 +1174,7 @@ SlashCmdList.TIMBERMAWTRACKER = function(input)
         Print("/grume cap honored|revered - standing where kills stop giving rep")
         Print("/grume diplo 0-5 - your Diplomat legacy perk rank")
         Print("/grume rewards - your virtual kills and the rewards unlocked")
+        Print("/grume pop [on|off] - furbolgs popping up on the screen (virtual kills)")
         Print("/grume theme felwood|winterspring|off - window theme, once unlocked")
         Print("/grume reset - move the window back to the center, default size")
     end

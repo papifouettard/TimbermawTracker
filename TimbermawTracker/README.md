@@ -23,14 +23,15 @@ Revered and the gold elite dragon at Exalted.
 
 ## Virtual kills
 
-Every 15 to 50 seconds, a small furbolg runs below the window, taking 1 to 10 seconds to cross it.
-Click it before it gets away: each catch is a virtual kill, counted across all your characters.
+While the window is shown, a small furbolg pops up somewhere on your screen every 15 to 50 seconds
+and runs for 1 to 10 seconds. Click it before it gets away: each catch is a virtual kill, counted
+across all your characters. `/grume pop off` stops them, `/grume pop on` brings them back.
 Virtual kills unlock cosmetic rewards:
 
 | Virtual kills | Reward |
 |---|---|
 | 10 | Paw prints behind the running furbolg |
-| 25 | Golden furbolgs (1 in 20), worth 10 virtual kills |
+| 25 | Golden furbolgs (1 in 6, with a sound when one pops up), worth 10 virtual kills |
 | 50 | A furbolg head and the title Furbolg Spotter |
 | 100 | A furbolg companion sitting on the window, roaring on every Timbermaw gain, and the title Furbolg Tracker |
 | 200 | The Felwood theme, with falling leaves, and the title Deadwood Hunter |
@@ -46,6 +47,7 @@ Virtual kills unlock cosmetic rewards:
 | `/grume cap honored` or `/grume cap revered` | Standing at which furbolg kills stop giving reputation (default: Revered) |
 | `/grume diplo 0-5` | Your Diplomat legacy perk rank (+2% reputation per rank) |
 | `/grume rewards` | Your virtual kills and the rewards unlocked |
+| `/grume pop`, `/grume pop on` or `/grume pop off` | Toggle, turn on or turn off the furbolgs popping up on the screen |
 | `/grume theme felwood`, `winterspring` or `off` | Window background theme, once unlocked |
 | `/grume reset` | Move the window back to the center of the screen, at its default size |
 

@@ -7,7 +7,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Version 1.5.0 (virtual kills). CurseForge project "Timbermaw Tracker" created by the user on
+- Version 1.6.0 (furbolgs pop anywhere on the screen, `/grume pop`, golden 1 in 6 with a
+  sound). `dist\` also holds a 1.5.1 zip whose .toc says 1.5.0, origin unknown. CurseForge project "Timbermaw Tracker" created by the user on
   2026-11-27, with 1.3.0.
 - Repository: https://github.com/papifouettard/TimbermawTracker (public, its own repository
   since 2026-11-27), not wow-Add-Ons any more: see "Publishing" in the root CLAUDE.md.
@@ -23,8 +24,7 @@ it is here.
   the default width) and the head with the width, so lines wrap the same at any size; the height
   always fits the text (a dragged height is not kept). While the grip is dragged (`sizing`) the
   text follows live and Refresh leaves the size alone. Dial, ornaments and models do not scale.
-  A wider window makes the runners faster (user's wish: a run lasts `RUN_TIME` whatever the
-  width). `/grume reset` also clears the size. Untested in game.
+  `/grume reset` also clears the size. Untested in game.
 - Virtual kills not fully tested in game. Unconfirmed: `PlayerModel:SetCreature(7153)` (empty model
   if the creature is not cached), `FACING_RIGHT`, the `ANIM` IDs on the furbolg model (sit 97
   may not exist), `OnModelLoaded`, the table form of `SetLight`, the textures `star4` and
@@ -58,7 +58,7 @@ it is here.
 - Saved variables `TimbermawTrackerDB` (account): `cap` ("honored"/"revered"), `diplo` (0-5),
   `shown`, `point` (window position), `width` (text width, nil = default; a `height` from an
   earlier build is ignored),
-  `virtualKills`, `theme` (nil or a `THEMES` key). `TimbermawTrackerCharDB` (per character): `kills`.
+  `virtualKills`, `pop` (furbolgs pop up, default true), `theme` (nil or a `THEMES` key). `TimbermawTrackerCharDB` (per character): `kills`.
   Saved variables live in `WTF\`, outside `Interface\AddOns\`: an addon cannot write any other
   file, and this is why an update or a reinstall keeps them.
 - Kill total (2026-11-27): the user wanted kills counted after the reputation cap, so not from
@@ -74,13 +74,21 @@ it is here.
   `FURBOLGS` holds the 13 normal Deadwood/Winterfall IDs from warcraft.wiki.gg; named furbolgs
   are not counted.
 - Virtual kills (2026-11-27, the user's design): while the window is shown, a furbolg model
-  (`runner`, a PlayerModel of NPC 7153) crosses below it every `RUN_DELAY` (15-50 s, user change, timer
-  started after the previous run ends) in `RUN_TIME` (1-10 s), random direction. A left click
+  (`runner`, a PlayerModel of NPC 7153) pops up every `RUN_DELAY` (15-50 s, user change, timer
+  started after the previous run ends) and runs for `RUN_TIME` (1-10 s), random direction.
+  Since 2026-11-27 (user's wish) it pops anywhere on the screen: a random height and a random
+  horizontal stretch of `RUN_DISTANCE` (360 px, about the old crossing below the window, so the
+  speed is unchanged; the window width no longer changes it) kept on screen. It stays a child of
+  the window (hidden with it) but is anchored to UIParent, and so are the paw prints. While it is
+  over another frame (action bars...) it takes the clicks there. `/grume pop [on|off]` (`db.pop`,
+  default on, account-wide) stops or brings back the pops; `ScheduleRun` does nothing while off,
+  the dev `furbolg` command still forces a run. Untested in game. A left click
   counts one in `db.virtualKills` (account-wide), plays the death animation and a rising "+1".
   Hiding the window stops runs (`StopRuns`). `REWARDS` lists the 8 milestones by key; whether
   one is unlocked is derived from the count (`Unlocked(key)`), never stored; a milestone counts
   when crossed, since a golden furbolg adds `GOLDEN_KILLS` (10). User's milestones: 10 paw
-  prints, 25 golden furbolg 1/20, 50 head, 100 companion (sits top left, roars on rep gains),
+  prints, 25 golden furbolg (`GOLDEN_ODDS`: 1 in 6 at random since 2026-11-27, was 1 in 20;
+  `GOLDEN_SOUND` 3175 plays when it pops up, both the user's choice), 50 head, 100 companion (sits top left, roars on rep gains),
   200 Felwood theme (falling leaves), 500 furbolg cry, 1000 Winterspring theme (snow),
   2000 crowns + golden statuette. From 50, each reward also has a `title` (user's wish: titles
   closer to "legend" each time), shown before the virtual kills line in item quality colors:
@@ -102,7 +110,7 @@ it is here.
   standing styles stay the default (`ApplyTheme` runs after `ApplyStyle` on every refresh).
   `ApplyRewards` shows the reward visuals and the virtual kills line (`virtualText`).
 - Slash commands `/grume` and `/timbermaw`: no argument toggles the window; `cap`, `diplo`,
-  `rewards`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
+  `rewards`, `pop [on|off]`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
   (shows a standing's style and flashes), `furbolg [golden]` (a run now), `vkills <n>`.
 
 ## Calculation

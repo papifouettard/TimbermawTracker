@@ -7,9 +7,25 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Version 1.5.0 (virtual kills, branch `feat/virtual-kills`). CurseForge project "Timbermaw
-  Tracker" created by the user on 2026-11-27, with 1.3.0.
-- Virtual kills never tested in game. Unconfirmed: `PlayerModel:SetCreature(7153)` (empty model
+- Version 1.5.0 (virtual kills). CurseForge project "Timbermaw Tracker" created by the user on
+  2026-11-27, with 1.3.0.
+- Repository: https://github.com/papifouettard/TimbermawTracker (public, its own repository
+  since 2026-11-27), not wow-Add-Ons any more: see "Publishing" in the root CLAUDE.md.
+- In game (user's screenshot, 2026-11-27, at 2003 virtual kills): the companion with its crown,
+  the statuette by the dial, the head, the legend title and the snow all show. The virtual kills
+  line overflowed the window (it was 270 wide plus the head's indent), hence the wider default and
+  the resize grip. Second screenshot: the grip works, the overflow is gone, but the 16-pixel head
+  could hardly be seen (now `HEAD_SIZE` 28, centered on its line) and resizing only added empty
+  space, so the user asked for a responsive resize.
+- Window size: text `TEXT_WIDTH` (300) by default, or `db.width` set with the resize grip in the
+  bottom right corner (`TEXT_WIDTH_BOUNDS` 260-520). Responsive (the assistant's choice, asked by
+  the user): `LayoutText` scales the window font (`textFont`, GameFontHighlightSmall + 1 pixel at
+  the default width) and the head with the width, so lines wrap the same at any size; the height
+  always fits the text (a dragged height is not kept). While the grip is dragged (`sizing`) the
+  text follows live and Refresh leaves the size alone. Dial, ornaments and models do not scale.
+  A wider window makes the runners faster (user's wish: a run lasts `RUN_TIME` whatever the
+  width). `/grume reset` also clears the size. Untested in game.
+- Virtual kills not fully tested in game. Unconfirmed: `PlayerModel:SetCreature(7153)` (empty model
   if the creature is not cached), `FACING_RIGHT`, the `ANIM` IDs on the furbolg model (sit 97
   may not exist), `OnModelLoaded`, the table form of `SetLight`, the textures `star4` and
   `UI-Group-LeaderIcon`, all sizes and offsets. Sound kit IDs come from the "Sounds" tab of a
@@ -40,7 +56,9 @@ it is here.
   laurels (sides, the right one mirrored) and the dragon badge (top right: round portrait with
   the feather icon inside the cropped target-frame dragon).
 - Saved variables `TimbermawTrackerDB` (account): `cap` ("honored"/"revered"), `diplo` (0-5),
-  `shown`, `point` (window position), `virtualKills`, `theme` (nil or a `THEMES` key). `TimbermawTrackerCharDB` (per character): `kills`.
+  `shown`, `point` (window position), `width` (text width, nil = default; a `height` from an
+  earlier build is ignored),
+  `virtualKills`, `theme` (nil or a `THEMES` key). `TimbermawTrackerCharDB` (per character): `kills`.
   Saved variables live in `WTF\`, outside `Interface\AddOns\`: an addon cannot write any other
   file, and this is why an update or a reinstall keeps them.
 - Kill total (2026-11-27): the user wanted kills counted after the reputation cap, so not from
@@ -51,7 +69,7 @@ it is here.
   only). Missed: furbolgs dying with no nameplate shown and not targeted. Counted wrongly: an
   untapped furbolg killed by an NPC in view. Kills before 1.4.0 are lost.
   In game (2026-11-27): the first test counted nothing; kills were counted once enemy
-  nameplates were on, so the window shows a grey reminder while `nameplateShowEnemies` is off
+  nameplates were on, so the window shows a red reminder while `nameplateShowEnemies` is off
   (refreshed on CVAR_UPDATE).
   `FURBOLGS` holds the 13 normal Deadwood/Winterfall IDs from warcraft.wiki.gg; named furbolgs
   are not counted.
@@ -69,11 +87,14 @@ it is here.
   Furbolg Spotter, Furbolg Tracker, Deadwood Hunter, Winterfall Bane, Timbermaw Champion,
   Timbermaw Legend. Titles proposed by the assistant, not reviewed by the user yet.
   Secret reward at 5000 (`secret = true`): title Timbermaw Secret God (artifact color), and
-  each catch plays one of `SECRET_SOUNDS` at random (user's choice): `Sounds\Secret1.ogg` and
-  `Sounds\Secret2.ogg`, sounds from another game the user supplies. Being third-party assets,
-  they stay on this machine: `TimbermawTracker/Sounds/` is ignored by git and make-release.ps1
-  copies no subfolder. Without the files `PlaySoundFile` returns false and the 357 cry plays
-  (that return value is unverified on this client). The secret is kept
+  Diablo assets the user supplied (2026-11-27, from their Downloads), all in `Secret\`:
+  `Tristram.mp3` plays once when the reward is reached (`SECRET_UNLOCK_SOUND`), each catch from
+  then on plays one of `CowDeath1-3.mp3` at random (`SECRET_SOUNDS`), and an animated Hell
+  Bovine (`Bovine.tga`, `BOVINE`, `BOVINE_SCALE` 1.5 times the head) replaces the furbolg head
+  before the virtual kills line. Being third-party assets, they stay on this machine:
+  `TimbermawTracker/Secret/` is ignored by git and make-release.ps1 copies no subfolder.
+  Without the files `PlaySoundFile` returns false and the 357 cry plays, and `SetTexture`
+  returns false and the head stays (both return values unverified on this client). The secret is kept
   out of `/grume rewards`, of the "next reward at" text and of the README until reached; then
   the chat announces it and `/grume rewards` lists it.
   Themes (`THEMES`, `db.theme`) are optional and replace only the background color, so the
@@ -105,6 +126,11 @@ it is here.
   grey and tinted in game with `SetVertexColor`.
 - `Paw.tga` (32x32, toes up, rotated in game, tinted brown) and `Leaf.tga` (32x32, diagonal,
   Felwood falling leaves, tinted per leaf): drawn by `tools/make-sprites.ps1`.
+- `Secret\Bovine.tga` (256x256, not committed): `tools/make-bovine.ps1` cuts the 10 idle frames
+  facing the viewer out of the user's Diablo II Hell Bovine sprite sheet (a 4427x5307 GIF in
+  their Downloads; frames every 141.2 pixels from (2105, 2835), grey 170 background keyed out),
+  with one bounding box for all frames so it does not jitter, into 64x64 cells, 4 per row,
+  feet at the bottom. Lua plays it at 10 frames per second with `SetTexCoord`.
 - `Icon.tga` (64x64, `## IconTexture` in the AddOn list): `tools/make-icon.ps1` crops
   `tools/icon-source.jpg`, a picture the user supplied (it looks like official Blizzard art).
   That picture is ignored by git and exists only on the user's machine; `Icon.tga` is committed.

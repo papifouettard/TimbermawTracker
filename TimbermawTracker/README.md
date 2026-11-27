@@ -42,12 +42,12 @@ Virtual kills unlock cosmetic rewards:
 
 | Command | Effect |
 |---|---|
-| `/grume` or `/timbermaw` | Show or hide the window (drag it to move it) |
+| `/grume` or `/timbermaw` | Show or hide the window (drag it to move it, drag its bottom right corner to resize it) |
 | `/grume cap honored` or `/grume cap revered` | Standing at which furbolg kills stop giving reputation (default: Revered) |
 | `/grume diplo 0-5` | Your Diplomat legacy perk rank (+2% reputation per rank) |
 | `/grume rewards` | Your virtual kills and the rewards unlocked |
 | `/grume theme felwood`, `winterspring` or `off` | Window background theme, once unlocked |
-| `/grume reset` | Move the window back to the center of the screen |
+| `/grume reset` | Move the window back to the center of the screen, at its default size |
 
 ## Values used
 

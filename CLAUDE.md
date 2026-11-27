@@ -62,6 +62,15 @@ The user speaks French: answer in French, but write code, comments and in-game t
 - GitHub: https://github.com/papifouettard/wow-Add-Ons, branch `main`. Commit author is set in
   the repository config: papifouettard <papifouettard@users.noreply.github.com>. Commit or push
   only when the user asks.
+- TIMBERMAWTRACKER IS NO LONGER IN THIS REPOSITORY'S REMOTE: since 2026-11-27 it has its own
+  public repository, https://github.com/papifouettard/TimbermawTracker (branch `main`), and its
+  work is pushed there, not to wow-Add-Ons. That repository holds wow-Add-Ons' history without
+  AutoReact (rewritten, so commit hashes differ), with the same layout: `TimbermawTracker/`,
+  `tools/`, `.claude/skills/`, `.gitignore`, this file. This folder is still a wow-Add-Ons clone
+  (`origin`), whose `main` stops at the nameplates reminder (55c801a); the virtual kills are only
+  on the local branch `feat/virtual-kills` here and on the new repository's `main`, where the user
+  had them pushed directly. They were pushed from a temporary filtered copy; how TimbermawTracker
+  is worked on locally from now on (a clone of the new repository?) is not settled yet.
 - CurseForge: author console at https://authors.curseforge.com. A new project is created first
   (game, general, description, license), then the zip goes to its Files tab. Each file must be
   tagged with the game version "Forever", or Forever players do not see it. The project logo

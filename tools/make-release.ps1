@@ -2,8 +2,8 @@ param([string]$Addon = "TimbermawTracker")
 # Builds dist\<Addon>-<version>.zip, ready to upload to CurseForge: the addon folder at the root
 # of the archive, without Dev.lua and without its line in the .toc, so the release has no
 # development commands, and without the assistant notes (CLAUDE.md). Only the files at the top of
-# the addon folder are copied: subfolders such as TimbermawTracker\Sounds (third-party sounds kept
-# on the development machine) never go into a release.
+# the addon folder are copied: subfolders such as TimbermawTracker\Secret (third-party sounds and
+# art kept on the development machine) never go into a release.
 
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression

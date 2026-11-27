@@ -74,13 +74,20 @@ local CROWN_TEXTURE = "Interface\\GroupFrame\\UI-Group-LeaderIcon"
 local CATCH_SOUND = SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120
 -- Sound kit IDs (Wowhead's "Sounds" tab of an NPC lists them; check with /run PlaySound(id)).
 local CRY_SOUND = 357              -- furbolg cry from the 500 reward, chosen by the user in game
--- Secret reward: one of two sounds from another game, at random. The files are the user's, kept on
--- this machine only (ignored by git, and make-release.ps1 copies no subfolder): without them,
--- PlaySoundFile does not play and the furbolg cry is played instead.
-local SECRET_SOUNDS = {
-    "Interface\\AddOns\\" .. ADDON_NAME .. "\\Sounds\\Secret1.ogg",
-    "Interface\\AddOns\\" .. ADDON_NAME .. "\\Sounds\\Secret2.ogg",
+-- Secret reward: sounds and art from another game (Diablo) supplied by the user, kept on this
+-- machine only in Secret\ (ignored by git, and make-release.ps1 copies no subfolder). Without the
+-- files PlaySoundFile does not play: the unlock is silent and a click plays the furbolg cry
+-- instead; without the texture the furbolg head stays.
+local SECRET_DIR = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Secret\\"
+local SECRET_UNLOCK_SOUND = SECRET_DIR .. "Tristram.mp3"  -- once, when the secret reward is reached
+local SECRET_SOUNDS = {                                  -- one at random on each click from then on
+    SECRET_DIR .. "CowDeath1.mp3",
+    SECRET_DIR .. "CowDeath2.mp3",
+    SECRET_DIR .. "CowDeath3.mp3",
 }
+-- Hell Bovine replacing the furbolg head: idle flipbook built by tools/make-bovine.ps1, 256x256,
+-- 64x64 frames, 4 per row.
+local BOVINE = { texture = SECRET_DIR .. "Bovine", frames = 10, perRow = 4, cell = 64 / 256, frameTime = 0.1 }
 
 -- Rewards unlocked by virtual kills. Themes are named after their reward key.
 -- From the furbolg head on, each reward also brings a title, closer to the legend each time; the
@@ -235,7 +242,7 @@ local function BuildText(rep, style)
     top[#top + 1] = table.concat(counts, "   ")
     top[#top + 1] = "Furbolgs killed: " .. Format(charDb.kills)
     if not GetCVarBool("nameplateShowEnemies") then
-        top[#top + 1] = "|cff999999Show enemy nameplates (Ctrl+V) to count kills.|r"
+        top[#top + 1] = "|cffff3333Show enemy nameplates (Ctrl+V) to count kills.|r"
     end
 
     if rep >= THRESHOLDS[8] then
@@ -274,22 +281,51 @@ end
 
 -- Window --------------------------------------------------------------------
 
+-- Text width: the default, or what the player set with the resize grip (db.width), within
+-- TEXT_WIDTH_BOUNDS. Resizing is responsive: the font and the furbolg head scale with the width,
+-- so the lines wrap the same way at any size, and the height always fits the text. The window
+-- adds its padding around the text. A wider window makes the runners faster, since a run lasts
+-- RUN_TIME whatever the width.
+local TEXT_WIDTH = 300
+local TEXT_WIDTH_BOUNDS = { 260, 520 }
+local HEAD_SIZE = 28   -- furbolg head before the virtual kills line, at the default width
+local BOVINE_SCALE = 1.5 -- the secret Hell Bovine is a whole body: 1.5 times the head
+
+-- Window font: the small highlight font, one pixel larger (user's wish), scaled by LayoutText.
+local textFont = CreateFont("TimbermawTrackerTextFont")
+textFont:CopyFontObject(GameFontHighlightSmall)
+local FONT_PATH, FONT_SIZE, FONT_FLAGS = textFont:GetFont()
+FONT_SIZE = FONT_SIZE + 1
+
 local frame = CreateFrame("Frame", "TimbermawTrackerFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate")
-frame:SetWidth(300)
+frame:SetWidth(TEXT_WIDTH + 20)
 frame:SetClampedToScreen(true)
 frame:SetMovable(true)
+frame:SetResizable(true)
+if frame.SetResizeBounds then
+    frame:SetResizeBounds(TEXT_WIDTH_BOUNDS[1] + 20, 60, TEXT_WIDTH_BOUNDS[2] + 32, 600)
+else
+    frame:SetMinResize(TEXT_WIDTH_BOUNDS[1] + 20, 60)
+    frame:SetMaxResize(TEXT_WIDTH_BOUNDS[2] + 32, 600)
+end
 frame:EnableMouse(true)
 frame:RegisterForDrag("LeftButton")
+
+local function SavePoint()
+    local point, _, relativePoint, x, y = frame:GetPoint()
+    db.point = { point, relativePoint, x, y }
+end
+
 frame:SetScript("OnDragStart", frame.StartMoving)
 frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
-    local point, _, relativePoint, x, y = self:GetPoint()
-    db.point = { point, relativePoint, x, y }
+    SavePoint()
 end)
 
 local function NewText()
-    local fs = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    fs:SetWidth(270)
+    local fs = frame:CreateFontString(nil, "OVERLAY")
+    fs:SetFontObject(textFont)
+    fs:SetWidth(TEXT_WIDTH)
     fs:SetJustifyH("LEFT")
     return fs
 end
@@ -520,10 +556,35 @@ if CreateColor then
     })
 end
 
--- Small furbolg head left of the virtual kills line (reward).
-local head = NewModel(frame, 16)
+-- Furbolg head left of the virtual kills line (reward), centered on that line. At 16 pixels it
+-- could hardly be seen in game.
+local head = NewModel(frame, HEAD_SIZE)
 head.zoom = 1
-head:SetPoint("TOPLEFT", bottomText, "BOTTOMLEFT", 0, -3)
+head:SetPoint("RIGHT", virtualText, "LEFT", -4, 0)
+
+-- From the secret reward on, an animated Hell Bovine takes the head's place, a little larger since
+-- it is a whole body. SetTexture is expected to return false when the file is missing (a release
+-- or a clone without Secret\), in which case the head stays; that return value is unverified.
+local bovine = CreateFrame("Frame", nil, frame)
+bovine:SetPoint("RIGHT", virtualText, "LEFT", -4, 0)
+bovine:Hide()
+local bovineTexture = bovine:CreateTexture(nil, "ARTWORK")
+bovineTexture:SetAllPoints()
+local bovineLoaded = bovineTexture:SetTexture(BOVINE.texture)
+local bovineFrame, bovineElapsed = 0, 0
+local function ShowBovineFrame()
+    local col, row = bovineFrame % BOVINE.perRow, math.floor(bovineFrame / BOVINE.perRow)
+    bovineTexture:SetTexCoord(col * BOVINE.cell, (col + 1) * BOVINE.cell, row * BOVINE.cell, (row + 1) * BOVINE.cell)
+end
+ShowBovineFrame()
+bovine:SetScript("OnUpdate", function(_, elapsed)
+    bovineElapsed = bovineElapsed + elapsed
+    if bovineElapsed >= BOVINE.frameTime then
+        bovineElapsed = bovineElapsed % BOVINE.frameTime
+        bovineFrame = (bovineFrame + 1) % BOVINE.frames
+        ShowBovineFrame()
+    end
+end)
 
 -- Particles of a theme (leaves, snowflakes) drifting down over the window.
 local fall = CreateFrame("Frame", nil, frame)
@@ -616,7 +677,6 @@ local function ApplyStyle(style)
     end
     topText:ClearAllPoints()
     topText:SetPoint("TOPLEFT", style.pad, -style.pad)
-    frame:SetWidth(270 + 2 * style.pad)
     glow:SetVertexColor(unpack(style.border))
     if style.glow then
         glowAnim:Play()
@@ -672,13 +732,75 @@ local function ApplyRewards()
     ShowModel(statue, Unlocked("legend"))
     statueGlow:SetShown(Unlocked("legend"))
     companionCrown:SetShown(Unlocked("legend"))
-    ShowModel(head, Unlocked("spotter"))
-    virtualText:ClearAllPoints()
-    virtualText:SetPoint("TOPLEFT", bottomText, "BOTTOMLEFT", head:IsShown() and 20 or 0, -4)
+    local showBovine = bovineLoaded and Unlocked("secret")
+    bovine:SetShown(showBovine)
+    ShowModel(head, Unlocked("spotter") and not showBovine)
     virtualText:SetText(VirtualLine())
 end
 
-local function Refresh()
+-- Lays the text out for a text width: font and head scaled to it, the virtual kills line making
+-- room for the head. Returns the extra height that room takes.
+local function LayoutText(width)
+    local scale = width / TEXT_WIDTH
+    textFont:SetFont(FONT_PATH, math.floor(FONT_SIZE * scale + 0.5), FONT_FLAGS)
+    for _, text in ipairs({ topText, killsText, bottomText }) do
+        text:SetWidth(width)
+    end
+    local headSize = math.floor(HEAD_SIZE * scale + 0.5)
+    head:SetSize(headSize, headSize)
+    local bovineSize = math.floor(headSize * BOVINE_SCALE + 0.5)
+    bovine:SetSize(bovineSize, bovineSize)
+    -- The picture before the line (head or bovine) is centered on it: the line gets the room the
+    -- picture takes above and below the text.
+    local picture = (head:IsShown() and headSize) or (bovine:IsShown() and bovineSize) or 0
+    local indent = picture > 0 and picture + 4 or 0
+    virtualText:SetWidth(width - indent)
+    local margin = 0
+    if picture > 0 then
+        margin = math.max(0, math.ceil((picture - virtualText:GetStringHeight()) / 2)) + 2
+    end
+    virtualText:ClearAllPoints()
+    virtualText:SetPoint("TOPLEFT", bottomText, "BOTTOMLEFT", indent, -4 - margin)
+    return 2 * margin
+end
+
+-- Resize grip in the bottom right corner. While it is dragged the text follows the width, and
+-- Refresh leaves the size alone.
+local sizing = false
+local grip = CreateFrame("Button", nil, decor)
+grip:SetSize(16, 16)
+grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 3)
+grip:SetFrameLevel(decor:GetFrameLevel() + 5)
+grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+grip:SetScript("OnMouseDown", function(_, button)
+    if button == "LeftButton" and currentStyle then
+        sizing = true
+        frame:StartSizing("BOTTOMRIGHT")
+    end
+end)
+
+local Refresh
+grip:SetScript("OnMouseUp", function()
+    if not sizing then
+        return
+    end
+    frame:StopMovingOrSizing()
+    sizing = false
+    local width = frame:GetWidth() - 2 * currentStyle.pad
+    db.width = math.floor(math.max(TEXT_WIDTH_BOUNDS[1], math.min(TEXT_WIDTH_BOUNDS[2], width)) + 0.5)
+    SavePoint()
+    Refresh()
+end)
+
+frame:SetScript("OnSizeChanged", function(self, width)
+    if sizing then
+        LayoutText(math.max(TEXT_WIDTH_BOUNDS[1], width - 2 * currentStyle.pad))
+    end
+end)
+
+Refresh = function()
     if not db then
         return
     end
@@ -696,6 +818,12 @@ local function Refresh()
     ApplyStyle(style)
     ApplyTheme(style)
     ApplyRewards()
+    local textWidth = db.width or TEXT_WIDTH
+    local headRoom = 0
+    if not sizing then
+        headRoom = LayoutText(textWidth)
+        frame:SetWidth(textWidth + 2 * style.pad)
+    end
     dial:SetShown(rep ~= nil)
     if rep then
         local top, kills, bottom = BuildText(rep, style)
@@ -710,8 +838,10 @@ local function Refresh()
         killsText:SetText("")
         bottomText:SetText("")
     end
-    frame:SetHeight(topText:GetStringHeight() + killsText:GetStringHeight()
-        + bottomText:GetStringHeight() + virtualText:GetStringHeight() + 8 + 2 * style.pad)
+    if not sizing then
+        frame:SetHeight(topText:GetStringHeight() + killsText:GetStringHeight() + bottomText:GetStringHeight()
+            + virtualText:GetStringHeight() + 8 + headRoom + 2 * style.pad)
+    end
 end
 
 -- Runs: one furbolg at a time crosses below the window, then the next one is scheduled -------
@@ -832,6 +962,9 @@ local function AddVirtualKills(amount)
             Print((reward.secret and "|cffff8000secret|r reward" or "reward") .. " unlocked at "
                 .. Format(reward.kills) .. " virtual kills: " .. RewardText(reward) .. "!")
             Flash(false)
+            if reward.key == "secret" then
+                PlaySoundFile(SECRET_UNLOCK_SOUND, "SFX")
+            end
         end
     end
     Refresh()
@@ -981,7 +1114,7 @@ SlashCmdList.TIMBERMAWTRACKER = function(input)
         Print("Diplomat rank set to " .. db.diplo .. " (+" .. db.diplo * 2 .. "% rep).")
         Refresh()
     elseif cmd == "reset" then
-        db.point = nil
+        db.point, db.width = nil, nil
         PlaceFrame()
         SetShown(true)
     elseif cmd == "rewards" then
@@ -1017,6 +1150,6 @@ SlashCmdList.TIMBERMAWTRACKER = function(input)
         Print("/grume diplo 0-5 - your Diplomat legacy perk rank")
         Print("/grume rewards - your virtual kills and the rewards unlocked")
         Print("/grume theme felwood|winterspring|off - window theme, once unlocked")
-        Print("/grume reset - move the window back to the center")
+        Print("/grume reset - move the window back to the center, default size")
     end
 end

@@ -34,7 +34,7 @@ Virtual kills unlock cosmetic rewards:
 | 25 | Golden furbolgs (1 in 6, with a sound when one pops up), worth 10 virtual kills |
 | 50 | A furbolg head and the title Furbolg Spotter |
 | 100 | A furbolg companion sitting on the window, roaring on every Timbermaw gain, and the title Furbolg Tracker |
-| 200 | The Felwood theme, with falling leaves, and the title Deadwood Hunter |
+| 200 | The Felwood theme, with falling leaves, and the title Deadwood Hunter. Furbolg swarms: about one pop in 15, at random, about sixty furbolgs pop up all over the screen for 10 seconds, each running for 1 to 3 seconds (1 in 10 golden) |
 | 500 | Furbolg sounds and the title Winterfall Bane |
 | 1000 | The Winterspring theme, with falling snow, and the title Timbermaw Champion |
 | 2000 | Crowns, a golden statuette and the title Timbermaw Legend |

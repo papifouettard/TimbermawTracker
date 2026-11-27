@@ -70,7 +70,15 @@ local GOLDEN_SOUND = 3175          -- plays when a golden furbolg pops up, chose
 local GOLDEN_KILLS = 10            -- virtual kills for a golden furbolg
 local PAW_TEXTURE = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Paw" -- tools/make-paw.ps1
 local PAW_STEP = 14                -- pixels between two paw prints
-local PAW_POOL = 40
+local PAW_POOL = 200               -- enough for a swarm (prints are recycled oldest first)
+-- Swarm (reward, the user's design): about one pop in SWARM_ODDS, at random, is a swarm instead of
+-- one furbolg: SWARM_SIZE furbolgs pop up at random moments during SWARM_TIME seconds, each
+-- running for SWARM_RUN_TIME seconds, golden 1 in SWARM_GOLDEN_ODDS.
+local SWARM_ODDS = 15
+local SWARM_SIZE = { 55, 65 }
+local SWARM_TIME = 10
+local SWARM_RUN_TIME = { 1, 3 }
+local SWARM_GOLDEN_ODDS = 10
 local SPARKLE_TEXTURE = "Interface\\Cooldown\\star4"
 local CROWN_TEXTURE = "Interface\\GroupFrame\\UI-Group-LeaderIcon"
 local CATCH_SOUND = SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120
@@ -99,6 +107,7 @@ local REWARDS = {
     { kills = 50,   key = "spotter",      text = "a furbolg head", title = "Furbolg Spotter", color = "1eff00" },
     { kills = 100,  key = "companion",    text = "a furbolg companion sitting on the window", title = "Furbolg Tracker", color = "1eff00" },
     { kills = 200,  key = "felwood",      text = "the Felwood theme (/grume theme felwood)", title = "Deadwood Hunter", color = "0070dd" },
+    { kills = 200,  key = "swarm",        text = "furbolg swarms (about 1 pop in " .. SWARM_ODDS .. ")" },
     { kills = 500,  key = "sounds",       text = "furbolg sounds", title = "Winterfall Bane", color = "0070dd" },
     { kills = 1000, key = "winterspring", text = "the Winterspring theme (/grume theme winterspring)", title = "Timbermaw Champion", color = "a335ee" },
     { kills = 2000, key = "legend",       text = "crowns and a golden statuette", title = "Timbermaw Legend", color = "ff8000" },
@@ -503,51 +512,81 @@ local function NewCrown(model, size, y)
     return holder
 end
 
--- The runner, above the laurels. Its effects sit on a child frame, drawn above the model.
-local runner = NewModel(frame, RUNNER_SIZE)
-runner:SetFrameLevel(decor:GetFrameLevel() + 2)
-runner:EnableMouse(true)
-local runnerFx = CreateFrame("Frame", nil, runner)
-runnerFx:SetAllPoints()
-runnerFx:SetFrameLevel(runner:GetFrameLevel() + 1)
-local aura = runnerFx:CreateTexture(nil, "ARTWORK")
-aura:SetTexture(SPARKLE_TEXTURE)
-aura:SetBlendMode("ADD")
-aura:SetVertexColor(1, 0.8, 0.2)
-aura:SetAlpha(0.6)
-aura:SetSize(RUNNER_SIZE * 1.2, RUNNER_SIZE * 1.2)
-aura:SetPoint("CENTER")
-local auraAnim = aura:CreateAnimationGroup()
-local auraSpin = auraAnim:CreateAnimation("Rotation")
-auraSpin:SetDegrees(-360)
-auraSpin:SetDuration(4)
-auraAnim:SetLooping("REPEAT")
--- A larger, pulsing glow behind the golden runner: a child of the runner (hidden with it) on a
--- lower frame level, so it is drawn under the model.
-local runnerBack = CreateFrame("Frame", nil, runner)
-runnerBack:SetAllPoints()
-runnerBack:SetFrameLevel(math.max(runner:GetFrameLevel() - 1, 0))
-local backGlow = runnerBack:CreateTexture(nil, "BACKGROUND")
-backGlow:SetTexture(SPARKLE_TEXTURE)
-backGlow:SetBlendMode("ADD")
-backGlow:SetVertexColor(1, 0.65, 0.1)
-backGlow:SetSize(RUNNER_SIZE * 2, RUNNER_SIZE * 2)
-backGlow:SetPoint("CENTER")
-local backSpinAnim = backGlow:CreateAnimationGroup()
-local backSpin = backSpinAnim:CreateAnimation("Rotation")
-backSpin:SetDegrees(360)
-backSpin:SetDuration(6)
-backSpinAnim:SetLooping("REPEAT")
-local backPulseAnim = backGlow:CreateAnimationGroup()
-AddFade(backPulseAnim, 1, 0.4, 0.8, 1)
-backPulseAnim:SetLooping("BOUNCE")
+-- A runner: a furbolg model above the laurels, with its golden effects (a spinning sparkle on a
+-- child frame drawn above the model, a larger pulsing glow on a child frame of a lower level, drawn
+-- under it), its crown, and the "+1" rising when it is caught, with a sparkle burst for a golden
+-- one. Runners are made when needed and reused, so a swarm can show many at once.
+local function NewRunnerModel()
+    local model = NewModel(frame, RUNNER_SIZE)
+    model:SetFrameLevel(decor:GetFrameLevel() + 2)
+    model:EnableMouse(true)
+    local front = CreateFrame("Frame", nil, model)
+    front:SetAllPoints()
+    front:SetFrameLevel(model:GetFrameLevel() + 1)
+    local aura = front:CreateTexture(nil, "ARTWORK")
+    aura:SetTexture(SPARKLE_TEXTURE)
+    aura:SetBlendMode("ADD")
+    aura:SetVertexColor(1, 0.8, 0.2)
+    aura:SetAlpha(0.6)
+    aura:SetSize(RUNNER_SIZE * 1.2, RUNNER_SIZE * 1.2)
+    aura:SetPoint("CENTER")
+    local auraAnim = aura:CreateAnimationGroup()
+    local auraSpin = auraAnim:CreateAnimation("Rotation")
+    auraSpin:SetDegrees(-360)
+    auraSpin:SetDuration(4)
+    auraAnim:SetLooping("REPEAT")
+    local back = CreateFrame("Frame", nil, model)
+    back:SetAllPoints()
+    back:SetFrameLevel(math.max(model:GetFrameLevel() - 1, 0))
+    local backGlow = back:CreateTexture(nil, "BACKGROUND")
+    backGlow:SetTexture(SPARKLE_TEXTURE)
+    backGlow:SetBlendMode("ADD")
+    backGlow:SetVertexColor(1, 0.65, 0.1)
+    backGlow:SetSize(RUNNER_SIZE * 2, RUNNER_SIZE * 2)
+    backGlow:SetPoint("CENTER")
+    local backSpinAnim = backGlow:CreateAnimationGroup()
+    local backSpin = backSpinAnim:CreateAnimation("Rotation")
+    backSpin:SetDegrees(360)
+    backSpin:SetDuration(6)
+    backSpinAnim:SetLooping("REPEAT")
+    local backPulseAnim = backGlow:CreateAnimationGroup()
+    AddFade(backPulseAnim, 1, 0.4, 0.8, 1)
+    backPulseAnim:SetLooping("BOUNCE")
+    model.goldTextures = { aura, backGlow }
+    model.goldAnims = { auraAnim, backSpinAnim, backPulseAnim }
+    model.crown = NewCrown(model, 16, -2)
 
--- Golden look of the runner: gold body, sparkles in front, a glow behind.
-local function SetGoldenRunner(golden)
-    SetGoldFog(runner, golden)
-    aura:SetShown(golden)
-    backGlow:SetShown(golden)
-    for _, anim in ipairs({ auraAnim, backSpinAnim, backPulseAnim }) do
+    local catchText = decor:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    local catchAnim = catchText:CreateAnimationGroup()
+    local rise = catchAnim:CreateAnimation("Translation")
+    rise:SetOffset(0, 24)
+    rise:SetDuration(1.2)
+    rise:SetOrder(1)
+    AddFade(catchAnim, 1, 0, 1.2, 1)
+    catchAnim:SetScript("OnFinished", function() catchText:Hide() end)
+    local burst = decor:CreateTexture(nil, "OVERLAY")
+    burst:SetTexture(SPARKLE_TEXTURE)
+    burst:SetBlendMode("ADD")
+    burst:SetVertexColor(1, 0.85, 0.3)
+    burst:SetSize(80, 80)
+    burst:SetAlpha(0)
+    local burstAnim = burst:CreateAnimationGroup()
+    local spin = burstAnim:CreateAnimation("Rotation")
+    spin:SetDegrees(180)
+    spin:SetDuration(0.8)
+    spin:SetOrder(1)
+    AddFade(burstAnim, 1, 0, 0.8, 1)
+    model.catchText, model.catchAnim, model.burst, model.burstAnim = catchText, catchAnim, burst, burstAnim
+    return model
+end
+
+-- Golden look of a runner: gold body, sparkles in front, a glow behind.
+local function SetGoldenRunner(model, golden)
+    SetGoldFog(model, golden)
+    for _, texture in ipairs(model.goldTextures) do
+        texture:SetShown(golden)
+    end
+    for _, anim in ipairs(model.goldAnims) do
         if golden then
             anim:Play()
         else
@@ -555,29 +594,6 @@ local function SetGoldenRunner(golden)
         end
     end
 end
-local runnerCrown = NewCrown(runner, 16, -2)
-
--- "+1" rising from a caught furbolg, with a sparkle burst for a golden one.
-local catchText = decor:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-local catchAnim = catchText:CreateAnimationGroup()
-local rise = catchAnim:CreateAnimation("Translation")
-rise:SetOffset(0, 24)
-rise:SetDuration(1.2)
-rise:SetOrder(1)
-AddFade(catchAnim, 1, 0, 1.2, 1)
-catchAnim:SetScript("OnFinished", function() catchText:Hide() end)
-local burst = decor:CreateTexture(nil, "OVERLAY")
-burst:SetTexture(SPARKLE_TEXTURE)
-burst:SetBlendMode("ADD")
-burst:SetVertexColor(1, 0.85, 0.3)
-burst:SetSize(80, 80)
-burst:SetAlpha(0)
-local burstAnim = burst:CreateAnimationGroup()
-local spin = burstAnim:CreateAnimation("Rotation")
-spin:SetDegrees(180)
-spin:SetDuration(0.8)
-spin:SetOrder(1)
-AddFade(burstAnim, 1, 0, 0.8, 1)
 
 -- Paw prints left behind the runner (reward), reused from a pool.
 local paws, pawIndex = {}, 0
@@ -893,11 +909,26 @@ Refresh = function()
     end
 end
 
--- Runs: one furbolg at a time pops up somewhere on the screen and runs a stretch, then the next
--- one is scheduled. `/grume pop off` (db.pop) stops scheduling them. ------------------------
+-- Runs: now and then a furbolg pops up somewhere on the screen and runs a stretch. From the swarm
+-- reward, about one pop in SWARM_ODDS is a swarm instead. The next pop is scheduled once no
+-- furbolg is left on the screen. `/grume pop off` (db.pop) stops scheduling them. ---------------
 
-local run, runTimer -- the current run, and the timer of the next one
-local StartRun
+local runners = {}    -- runner models; runner.run is its current run, nil when it is free
+local swarm, runTimer -- the swarm still popping furbolgs, and the timer of the next pop
+local StartPop
+
+-- A pop is pending or in progress.
+local function Busy()
+    if runTimer or swarm then
+        return true
+    end
+    for _, runner in ipairs(runners) do
+        if runner.run then
+            return true
+        end
+    end
+    return false
+end
 
 local function ScheduleRun()
     if runTimer then
@@ -909,15 +940,19 @@ local function ScheduleRun()
     end
     runTimer = C_Timer.NewTimer(math.random(RUN_DELAY[1], RUN_DELAY[2]), function()
         runTimer = nil
-        StartRun()
+        StartPop()
     end)
 end
 
-local function EndRun()
-    run = nil
+local function HideRunner(runner)
+    runner.run = nil
     runner:Hide()
-    SetGoldenRunner(false)
-    if frame:IsShown() then
+    SetGoldenRunner(runner, false)
+end
+
+local function EndRun(runner)
+    HideRunner(runner)
+    if frame:IsShown() and not Busy() then
         ScheduleRun()
     end
 end
@@ -928,19 +963,20 @@ local function StopRuns()
         runTimer:Cancel()
         runTimer = nil
     end
-    run = nil
-    runner:Hide()
-    SetGoldenRunner(false)
+    swarm = nil
+    for _, runner in ipairs(runners) do
+        HideRunner(runner)
+    end
 end
 
 -- run.x and run.y are the runner's bottom left corner, from the bottom left of the screen. The
 -- runner stays a child of the window (hidden with it, same scale), only its anchor is UIParent.
-local function PlaceRunner()
+local function PlaceRunner(runner)
     runner:ClearAllPoints()
-    runner:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", run.x, run.y)
+    runner:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", runner.run.x, runner.run.y)
 end
 
-local function DropPaw()
+local function DropPaw(run)
     pawIndex = pawIndex % PAW_POOL + 1
     local paw = paws[pawIndex]
     if not paw then
@@ -968,56 +1004,22 @@ local function DropPaw()
     paw.fade:Play()
 end
 
--- golden: true forces a golden furbolg (dev command), otherwise 1 in GOLDEN_ODDS once unlocked.
-StartRun = function(golden)
-    if runTimer then
-        runTimer:Cancel()
-        runTimer = nil
-    end
-    if not frame:IsShown() then
-        return
-    end
-    -- A random stretch that stays on the screen, at a random height.
-    local maxX = math.max(UIParent:GetWidth() - RUNNER_SIZE, 0)
-    local distance = math.min(RUN_DISTANCE, maxX)
-    local from = math.random() * (maxX - distance)
-    local to = from + distance
-    if math.random(2) == 1 then
-        from, to = to, from
-    end
-    local duration = RUN_TIME[1] + math.random() * (RUN_TIME[2] - RUN_TIME[1])
-    run = {
-        x = from, to = to, lastPaw = from,
-        y = math.random() * math.max(UIParent:GetHeight() - RUNNER_SIZE, 0),
-        speed = (to - from) / duration,
-        golden = golden or (Unlocked("golden") and math.random(GOLDEN_ODDS) == 1),
-    }
-    PlaceRunner()
-    runner:EnableMouse(true)
-    ShowModel(runner, true)
-    Pose(runner, run.speed > 0 and FACING_RIGHT or -FACING_RIGHT, ANIM.run)
-    SetGoldenRunner(run.golden)
-    if run.golden then
-        PlaySound(GOLDEN_SOUND)
-    end
-    runnerCrown:SetShown(Unlocked("legend"))
-end
-
-runner:SetScript("OnUpdate", function(_, elapsed)
+local function RunnerUpdate(runner, elapsed)
+    local run = runner.run
     if not run or run.caught then
         return
     end
     run.x = run.x + run.speed * elapsed
     if (run.speed > 0 and run.x >= run.to) or (run.speed < 0 and run.x <= run.to) then
-        EndRun()
+        EndRun(runner)
         return
     end
-    PlaceRunner()
+    PlaceRunner(runner)
     if Unlocked("paws") and math.abs(run.x - run.lastPaw) >= PAW_STEP then
         run.lastPaw = run.x
-        DropPaw()
+        DropPaw(run)
     end
-end)
+end
 
 -- A golden furbolg adds several kills at once, so a milestone counts as reached when crossed.
 local function AddVirtualKills(amount)
@@ -1037,14 +1039,15 @@ local function AddVirtualKills(amount)
 end
 
 -- A click kills the furbolg: it plays its death, the "+1" (or "+10") rises, then it vanishes.
-runner:SetScript("OnMouseDown", function(self, button)
-    if button ~= "LeftButton" or not run or run.caught then
+-- The "+1" and the burst are placed on the screen, not on the runner, which may run again soon.
+local function CatchRunner(runner, button)
+    local caught = runner.run
+    if button ~= "LeftButton" or not caught or caught.caught then
         return
     end
-    local caught = run
     caught.caught = true
-    self:EnableMouse(false)
-    Pose(self, self.facing, ANIM.death)
+    runner:EnableMouse(false)
+    Pose(runner, runner.facing, ANIM.death)
     if Unlocked("secret") and PlaySoundFile(SECRET_SOUNDS[math.random(#SECRET_SOUNDS)], "SFX") then
         -- played
     elseif Unlocked("sounds") then
@@ -1052,29 +1055,114 @@ runner:SetScript("OnMouseDown", function(self, button)
     else
         PlaySound(CATCH_SOUND)
     end
+    local centerX, top = caught.x + RUNNER_SIZE / 2, caught.y + RUNNER_SIZE
+    local catchText = runner.catchText
     catchText:ClearAllPoints()
-    catchText:SetPoint("BOTTOM", self, "TOP", 0, -12)
+    catchText:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", centerX, top - 12)
     local amount = caught.golden and GOLDEN_KILLS or 1
     catchText:SetText("+" .. amount)
     if caught.golden then
         catchText:SetTextColor(1, 0.82, 0)
-        burst:ClearAllPoints()
-        burst:SetPoint("CENTER", self)
-        burstAnim:Stop()
-        burstAnim:Play()
+        runner.burst:ClearAllPoints()
+        runner.burst:SetPoint("CENTER", UIParent, "BOTTOMLEFT", centerX, caught.y + RUNNER_SIZE / 2)
+        runner.burstAnim:Stop()
+        runner.burstAnim:Play()
     else
         catchText:SetTextColor(0.4, 1, 0.4)
     end
     catchText:Show()
-    catchAnim:Stop()
-    catchAnim:Play()
+    runner.catchAnim:Stop()
+    runner.catchAnim:Play()
     AddVirtualKills(amount)
     C_Timer.After(1, function()
-        if run == caught then
-            EndRun()
+        if runner.run == caught then
+            EndRun(runner)
         end
     end)
-end)
+end
+
+-- A free runner, made if they are all running.
+local function GetRunner()
+    for _, runner in ipairs(runners) do
+        if not runner.run then
+            return runner
+        end
+    end
+    local runner = NewRunnerModel()
+    runner:SetScript("OnUpdate", RunnerUpdate)
+    runner:SetScript("OnMouseDown", CatchRunner)
+    runners[#runners + 1] = runner
+    return runner
+end
+
+-- One furbolg runs a stretch that stays on the screen, at a random height, for a random time in
+-- `time` ({ min, max } seconds). golden: true forces a golden furbolg (dev command), otherwise it
+-- is golden 1 in `odds` once golden furbolgs are unlocked.
+local function StartRun(time, odds, golden)
+    if not frame:IsShown() then
+        return
+    end
+    local maxX = math.max(UIParent:GetWidth() - RUNNER_SIZE, 0)
+    local distance = math.min(RUN_DISTANCE, maxX)
+    local from = math.random() * (maxX - distance)
+    local to = from + distance
+    if math.random(2) == 1 then
+        from, to = to, from
+    end
+    local duration = time[1] + math.random() * (time[2] - time[1])
+    local runner = GetRunner()
+    local run = {
+        x = from, to = to, lastPaw = from,
+        y = math.random() * math.max(UIParent:GetHeight() - RUNNER_SIZE, 0),
+        speed = (to - from) / duration,
+        golden = golden or (Unlocked("golden") and math.random(odds) == 1),
+    }
+    runner.run = run
+    PlaceRunner(runner)
+    runner:EnableMouse(true)
+    ShowModel(runner, true)
+    Pose(runner, run.speed > 0 and FACING_RIGHT or -FACING_RIGHT, ANIM.run)
+    SetGoldenRunner(runner, run.golden)
+    if run.golden then
+        PlaySound(GOLDEN_SOUND)
+    end
+    runner.crown:SetShown(Unlocked("legend"))
+end
+
+-- SWARM_SIZE furbolgs pop up at random moments during SWARM_TIME. Each pending pop checks that its
+-- swarm is still the current one: StopRuns (or a newer swarm) drops the rest.
+local function StartSwarm()
+    local this = { pending = math.random(SWARM_SIZE[1], SWARM_SIZE[2]) }
+    swarm = this
+    for _ = 1, this.pending do
+        C_Timer.After(math.random() * SWARM_TIME, function()
+            if swarm ~= this then
+                return
+            end
+            this.pending = this.pending - 1
+            if this.pending == 0 then
+                swarm = nil
+            end
+            StartRun(SWARM_RUN_TIME, SWARM_GOLDEN_ODDS)
+        end)
+    end
+end
+
+-- kind: nil for a random pop, "golden" or "swarm" to force one (dev commands).
+StartPop = function(kind)
+    if runTimer then
+        runTimer:Cancel()
+        runTimer = nil
+    end
+    if not frame:IsShown() then
+        return
+    end
+    if kind == "swarm" or (not kind and Unlocked("swarm") and math.random(SWARM_ODDS) == 1) then
+        StartSwarm()
+    else
+        StartRun(RUN_TIME, GOLDEN_ODDS, kind == "golden")
+    end
+end
 
 local function PlaceFrame()
     frame:ClearAllPoints()
@@ -1090,7 +1178,7 @@ local function SetShown(shown)
     frame:SetShown(shown)
     if not shown then
         StopRuns()
-    elseif not run and not runTimer then
+    elseif not Busy() then
         ScheduleRun()
     end
     Refresh()
@@ -1193,7 +1281,7 @@ SlashCmdList.TIMBERMAWTRACKER = function(input)
         end
         if not db.pop then
             StopRuns()
-        elseif frame:IsShown() and not run then
+        elseif frame:IsShown() and not Busy() then
             ScheduleRun()
         end
         Print("furbolgs " .. (db.pop and "pop up on the screen again." or "no longer pop up."))
@@ -1213,16 +1301,16 @@ SlashCmdList.TIMBERMAWTRACKER = function(input)
         SetShown(true)
         Flash(true)
         Cheer()
-    elseif DEV_MODE and cmd == "furbolg" and (arg == "" or arg == "golden") then
+    elseif DEV_MODE and cmd == "furbolg" and (arg == "" or arg == "golden" or arg == "swarm") then
         SetShown(true)
-        StartRun(arg == "golden")
+        StartPop(arg ~= "" and arg or nil)
     elseif DEV_MODE and cmd == "fog" and tonumber(arg:match("^(%S+)%s") or "")
             and tonumber(arg:match("%s(%S+)$") or "") then
         -- Session only: report the values that look right so they become GOLD_FOG's defaults.
         GOLD_FOG.near, GOLD_FOG.far = tonumber(arg:match("^(%S+)%s")), tonumber(arg:match("%s(%S+)$"))
         Print("gold fog near " .. GOLD_FOG.near .. ", far " .. GOLD_FOG.far .. ".")
         SetShown(true)
-        StartRun(true)
+        StartPop("golden")
     elseif DEV_MODE and cmd == "vkills" and tonumber(arg) and tonumber(arg) >= 0 then
         db.virtualKills = math.floor(tonumber(arg))
         Print("virtual kills set to " .. Format(db.virtualKills) .. ".")

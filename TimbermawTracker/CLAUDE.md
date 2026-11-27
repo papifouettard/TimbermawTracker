@@ -7,8 +7,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Version 1.6.0 (furbolgs pop anywhere on the screen, `/grume pop`, golden 1 in 6 with a
-  sound, a gold body, a glow and gold paw prints). `dist\` also holds a 1.5.1 zip whose .toc says 1.5.0, origin unknown. CurseForge project "Timbermaw Tracker" created by the user on
+- Version 1.7.0 (furbolg swarms from 200 virtual kills). 1.6.0: furbolgs pop anywhere on the
+  screen, `/grume pop`, golden 1 in 6 with a sound, a gold body, a glow and gold paw prints. `dist\` also holds a 1.5.1 zip whose .toc says 1.5.0, origin unknown. CurseForge project "Timbermaw Tracker" created by the user on
   2026-11-27, with 1.3.0.
 - Repository: https://github.com/papifouettard/TimbermawTracker (public, its own repository
   since 2026-11-27), not wow-Add-Ons any more: see "Publishing" in the root CLAUDE.md.
@@ -84,7 +84,7 @@ it is here.
   default on, account-wide) stops or brings back the pops; `ScheduleRun` does nothing while off,
   the dev `furbolg` command still forces a run. Untested in game. A left click
   counts one in `db.virtualKills` (account-wide), plays the death animation and a rising "+1".
-  Hiding the window stops runs (`StopRuns`). `REWARDS` lists the 8 milestones by key; whether
+  Hiding the window stops runs (`StopRuns`). `REWARDS` lists the milestones by key; whether
   one is unlocked is derived from the count (`Unlocked(key)`), never stored; a milestone counts
   when crossed, since a golden furbolg adds `GOLDEN_KILLS` (10). User's milestones: 10 paw
   prints, 25 golden furbolg (`GOLDEN_ODDS`: 1 in 6 at random since 2026-11-27, was 1 in 20;
@@ -97,7 +97,17 @@ it is here.
   the statuette) was "not that bright", then, stronger, rejected: "it is not the light that
   must be golden" but the furbolg itself. The fog works in game and the user kept the default
   near 0 far 8, 2026-11-27), 50 head, 100 companion (sits top left, roars on rep gains),
-  200 Felwood theme (falling leaves), 500 furbolg cry, 1000 Winterspring theme (snow),
+  200 Felwood theme (falling leaves) and, as its own `REWARDS` entry with no title (key
+  `swarm`), furbolg swarms (2026-11-27, the user's design, untested in game): each pop is a
+  swarm 1 in `SWARM_ODDS` (15) at random; `SWARM_SIZE` (55-65, "about sixty") furbolgs pop up at
+  random moments during `SWARM_TIME` (10 s), each running `RUN_DISTANCE` in `SWARM_RUN_TIME`
+  (1-3 s), golden 1 in `SWARM_GOLDEN_ODDS` (10), each golden one playing `GOLDEN_SOUND`. For
+  this the single runner became a pool (`runners`, `GetRunner`, `NewRunnerModel`): each runner
+  carries its golden effects, crown, "+1" and burst (the last two placed on the screen, since a
+  runner may be reused while its "+1" still rises), and `runner.run` is its run. Pending swarm
+  pops check their swarm is still `swarm` (`StopRuns` clears it). The next pop is scheduled once
+  nothing is busy (`Busy()`: timer, swarm or a runner running). `PAW_POOL` went from 40 to 200
+  for the swarm. 500 furbolg cry, 1000 Winterspring theme (snow),
   2000 crowns + golden statuette. From 50, each reward also has a `title` (user's wish: titles
   closer to "legend" each time), shown before the virtual kills line in item quality colors:
   Furbolg Spotter, Furbolg Tracker, Deadwood Hunter, Winterfall Bane, Timbermaw Champion,
@@ -119,7 +129,7 @@ it is here.
   `ApplyRewards` shows the reward visuals and the virtual kills line (`virtualText`).
 - Slash commands `/grume` and `/timbermaw`: no argument toggles the window; `cap`, `diplo`,
   `rewards`, `pop [on|off]`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
-  (shows a standing's style and flashes), `furbolg [golden]` (a run now), `fog <near> <far>`
+  (shows a standing's style and flashes), `furbolg [golden|swarm]` (a run or a swarm now, a swarm even before it is unlocked), `fog <near> <far>`
   (golden run with that gold fog), `vkills <n>`.
 
 ## Calculation

@@ -475,6 +475,22 @@ local function ShowModel(model, shown)
     end
 end
 
+-- Gold body of the golden runner: gold fog over the model (the user wants the furbolg itself
+-- golden; a gold light was tried first and was not it). Fog goes from none at `near` to full
+-- gold at `far`, in model space distances from the camera, so a small `far` gives a flat gold
+-- silhouette and a large one only a tint. Near 0, far 8 was approved by the user in game; tune
+-- with the dev command `/grume fog <near> <far>`. Calls in pcall in case a client lacks them.
+local GOLD_FOG = { r = 1, g = 0.78, b = 0.2, near = 0, far = 8 }
+local function SetGoldFog(model, gold)
+    if gold then
+        pcall(model.SetFogColor, model, GOLD_FOG.r, GOLD_FOG.g, GOLD_FOG.b)
+        pcall(model.SetFogNear, model, GOLD_FOG.near)
+        pcall(model.SetFogFar, model, GOLD_FOG.far)
+    else
+        pcall(model.ClearFog, model)
+    end
+end
+
 -- A crown on the model's head (reward), on a child frame so it is drawn above the model.
 local function NewCrown(model, size, y)
     local holder = CreateFrame("Frame", nil, model)
@@ -506,6 +522,39 @@ local auraSpin = auraAnim:CreateAnimation("Rotation")
 auraSpin:SetDegrees(-360)
 auraSpin:SetDuration(4)
 auraAnim:SetLooping("REPEAT")
+-- A larger, pulsing glow behind the golden runner: a child of the runner (hidden with it) on a
+-- lower frame level, so it is drawn under the model.
+local runnerBack = CreateFrame("Frame", nil, runner)
+runnerBack:SetAllPoints()
+runnerBack:SetFrameLevel(math.max(runner:GetFrameLevel() - 1, 0))
+local backGlow = runnerBack:CreateTexture(nil, "BACKGROUND")
+backGlow:SetTexture(SPARKLE_TEXTURE)
+backGlow:SetBlendMode("ADD")
+backGlow:SetVertexColor(1, 0.65, 0.1)
+backGlow:SetSize(RUNNER_SIZE * 2, RUNNER_SIZE * 2)
+backGlow:SetPoint("CENTER")
+local backSpinAnim = backGlow:CreateAnimationGroup()
+local backSpin = backSpinAnim:CreateAnimation("Rotation")
+backSpin:SetDegrees(360)
+backSpin:SetDuration(6)
+backSpinAnim:SetLooping("REPEAT")
+local backPulseAnim = backGlow:CreateAnimationGroup()
+AddFade(backPulseAnim, 1, 0.4, 0.8, 1)
+backPulseAnim:SetLooping("BOUNCE")
+
+-- Golden look of the runner: gold body, sparkles in front, a glow behind.
+local function SetGoldenRunner(golden)
+    SetGoldFog(runner, golden)
+    aura:SetShown(golden)
+    backGlow:SetShown(golden)
+    for _, anim in ipairs({ auraAnim, backSpinAnim, backPulseAnim }) do
+        if golden then
+            anim:Play()
+        else
+            anim:Stop()
+        end
+    end
+end
 local runnerCrown = NewCrown(runner, 16, -2)
 
 -- "+1" rising from a caught furbolg, with a sparkle burst for a golden one.
@@ -867,7 +916,7 @@ end
 local function EndRun()
     run = nil
     runner:Hide()
-    auraAnim:Stop()
+    SetGoldenRunner(false)
     if frame:IsShown() then
         ScheduleRun()
     end
@@ -881,7 +930,7 @@ local function StopRuns()
     end
     run = nil
     runner:Hide()
-    auraAnim:Stop()
+    SetGoldenRunner(false)
 end
 
 -- run.x and run.y are the runner's bottom left corner, from the bottom left of the screen. The
@@ -898,11 +947,16 @@ local function DropPaw()
         paw = decor:CreateTexture(nil, "BACKGROUND")
         paw:SetTexture(PAW_TEXTURE)
         paw:SetSize(10, 10)
-        paw:SetVertexColor(0.55, 0.4, 0.25)
         paw.fade = paw:CreateAnimationGroup()
         AddFade(paw.fade, 0.8, 0, 2.5, 1)
         paw.fade:SetScript("OnFinished", function() paw:Hide() end)
         paws[pawIndex] = paw
+    end
+    -- Brown prints, gold behind a golden furbolg.
+    if run.golden then
+        paw:SetVertexColor(1, 0.8, 0.2)
+    else
+        paw:SetVertexColor(0.55, 0.4, 0.25)
     end
     -- Toes point up in the texture: turn them toward the running direction, alternate the feet.
     paw:SetRotation(run.speed > 0 and -math.pi / 2 or math.pi / 2)
@@ -942,9 +996,8 @@ StartRun = function(golden)
     runner:EnableMouse(true)
     ShowModel(runner, true)
     Pose(runner, run.speed > 0 and FACING_RIGHT or -FACING_RIGHT, ANIM.run)
-    aura:SetShown(run.golden)
+    SetGoldenRunner(run.golden)
     if run.golden then
-        auraAnim:Play()
         PlaySound(GOLDEN_SOUND)
     end
     runnerCrown:SetShown(Unlocked("legend"))
@@ -1163,12 +1216,19 @@ SlashCmdList.TIMBERMAWTRACKER = function(input)
     elseif DEV_MODE and cmd == "furbolg" and (arg == "" or arg == "golden") then
         SetShown(true)
         StartRun(arg == "golden")
+    elseif DEV_MODE and cmd == "fog" and tonumber(arg:match("^(%S+)%s") or "")
+            and tonumber(arg:match("%s(%S+)$") or "") then
+        -- Session only: report the values that look right so they become GOLD_FOG's defaults.
+        GOLD_FOG.near, GOLD_FOG.far = tonumber(arg:match("^(%S+)%s")), tonumber(arg:match("%s(%S+)$"))
+        Print("gold fog near " .. GOLD_FOG.near .. ", far " .. GOLD_FOG.far .. ".")
+        SetShown(true)
+        StartRun(true)
     elseif DEV_MODE and cmd == "vkills" and tonumber(arg) and tonumber(arg) >= 0 then
         db.virtualKills = math.floor(tonumber(arg))
         Print("virtual kills set to " .. Format(db.virtualKills) .. ".")
         Refresh()
     else
-        -- The dev commands (preview, furbolg, vkills) are left out on purpose: the user wants
+        -- The dev commands (preview, furbolg, fog, vkills) are left out on purpose: the user wants
         -- only the player commands listed, even on the development machine.
         Print("/grume - show or hide the window")
         Print("/grume cap honored|revered - standing where kills stop giving rep")

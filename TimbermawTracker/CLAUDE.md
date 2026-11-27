@@ -8,7 +8,7 @@ it is here.
 
 ## Status
 - Version 1.6.0 (furbolgs pop anywhere on the screen, `/grume pop`, golden 1 in 6 with a
-  sound). `dist\` also holds a 1.5.1 zip whose .toc says 1.5.0, origin unknown. CurseForge project "Timbermaw Tracker" created by the user on
+  sound, a gold body, a glow and gold paw prints). `dist\` also holds a 1.5.1 zip whose .toc says 1.5.0, origin unknown. CurseForge project "Timbermaw Tracker" created by the user on
   2026-11-27, with 1.3.0.
 - Repository: https://github.com/papifouettard/TimbermawTracker (public, its own repository
   since 2026-11-27), not wow-Add-Ons any more: see "Publishing" in the root CLAUDE.md.
@@ -88,7 +88,15 @@ it is here.
   one is unlocked is derived from the count (`Unlocked(key)`), never stored; a milestone counts
   when crossed, since a golden furbolg adds `GOLDEN_KILLS` (10). User's milestones: 10 paw
   prints, 25 golden furbolg (`GOLDEN_ODDS`: 1 in 6 at random since 2026-11-27, was 1 in 20;
-  `GOLDEN_SOUND` 3175 plays when it pops up, both the user's choice), 50 head, 100 companion (sits top left, roars on rep gains),
+  `GOLDEN_SOUND` 3175 plays when it pops up, both the user's choice; the model itself is golden,
+  user's wish: `SetGoldenRunner` gives it a gold body (`SetGoldFog`: gold fog, `GOLD_FOG`
+  near 0 far 8, a guess, tuned in game with the dev command `fog <near> <far>`, session only;
+  `ClearFog` on a normal run; all unverified, in pcall), the spinning sparkle in front, a
+  larger glow behind (`backGlow`, spinning and pulsing, on a frame level below the model) and
+  gold paw prints (liked by the user). History in game: a gold `SetLight` on the runner (as on
+  the statuette) was "not that bright", then, stronger, rejected: "it is not the light that
+  must be golden" but the furbolg itself. The fog works in game and the user kept the default
+  near 0 far 8, 2026-11-27), 50 head, 100 companion (sits top left, roars on rep gains),
   200 Felwood theme (falling leaves), 500 furbolg cry, 1000 Winterspring theme (snow),
   2000 crowns + golden statuette. From 50, each reward also has a `title` (user's wish: titles
   closer to "legend" each time), shown before the virtual kills line in item quality colors:
@@ -111,7 +119,8 @@ it is here.
   `ApplyRewards` shows the reward visuals and the virtual kills line (`virtualText`).
 - Slash commands `/grume` and `/timbermaw`: no argument toggles the window; `cap`, `diplo`,
   `rewards`, `pop [on|off]`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
-  (shows a standing's style and flashes), `furbolg [golden]` (a run now), `vkills <n>`.
+  (shows a standing's style and flashes), `furbolg [golden]` (a run now), `fog <near> <far>`
+  (golden run with that gold fog), `vkills <n>`.
 
 ## Calculation
 - `mult = 1 + 0.02 * diplo` (Diplomat legacy perk, applied to every gain).

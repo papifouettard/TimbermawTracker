@@ -52,7 +52,10 @@ The user speaks French: answer in French, but write code, comments and in-game t
   read from the .toc) with the addon folder at the root, without `Dev.lua`, `CLAUDE.md` and
   subfolders. `-WithSecret` builds `<Addon>-<version>-with-secret.zip` with the `Secret` folder
   (Diablo assets, committed at the user's request despite the takedown risk). The assistant's
-  attempt to run this script was refused (2026-11-27): the user runs it. Entries are added one by one with "/" separators:
+  attempt to run this script was refused once (2026-11-27), then, asked by the user, it ran
+  fine from the Bash tool the same day:
+  `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\Pépé\OneDrive\Documents\WowAddons\tools\make-release.ps1" -Addon <Name>`.
+  Run it when the user asks for a release build; if it is refused again, give them the command. Entries are added one by one with "/" separators:
   Windows PowerShell's `CreateFromDirectory` writes "\", which CurseForge and non-Windows unzip
   tools read as part of the file name.
 - `dist/` and `tools/*-preview*.png` are generated and ignored by git.
@@ -74,8 +77,14 @@ The user speaks French: answer in French, but write code, comments and in-game t
   `tools/`, `.claude/skills/`, `.gitignore`, this file. This folder is still a wow-Add-Ons clone
   (`origin`), whose `main` stops at the nameplates reminder (55c801a); the virtual kills are only
   on the local branch `feat/virtual-kills` here and on the new repository's `main`, where the user
-  had them pushed directly. They were pushed from a temporary filtered copy; how TimbermawTracker
-  is worked on locally from now on (a clone of the new repository?) is not settled yet.
+  had them pushed directly. They were pushed from a temporary filtered copy.
+  How work reaches it since 2026-11-27 (done at the user's request, "push to the public
+  repository"): this clone has a second remote `timbermaw` (the new repository) and a local
+  branch `timbermaw-main` tracking `timbermaw/main`. TimbermawTracker commits are made here on
+  `feat/virtual-kills`, then cherry-picked onto `timbermaw-main` in a temporary worktree (no
+  checkout in this folder) and pushed with `git push timbermaw timbermaw-main:main`, a plain
+  fast-forward. The cherry-picked commits get other hashes (587fd03 -> 9259305, 4765cb4 ->
+  a021b2c). Only commits touching TimbermawTracker (or the shared files) go there, never AutoReact.
 - CurseForge: author console at https://authors.curseforge.com. A new project is created first
   (game, general, description, license), then the zip goes to its Files tab. Each file must be
   tagged with the game version "Forever", or Forever players do not see it. The project logo

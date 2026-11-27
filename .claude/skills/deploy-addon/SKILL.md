@@ -30,6 +30,8 @@ new folder. Consequences to tell the user the first time:
 
 The Bash tool turns `\\` into `\` inside commands, which breaks sed, perl and awk patterns with
 backslashes: below, a backslash comes from `printf '\134'` and reaches awk through `ENVIRON`.
+The awk record is written `$(0)`, never with a dollar sign directly followed by a digit: loading
+this skill replaces that pattern with the skill's argument, which broke the command once.
 
 ## Steps
 
@@ -49,7 +51,7 @@ backslashes: below, a backslash comes from `printf '\134'` and reaches awk throu
 4. Replace the installed test folder with the repository's, without the assistant notes, rename
    and adapt its `.toc`, and check the copy (it ends with "copy identical"):
    ```bash
-   rm -rf "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test" && cp -r "/c/Users/Pépé/OneDrive/Documents/WowAddons/<Name>" "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test" && rm -f "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test/CLAUDE.md" && B=$(printf '\134') && FROM="AddOns${B}<Name>${B}" TO="AddOns${B}<Name>-test${B}" awk '{ sub(/\r$/, "") } /^## Title:/ { $0 = $0 " (test)" } { i = index($0, ENVIRON["FROM"]); if (i) $0 = substr($0, 1, i - 1) ENVIRON["TO"] substr($0, i + length(ENVIRON["FROM"])) } { print }' "/c/Users/Pépé/OneDrive/Documents/WowAddons/<Name>/<Name>.toc" > "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test/<Name>-test.toc" && rm "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test/<Name>.toc" && diff -rq --exclude=CLAUDE.md --exclude='*.toc' "/c/Users/Pépé/OneDrive/Documents/WowAddons/<Name>" "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test" && grep -e '^## Title:' -e '^## IconTexture:' "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test/<Name>-test.toc" && echo "copy identical"
+   rm -rf "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test" && cp -r "/c/Users/Pépé/OneDrive/Documents/WowAddons/<Name>" "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test" && rm -f "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test/CLAUDE.md" && B=$(printf '\134') && FROM="AddOns${B}<Name>${B}" TO="AddOns${B}<Name>-test${B}" awk '{ sub(/\r$/, "") } /^## Title:/ { $(0) = $(0) " (test)" } { i = index($(0), ENVIRON["FROM"]); if (i) $(0) = substr($(0), 1, i - 1) ENVIRON["TO"] substr($(0), i + length(ENVIRON["FROM"])) } { print }' "/c/Users/Pépé/OneDrive/Documents/WowAddons/<Name>/<Name>.toc" > "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test/<Name>-test.toc" && rm "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test/<Name>.toc" && diff -rq --exclude=CLAUDE.md --exclude='*.toc' "/c/Users/Pépé/OneDrive/Documents/WowAddons/<Name>" "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test" && grep -e '^## Title:' -e '^## IconTexture:' "/c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/<Name>-test/<Name>-test.toc" && echo "copy identical"
    ```
    Read the printed title and icon lines: they must say "(test)" and `<Name>-test`.
    `Dev.lua` and ignored local folders (`Secret\`) are copied on purpose: this is the

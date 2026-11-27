@@ -6,8 +6,8 @@ param(
 # Builds the TimbermawTracker secret reward's animated Hell Bovine (Diablo II) from a sprite sheet
 # the user supplied: the 10 frames of the idle ("Neutral") animation facing the viewer, packed in
 # a 256x256 TGA flipbook, 64x64 per frame, 4 frames per row, left to right then top to bottom.
-# Third-party art: the output goes to TimbermawTracker\Secret, ignored by git and left out of
-# releases. Also writes a PNG preview of the frames on a dark background.
+# The output goes to TimbermawTracker\Secret with the other Diablo assets. Also writes a PNG
+# preview of the frames on a dark background.
 
 . "$PSScriptRoot\Tga.ps1"
 

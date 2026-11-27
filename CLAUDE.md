@@ -48,8 +48,11 @@ The user speaks French: answer in French, but write code, comments and in-game t
   must be powers of two.
 - `Draw.ps1`: laurel drawing shared by the texture and logo scripts (`NewLaurel`, `NewSprig`,
   `Branch`, `Leaf`, `Berry`, `GoldAttributes`). Ornaments are light grey and tinted afterwards.
-- `make-release.ps1 [-Addon <name>]`: builds `dist\<Addon>-<version>.zip` (version read from the
-  .toc) with the addon folder at the root, without `Dev.lua` and `CLAUDE.md`. Entries are added one by one with "/" separators:
+- `make-release.ps1 [-Addon <name>] [-WithSecret]`: builds `dist\<Addon>-<version>.zip` (version
+  read from the .toc) with the addon folder at the root, without `Dev.lua`, `CLAUDE.md` and
+  subfolders. `-WithSecret` builds `<Addon>-<version>-with-secret.zip` with the `Secret` folder
+  (Diablo assets, committed at the user's request despite the takedown risk). The assistant's
+  attempt to run this script was refused (2026-11-27): the user runs it. Entries are added one by one with "/" separators:
   Windows PowerShell's `CreateFromDirectory` writes "\", which CurseForge and non-Windows unzip
   tools read as part of the file name.
 - `dist/` and `tools/*-preview*.png` are generated and ignored by git.

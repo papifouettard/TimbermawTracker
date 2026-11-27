@@ -9,3 +9,6 @@ dist/
 
 # Source picture of the TimbermawTracker icon: third-party artwork, kept on this machine only
 tools/icon-source.jpg
+
+# Sounds from another game for the secret reward: the user's files, kept on this machine only
+TimbermawTracker/Sounds/

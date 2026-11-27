@@ -1,7 +1,7 @@
 ## Interface: 11507, 16001
 ## Title: Timbermaw Tracker
-## Notes: Tracks Timbermaw Hold reputation, furbolg kills (left and total) and pending feather and bead turn-ins.
-## Version: 1.4.0
+## Notes: Tracks Timbermaw Hold reputation, furbolg kills (left and total) and pending feather and bead turn-ins. Catch the furbolg running below the window for cosmetic rewards.
+## Version: 1.5.0
 ## IconTexture: Interface\AddOns\TimbermawTracker\Icon
 ## SavedVariables: TimbermawTrackerDB
 ## SavedVariablesPerCharacter: TimbermawTrackerCharDB

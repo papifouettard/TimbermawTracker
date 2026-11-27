@@ -55,7 +55,62 @@ local DRAGON_CROP = { 146 / 256, 1, 0, 100 / 128 }
 local DRAGON_SIZE = { 110, 100 }
 local PORTRAIT = { x = 4, y = -12, size = 64 }
 
-local DEFAULTS = { cap = "revered", diplo = 0, shown = true }
+-- Virtual kills: a small furbolg runs under the window now and then, and a click on it counts
+-- one. Unverified in game: the model, its facing, its animations, the sizes and offsets.
+local FURBOLG_NPC_ID = 7153        -- Deadwood Warrior, shown with PlayerModel:SetCreature
+local RUN_DELAY = { 15, 50 }       -- seconds before the next furbolg
+local RUN_TIME = { 1, 10 }         -- seconds it takes to cross the window
+local RUNNER_SIZE = 56
+local RUNNER_Y = -4                -- top of the runner, below the bottom edge of the window
+local FACING_RIGHT = math.pi / 2   -- model facing when running to the right; flip if it runs backwards
+local ANIM = { stand = 0, death = 1, run = 5, roar = 55, sit = 97 } -- AnimationData IDs
+local GOLDEN_CHANCE = 1 / 20
+local GOLDEN_KILLS = 10            -- virtual kills for a golden furbolg
+local PAW_TEXTURE = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Paw" -- tools/make-paw.ps1
+local PAW_STEP = 14                -- pixels between two paw prints
+local PAW_POOL = 40
+local SPARKLE_TEXTURE = "Interface\\Cooldown\\star4"
+local CROWN_TEXTURE = "Interface\\GroupFrame\\UI-Group-LeaderIcon"
+local CATCH_SOUND = SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120
+-- Sound kit IDs (Wowhead's "Sounds" tab of an NPC lists them; check with /run PlaySound(id)).
+local CRY_SOUND = 357              -- furbolg cry from the 500 reward, chosen by the user in game
+-- Secret reward: one of two sounds from another game, at random. The files are the user's, kept on
+-- this machine only (ignored by git, and make-release.ps1 copies no subfolder): without them,
+-- PlaySoundFile does not play and the furbolg cry is played instead.
+local SECRET_SOUNDS = {
+    "Interface\\AddOns\\" .. ADDON_NAME .. "\\Sounds\\Secret1.ogg",
+    "Interface\\AddOns\\" .. ADDON_NAME .. "\\Sounds\\Secret2.ogg",
+}
+
+-- Rewards unlocked by virtual kills. Themes are named after their reward key.
+-- From the furbolg head on, each reward also brings a title, closer to the legend each time; the
+-- window shows the last one unlocked, in its item quality color.
+local REWARDS = {
+    { kills = 10,   key = "paws",         text = "paw prints behind the running furbolg" },
+    { kills = 25,   key = "golden",       text = "golden furbolgs (1 in 20, worth 10)" },
+    { kills = 50,   key = "spotter",      text = "a furbolg head", title = "Furbolg Spotter", color = "1eff00" },
+    { kills = 100,  key = "companion",    text = "a furbolg companion sitting on the window", title = "Furbolg Tracker", color = "1eff00" },
+    { kills = 200,  key = "felwood",      text = "the Felwood theme (/grume theme felwood)", title = "Deadwood Hunter", color = "0070dd" },
+    { kills = 500,  key = "sounds",       text = "furbolg sounds", title = "Winterfall Bane", color = "0070dd" },
+    { kills = 1000, key = "winterspring", text = "the Winterspring theme (/grume theme winterspring)", title = "Timbermaw Champion", color = "a335ee" },
+    { kills = 2000, key = "legend",       text = "crowns and a golden statuette", title = "Timbermaw Legend", color = "ff8000" },
+    -- Secret: not listed by /grume rewards nor announced as the next reward until reached.
+    { kills = 5000, key = "secret",       text = "a new furbolg cry", title = "Timbermaw Secret God", color = "e6cc80", secret = true },
+}
+-- fall: what drifts down over the window. size in pixels, colors picked at random per particle,
+-- spin in radians per second (random sign).
+local LEAF_TEXTURE = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Leaf" -- tools/make-sprites.ps1
+local THEMES = {
+    felwood = { bg = { 0.03, 0.1, 0.02 }, light = { 0.4, 1, 0.15 },
+                fall = { texture = LEAF_TEXTURE, blend = "BLEND", alpha = 0.85, size = { 9, 15 }, spin = 1.5,
+                         sway = 10, colors = { { 0.45, 0.8, 0.1 }, { 0.65, 0.75, 0.15 }, { 0.55, 0.4, 0.12 } } } },
+    winterspring = { bg = { 0.06, 0.09, 0.16 },
+                     fall = { texture = SPARKLE_TEXTURE, blend = "ADD", alpha = 0.5, size = { 6, 12 }, spin = 0,
+                              sway = 4, colors = { { 0.8, 0.9, 1 } } } },
+}
+local PARTICLES = 12
+
+local DEFAULTS = { cap = "revered", diplo = 0, shown = true, virtualKills = 0 }
 
 local GetCount = (C_Item and C_Item.GetItemCount) or GetItemCount
 local GetIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
@@ -66,6 +121,46 @@ local lastRep, previewStanding, currentStyle
 
 local function Format(n)
     return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
+end
+
+local function Print(msg)
+    DEFAULT_CHAT_FRAME:AddMessage("|cffffd100Timbermaw Tracker:|r " .. msg)
+end
+
+local REWARD_AT = {}
+for _, reward in ipairs(REWARDS) do
+    REWARD_AT[reward.key] = reward.kills
+end
+
+local function Unlocked(key)
+    return db.virtualKills >= REWARD_AT[key]
+end
+
+-- "a furbolg head and the title Furbolg Spotter"
+local function RewardText(reward)
+    if reward.title then
+        return reward.text .. " and the title |cff" .. reward.color .. reward.title .. "|r"
+    end
+    return reward.text
+end
+
+-- "Furbolg Spotter  Virtual kills: 37 (next reward at 50)"
+local function VirtualLine()
+    local nextReward
+    for _, reward in ipairs(REWARDS) do
+        if reward.kills > db.virtualKills and not reward.secret then
+            nextReward = reward.kills
+            break
+        end
+    end
+    local title = ""
+    for _, reward in ipairs(REWARDS) do
+        if reward.title and Unlocked(reward.key) then
+            title = "|cff" .. reward.color .. reward.title .. "|r  "
+        end
+    end
+    local goal = nextReward and ("next reward at " .. Format(nextReward)) or "all rewards unlocked"
+    return string.format("%sVirtual kills: %s (%s)", title, Format(db.virtualKills), goal)
 end
 
 local function StandingName(id)
@@ -198,7 +293,7 @@ local function NewText()
     fs:SetJustifyH("LEFT")
     return fs
 end
-local topText, killsText, bottomText = NewText(), NewText(), NewText()
+local topText, killsText, bottomText, virtualText = NewText(), NewText(), NewText(), NewText()
 killsText:SetPoint("TOPLEFT", topText, "BOTTOMLEFT", 0, -2)
 bottomText:SetPoint("TOPLEFT", killsText, "BOTTOMLEFT", 0, -2)
 
@@ -230,6 +325,12 @@ local glow, glowAnim = NewLight()
 AddFade(glowAnim, 0.03, 0.12, 1.5, 1)
 AddFade(glowAnim, 0.12, 0.03, 1.5, 2)
 glowAnim:SetLooping("REPEAT")
+
+-- Toxic pulse of the Felwood theme.
+local themeLight, themeAnim = NewLight()
+AddFade(themeAnim, 0.02, 0.1, 2, 1)
+AddFade(themeAnim, 0.1, 0.02, 2, 2)
+themeAnim:SetLooping("REPEAT")
 
 -- The kills line blinks green twice when it goes down.
 local killsAnim = killsText:CreateAnimationGroup()
@@ -296,6 +397,194 @@ dragon:SetAllPoints()
 dragon:SetTexCoord(unpack(DRAGON_CROP))
 badge:Hide()
 
+-- Furbolg models (virtual kills) ----------------------------------------------
+
+-- Facing, animation and zoom are applied again once the model has loaded, since a model that is
+-- still loading ignores them.
+local function ApplyPose(model)
+    if model.facing then
+        model:SetFacing(model.facing)
+    end
+    if model.anim then
+        model:SetAnimation(model.anim)
+    end
+    if model.zoom then
+        model:SetPortraitZoom(model.zoom)
+    end
+end
+
+local function NewModel(parent, size)
+    local model = CreateFrame("PlayerModel", nil, parent)
+    model:SetSize(size, size)
+    if model:HasScript("OnModelLoaded") then
+        model:SetScript("OnModelLoaded", ApplyPose)
+    end
+    model:Hide()
+    return model
+end
+
+local function Pose(model, facing, anim)
+    model.facing, model.anim = facing, anim
+    ApplyPose(model)
+end
+
+-- The creature is set when the model is shown: it may be missing from the client cache before.
+local function ShowModel(model, shown)
+    if shown and not model:IsShown() then
+        model:Show()
+        model:SetCreature(FURBOLG_NPC_ID)
+        ApplyPose(model)
+    elseif not shown then
+        model:Hide()
+    end
+end
+
+-- A crown on the model's head (reward), on a child frame so it is drawn above the model.
+local function NewCrown(model, size, y)
+    local holder = CreateFrame("Frame", nil, model)
+    holder:SetAllPoints()
+    holder:SetFrameLevel(model:GetFrameLevel() + 2)
+    local crown = holder:CreateTexture(nil, "OVERLAY")
+    crown:SetTexture(CROWN_TEXTURE)
+    crown:SetSize(size, size)
+    crown:SetPoint("TOP", 0, y)
+    return holder
+end
+
+-- The runner, above the laurels. Its effects sit on a child frame, drawn above the model.
+local runner = NewModel(frame, RUNNER_SIZE)
+runner:SetFrameLevel(decor:GetFrameLevel() + 2)
+runner:EnableMouse(true)
+local runnerFx = CreateFrame("Frame", nil, runner)
+runnerFx:SetAllPoints()
+runnerFx:SetFrameLevel(runner:GetFrameLevel() + 1)
+local aura = runnerFx:CreateTexture(nil, "ARTWORK")
+aura:SetTexture(SPARKLE_TEXTURE)
+aura:SetBlendMode("ADD")
+aura:SetVertexColor(1, 0.8, 0.2)
+aura:SetAlpha(0.6)
+aura:SetSize(RUNNER_SIZE * 1.2, RUNNER_SIZE * 1.2)
+aura:SetPoint("CENTER")
+local auraAnim = aura:CreateAnimationGroup()
+local auraSpin = auraAnim:CreateAnimation("Rotation")
+auraSpin:SetDegrees(-360)
+auraSpin:SetDuration(4)
+auraAnim:SetLooping("REPEAT")
+local runnerCrown = NewCrown(runner, 16, -2)
+
+-- "+1" rising from a caught furbolg, with a sparkle burst for a golden one.
+local catchText = decor:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+local catchAnim = catchText:CreateAnimationGroup()
+local rise = catchAnim:CreateAnimation("Translation")
+rise:SetOffset(0, 24)
+rise:SetDuration(1.2)
+rise:SetOrder(1)
+AddFade(catchAnim, 1, 0, 1.2, 1)
+catchAnim:SetScript("OnFinished", function() catchText:Hide() end)
+local burst = decor:CreateTexture(nil, "OVERLAY")
+burst:SetTexture(SPARKLE_TEXTURE)
+burst:SetBlendMode("ADD")
+burst:SetVertexColor(1, 0.85, 0.3)
+burst:SetSize(80, 80)
+burst:SetAlpha(0)
+local burstAnim = burst:CreateAnimationGroup()
+local spin = burstAnim:CreateAnimation("Rotation")
+spin:SetDegrees(180)
+spin:SetDuration(0.8)
+spin:SetOrder(1)
+AddFade(burstAnim, 1, 0, 0.8, 1)
+
+-- Paw prints left behind the runner (reward), reused from a pool.
+local paws, pawIndex = {}, 0
+
+-- Companion sitting on the top left edge (reward), golden statuette right of the dial (reward).
+local companion = NewModel(decor, 56)
+companion:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 8, -14)
+Pose(companion, FACING_RIGHT * 0.3, ANIM.sit)
+local companionCrown = NewCrown(companion, 14, -4)
+local statue = NewModel(decor, 40)
+statue:SetPoint("BOTTOMLEFT", dial, "BOTTOMRIGHT", 0, -6)
+Pose(statue, FACING_RIGHT * 0.3, ANIM.stand)
+local statueGlow = decor:CreateTexture(nil, "ARTWORK")
+statueGlow:SetTexture(SPARKLE_TEXTURE)
+statueGlow:SetBlendMode("ADD")
+statueGlow:SetVertexColor(1, 0.75, 0.15)
+statueGlow:SetSize(56, 56)
+statueGlow:SetPoint("CENTER", statue)
+-- Gold light on the statuette; the light table form is unverified on this client, so it may fail.
+if CreateColor then
+    pcall(statue.SetLight, statue, true, {
+        omnidirectional = true,
+        ambientIntensity = 1, ambientColor = CreateColor(1, 0.75, 0.2),
+        diffuseIntensity = 1, diffuseColor = CreateColor(1, 0.85, 0.35),
+    })
+end
+
+-- Small furbolg head left of the virtual kills line (reward).
+local head = NewModel(frame, 16)
+head.zoom = 1
+head:SetPoint("TOPLEFT", bottomText, "BOTTOMLEFT", 0, -3)
+
+-- Particles of a theme (leaves, snowflakes) drifting down over the window.
+local fall = CreateFrame("Frame", nil, frame)
+fall:SetAllPoints()
+fall:SetFrameLevel(frame:GetFrameLevel() + 1)
+fall:Hide()
+local particles = {}
+for i = 1, PARTICLES do
+    local particle = fall:CreateTexture(nil, "ARTWORK")
+    -- Position as a fraction of the window, fall speed in window heights per second.
+    particle.x, particle.y, particle.speed, particle.phase = math.random(), math.random(), 0.04 + math.random() * 0.06, math.random() * 6
+    particle.angle = 0
+    particles[i] = particle
+end
+local fallStyle -- the theme's fall table the particles are set up for
+
+local function SetFall(style)
+    fall:SetShown(style ~= nil)
+    if not style or style == fallStyle then
+        return
+    end
+    fallStyle = style
+    for _, particle in ipairs(particles) do
+        particle:SetTexture(style.texture)
+        particle:SetBlendMode(style.blend)
+        particle:SetAlpha(style.alpha)
+        particle:SetVertexColor(unpack(style.colors[math.random(#style.colors)]))
+        local size = math.random(style.size[1], style.size[2])
+        particle:SetSize(size, size)
+        particle.spin = style.spin * (math.random() + 0.5) * (math.random(2) == 1 and 1 or -1)
+        particle:SetRotation(0)
+    end
+end
+
+fall:SetScript("OnUpdate", function(self, elapsed)
+    local width, height = self:GetWidth(), self:GetHeight()
+    for _, particle in ipairs(particles) do
+        particle.y = particle.y + particle.speed * elapsed
+        if particle.y > 1 then
+            particle.x, particle.y = math.random(), 0
+        end
+        particle.phase = particle.phase + elapsed
+        if particle.spin ~= 0 then
+            particle.angle = particle.angle + particle.spin * elapsed
+            particle:SetRotation(particle.angle)
+        end
+        particle:SetPoint("CENTER", self, "TOPLEFT",
+            10 + particle.x * (width - 20) + math.sin(particle.phase) * fallStyle.sway,
+            -(8 + particle.y * (height - 16)))
+    end
+end)
+
+-- The companion stands up and roars for two seconds.
+local function Cheer()
+    if not companion:IsShown() then
+        return
+    end
+    Pose(companion, companion.facing, ANIM.roar)
+    C_Timer.After(2, function() Pose(companion, companion.facing, ANIM.sit) end)
+end
+
 local function Flash(blinkKills)
     flashAnim:Stop()
     flashAnim:Play()
@@ -319,9 +608,8 @@ local function ApplyStyle(style)
         tile = true, tileSize = 16, edgeSize = style.size,
         insets = { left = i, right = i, top = i, bottom = i },
     })
-    frame:SetBackdropColor(style.bg[1], style.bg[2], style.bg[3], 0.85)
     frame:SetBackdropBorderColor(unpack(style.border))
-    for _, light in ipairs({ flash, glow }) do
+    for _, light in ipairs({ flash, glow, themeLight }) do
         light:ClearAllPoints()
         light:SetPoint("TOPLEFT", i, -i)
         light:SetPoint("BOTTOMRIGHT", -i, i)
@@ -361,6 +649,35 @@ local function ApplyStyle(style)
     end
 end
 
+-- A theme (reward) replaces the standing's background only: border and ornaments stay.
+-- Runs on every refresh, after ApplyStyle, since a new backdrop resets its color.
+local function ApplyTheme(style)
+    local theme = db.theme and Unlocked(db.theme) and THEMES[db.theme]
+    local bg = theme and theme.bg or style.bg
+    frame:SetBackdropColor(bg[1], bg[2], bg[3], 0.85)
+    if theme and theme.light then
+        themeLight:SetVertexColor(unpack(theme.light))
+        if not themeAnim:IsPlaying() then
+            themeAnim:Play()
+        end
+    else
+        themeAnim:Stop()
+    end
+    SetFall(theme and theme.fall or nil)
+end
+
+-- Reward visuals that do not depend on a run: companion, statuette, crowns, head, line.
+local function ApplyRewards()
+    ShowModel(companion, Unlocked("companion"))
+    ShowModel(statue, Unlocked("legend"))
+    statueGlow:SetShown(Unlocked("legend"))
+    companionCrown:SetShown(Unlocked("legend"))
+    ShowModel(head, Unlocked("spotter"))
+    virtualText:ClearAllPoints()
+    virtualText:SetPoint("TOPLEFT", bottomText, "BOTTOMLEFT", head:IsShown() and 20 or 0, -4)
+    virtualText:SetText(VirtualLine())
+end
+
 local function Refresh()
     if not db then
         return
@@ -368,6 +685,7 @@ local function Refresh()
     local rep = GetCurrentRep()
     if rep and lastRep and rep > lastRep then
         Flash(lastRep < THRESHOLDS[CAPS[db.cap]])
+        Cheer()
     end
     lastRep = rep
     if not frame:IsShown() then
@@ -376,6 +694,8 @@ local function Refresh()
 
     local style = STYLES[math.max(previewStanding or StandingOf(rep or 0), 4)]
     ApplyStyle(style)
+    ApplyTheme(style)
+    ApplyRewards()
     dial:SetShown(rep ~= nil)
     if rep then
         local top, kills, bottom = BuildText(rep, style)
@@ -391,8 +711,171 @@ local function Refresh()
         bottomText:SetText("")
     end
     frame:SetHeight(topText:GetStringHeight() + killsText:GetStringHeight()
-        + bottomText:GetStringHeight() + 4 + 2 * style.pad)
+        + bottomText:GetStringHeight() + virtualText:GetStringHeight() + 8 + 2 * style.pad)
 end
+
+-- Runs: one furbolg at a time crosses below the window, then the next one is scheduled -------
+
+local run, runTimer -- the current run, and the timer of the next one
+local StartRun
+
+local function ScheduleRun()
+    if runTimer then
+        runTimer:Cancel()
+    end
+    runTimer = C_Timer.NewTimer(math.random(RUN_DELAY[1], RUN_DELAY[2]), function()
+        runTimer = nil
+        StartRun()
+    end)
+end
+
+local function EndRun()
+    run = nil
+    runner:Hide()
+    auraAnim:Stop()
+    if frame:IsShown() then
+        ScheduleRun()
+    end
+end
+
+-- The window was hidden: no furbolg runs below a hidden window.
+local function StopRuns()
+    if runTimer then
+        runTimer:Cancel()
+        runTimer = nil
+    end
+    run = nil
+    runner:Hide()
+    auraAnim:Stop()
+end
+
+local function PlaceRunner()
+    runner:ClearAllPoints()
+    runner:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", run.x, RUNNER_Y)
+end
+
+local function DropPaw()
+    pawIndex = pawIndex % PAW_POOL + 1
+    local paw = paws[pawIndex]
+    if not paw then
+        paw = decor:CreateTexture(nil, "BACKGROUND")
+        paw:SetTexture(PAW_TEXTURE)
+        paw:SetSize(10, 10)
+        paw:SetVertexColor(0.55, 0.4, 0.25)
+        paw.fade = paw:CreateAnimationGroup()
+        AddFade(paw.fade, 0.8, 0, 2.5, 1)
+        paw.fade:SetScript("OnFinished", function() paw:Hide() end)
+        paws[pawIndex] = paw
+    end
+    -- Toes point up in the texture: turn them toward the running direction, alternate the feet.
+    paw:SetRotation(run.speed > 0 and -math.pi / 2 or math.pi / 2)
+    paw:ClearAllPoints()
+    paw:SetPoint("CENTER", frame, "BOTTOMLEFT", run.x + RUNNER_SIZE / 2,
+        RUNNER_Y - RUNNER_SIZE + 6 + (pawIndex % 2 == 0 and 3 or -3))
+    paw:Show()
+    paw.fade:Stop()
+    paw.fade:Play()
+end
+
+-- golden: true forces a golden furbolg (dev command), otherwise 1 in 20 once unlocked.
+StartRun = function(golden)
+    if runTimer then
+        runTimer:Cancel()
+        runTimer = nil
+    end
+    if not frame:IsShown() then
+        return
+    end
+    local from, to = -RUNNER_SIZE, frame:GetWidth()
+    if math.random(2) == 1 then
+        from, to = to, from
+    end
+    local duration = RUN_TIME[1] + math.random() * (RUN_TIME[2] - RUN_TIME[1])
+    run = {
+        x = from, to = to, lastPaw = from,
+        speed = (to - from) / duration,
+        golden = golden or (Unlocked("golden") and math.random() < GOLDEN_CHANCE),
+    }
+    PlaceRunner()
+    runner:EnableMouse(true)
+    ShowModel(runner, true)
+    Pose(runner, run.speed > 0 and FACING_RIGHT or -FACING_RIGHT, ANIM.run)
+    aura:SetShown(run.golden)
+    if run.golden then
+        auraAnim:Play()
+    end
+    runnerCrown:SetShown(Unlocked("legend"))
+end
+
+runner:SetScript("OnUpdate", function(_, elapsed)
+    if not run or run.caught then
+        return
+    end
+    run.x = run.x + run.speed * elapsed
+    if (run.speed > 0 and run.x >= run.to) or (run.speed < 0 and run.x <= run.to) then
+        EndRun()
+        return
+    end
+    PlaceRunner()
+    if Unlocked("paws") and math.abs(run.x - run.lastPaw) >= PAW_STEP then
+        run.lastPaw = run.x
+        DropPaw()
+    end
+end)
+
+-- A golden furbolg adds several kills at once, so a milestone counts as reached when crossed.
+local function AddVirtualKills(amount)
+    local before = db.virtualKills
+    db.virtualKills = before + amount
+    for _, reward in ipairs(REWARDS) do
+        if before < reward.kills and reward.kills <= db.virtualKills then
+            Print((reward.secret and "|cffff8000secret|r reward" or "reward") .. " unlocked at "
+                .. Format(reward.kills) .. " virtual kills: " .. RewardText(reward) .. "!")
+            Flash(false)
+        end
+    end
+    Refresh()
+end
+
+-- A click kills the furbolg: it plays its death, the "+1" (or "+10") rises, then it vanishes.
+runner:SetScript("OnMouseDown", function(self, button)
+    if button ~= "LeftButton" or not run or run.caught then
+        return
+    end
+    local caught = run
+    caught.caught = true
+    self:EnableMouse(false)
+    Pose(self, self.facing, ANIM.death)
+    if Unlocked("secret") and PlaySoundFile(SECRET_SOUNDS[math.random(#SECRET_SOUNDS)], "SFX") then
+        -- played
+    elseif Unlocked("sounds") then
+        PlaySound(CRY_SOUND)
+    else
+        PlaySound(CATCH_SOUND)
+    end
+    catchText:ClearAllPoints()
+    catchText:SetPoint("BOTTOM", self, "TOP", 0, -12)
+    local amount = caught.golden and GOLDEN_KILLS or 1
+    catchText:SetText("+" .. amount)
+    if caught.golden then
+        catchText:SetTextColor(1, 0.82, 0)
+        burst:ClearAllPoints()
+        burst:SetPoint("CENTER", self)
+        burstAnim:Stop()
+        burstAnim:Play()
+    else
+        catchText:SetTextColor(0.4, 1, 0.4)
+    end
+    catchText:Show()
+    catchAnim:Stop()
+    catchAnim:Play()
+    AddVirtualKills(amount)
+    C_Timer.After(1, function()
+        if run == caught then
+            EndRun()
+        end
+    end)
+end)
 
 local function PlaceFrame()
     frame:ClearAllPoints()
@@ -406,6 +889,11 @@ end
 local function SetShown(shown)
     db.shown = shown
     frame:SetShown(shown)
+    if not shown then
+        StopRuns()
+    elseif not run and not runTimer then
+        ScheduleRun()
+    end
     Refresh()
 end
 
@@ -467,8 +955,15 @@ frame:RegisterEvent("CVAR_UPDATE") -- enemy nameplates switched on or off
 
 -- Slash commands ------------------------------------------------------------
 
-local function Print(msg)
-    DEFAULT_CHAT_FRAME:AddMessage("|cffffd100Timbermaw Tracker:|r " .. msg)
+local function PrintRewards()
+    Print("virtual kills: " .. Format(db.virtualKills) .. ". Rewards:")
+    for _, reward in ipairs(REWARDS) do
+        local unlocked = Unlocked(reward.key)
+        if unlocked or not reward.secret then
+            local mark = unlocked and "|cff00ff00[x]|r " or "|cff999999[ ]|r "
+            DEFAULT_CHAT_FRAME:AddMessage(mark .. Format(reward.kills) .. ": " .. RewardText(reward))
+        end
+    end
 end
 
 SLASH_TIMBERMAWTRACKER1 = "/grume"
@@ -489,17 +984,39 @@ SlashCmdList.TIMBERMAWTRACKER = function(input)
         db.point = nil
         PlaceFrame()
         SetShown(true)
+    elseif cmd == "rewards" then
+        PrintRewards()
+    elseif cmd == "theme" and (THEMES[arg] or arg == "off") then
+        if arg == "off" then
+            db.theme = nil
+            Print("theme off.")
+        elseif Unlocked(arg) then
+            db.theme = arg
+            Print(arg .. " theme on.")
+        else
+            Print("the " .. arg .. " theme unlocks at " .. Format(REWARD_AT[arg]) .. " virtual kills.")
+        end
+        Refresh()
     elseif DEV_MODE and cmd == "preview" and (STANDING_KEYS[arg] or arg == "off") then
         previewStanding = STANDING_KEYS[arg]
         SetShown(true)
         Flash(true)
+        Cheer()
+    elseif DEV_MODE and cmd == "furbolg" and (arg == "" or arg == "golden") then
+        SetShown(true)
+        StartRun(arg == "golden")
+    elseif DEV_MODE and cmd == "vkills" and tonumber(arg) and tonumber(arg) >= 0 then
+        db.virtualKills = math.floor(tonumber(arg))
+        Print("virtual kills set to " .. Format(db.virtualKills) .. ".")
+        Refresh()
     else
+        -- The dev commands (preview, furbolg, vkills) are left out on purpose: the user wants
+        -- only the player commands listed, even on the development machine.
         Print("/grume - show or hide the window")
         Print("/grume cap honored|revered - standing where kills stop giving rep")
         Print("/grume diplo 0-5 - your Diplomat legacy perk rank")
-        if DEV_MODE then
-            Print("/grume preview neutral|friendly|honored|revered|exalted|off - try a window style")
-        end
+        Print("/grume rewards - your virtual kills and the rewards unlocked")
+        Print("/grume theme felwood|winterspring|off - window theme, once unlocked")
         Print("/grume reset - move the window back to the center")
     end
 end

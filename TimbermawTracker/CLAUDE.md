@@ -7,8 +7,14 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Version 1.4.0 (kill total). CurseForge project "Timbermaw Tracker" created by the user on
-  2026-11-27, with 1.3.0.
+- Version 1.5.0 (virtual kills, branch `feat/virtual-kills`). CurseForge project "Timbermaw
+  Tracker" created by the user on 2026-11-27, with 1.3.0.
+- Virtual kills never tested in game. Unconfirmed: `PlayerModel:SetCreature(7153)` (empty model
+  if the creature is not cached), `FACING_RIGHT`, the `ANIM` IDs on the furbolg model (sit 97
+  may not exist), `OnModelLoaded`, the table form of `SetLight`, the textures `star4` and
+  `UI-Group-LeaderIcon`, all sizes and offsets. Sound kit IDs come from the "Sounds" tab of a
+  Wowhead NPC page and are checked in game with `/run PlaySound(id)`: `CRY_SOUND` 357 was
+  chosen by the user in game. The secret reward sounds are files (see below).
 - Never tested in game so far. Unconfirmed: the Interface number (16001), the dragon crop and
   badge position, the laurel and sprig positions, `SetPortraitToTexture` with an icon file ID,
   whether a login can trigger one spurious gain flash, whether the kill total counts (12.0 may
@@ -34,7 +40,7 @@ it is here.
   laurels (sides, the right one mirrored) and the dragon badge (top right: round portrait with
   the feather icon inside the cropped target-frame dragon).
 - Saved variables `TimbermawTrackerDB` (account): `cap` ("honored"/"revered"), `diplo` (0-5),
-  `shown`, `point` (window position). `TimbermawTrackerCharDB` (per character): `kills`.
+  `shown`, `point` (window position), `virtualKills`, `theme` (nil or a `THEMES` key). `TimbermawTrackerCharDB` (per character): `kills`.
   Saved variables live in `WTF\`, outside `Interface\AddOns\`: an addon cannot write any other
   file, and this is why an update or a reinstall keeps them.
 - Kill total (2026-11-27): the user wanted kills counted after the reputation cap, so not from
@@ -49,8 +55,33 @@ it is here.
   (refreshed on CVAR_UPDATE).
   `FURBOLGS` holds the 13 normal Deadwood/Winterfall IDs from warcraft.wiki.gg; named furbolgs
   are not counted.
+- Virtual kills (2026-11-27, the user's design): while the window is shown, a furbolg model
+  (`runner`, a PlayerModel of NPC 7153) crosses below it every `RUN_DELAY` (15-50 s, user change, timer
+  started after the previous run ends) in `RUN_TIME` (1-10 s), random direction. A left click
+  counts one in `db.virtualKills` (account-wide), plays the death animation and a rising "+1".
+  Hiding the window stops runs (`StopRuns`). `REWARDS` lists the 8 milestones by key; whether
+  one is unlocked is derived from the count (`Unlocked(key)`), never stored; a milestone counts
+  when crossed, since a golden furbolg adds `GOLDEN_KILLS` (10). User's milestones: 10 paw
+  prints, 25 golden furbolg 1/20, 50 head, 100 companion (sits top left, roars on rep gains),
+  200 Felwood theme (falling leaves), 500 furbolg cry, 1000 Winterspring theme (snow),
+  2000 crowns + golden statuette. From 50, each reward also has a `title` (user's wish: titles
+  closer to "legend" each time), shown before the virtual kills line in item quality colors:
+  Furbolg Spotter, Furbolg Tracker, Deadwood Hunter, Winterfall Bane, Timbermaw Champion,
+  Timbermaw Legend. Titles proposed by the assistant, not reviewed by the user yet.
+  Secret reward at 5000 (`secret = true`): title Timbermaw Secret God (artifact color), and
+  each catch plays one of `SECRET_SOUNDS` at random (user's choice): `Sounds\Secret1.ogg` and
+  `Sounds\Secret2.ogg`, sounds from another game the user supplies. Being third-party assets,
+  they stay on this machine: `TimbermawTracker/Sounds/` is ignored by git and make-release.ps1
+  copies no subfolder. Without the files `PlaySoundFile` returns false and the 357 cry plays
+  (that return value is unverified on this client). The secret is kept
+  out of `/grume rewards`, of the "next reward at" text and of the README until reached; then
+  the chat announces it and `/grume rewards` lists it.
+  Themes (`THEMES`, `db.theme`) are optional and replace only the background color, so the
+  standing styles stay the default (`ApplyTheme` runs after `ApplyStyle` on every refresh).
+  `ApplyRewards` shows the reward visuals and the virtual kills line (`virtualText`).
 - Slash commands `/grume` and `/timbermaw`: no argument toggles the window; `cap`, `diplo`,
-  `reset`; `preview <standing>|off` only in dev mode (shows a standing's style and flashes).
+  `rewards`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
+  (shows a standing's style and flashes), `furbolg [golden]` (a run now), `vkills <n>`.
 
 ## Calculation
 - `mult = 1 + 0.02 * diplo` (Diplomat legacy perk, applied to every gain).
@@ -72,6 +103,8 @@ it is here.
 ## Textures
 - `Laurel.tga` (128x256) and `Sprig.tga` (128x64): drawn by `tools/make-laurel.ps1` in light
   grey and tinted in game with `SetVertexColor`.
+- `Paw.tga` (32x32, toes up, rotated in game, tinted brown) and `Leaf.tga` (32x32, diagonal,
+  Felwood falling leaves, tinted per leaf): drawn by `tools/make-sprites.ps1`.
 - `Icon.tga` (64x64, `## IconTexture` in the AddOn list): `tools/make-icon.ps1` crops
   `tools/icon-source.jpg`, a picture the user supplied (it looks like official Blizzard art).
   That picture is ignored by git and exists only on the user's machine; `Icon.tga` is committed.

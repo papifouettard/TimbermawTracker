@@ -3,6 +3,11 @@
 
 local ADDON_NAME, ns = ...
 local DEV_MODE = ns.devMode == true -- set by Dev.lua, present only on a development machine
+-- The deploy-addon skill installs the development copy as its own addon, "TimbermawTrackerDev",
+-- next to the player's release. Every global name (frames, saved variables, slash commands) comes
+-- from the folder name, so the two never share or overwrite anything.
+local DEV_SUFFIX = ADDON_NAME:match("^TimbermawTracker(.*)$") or ""
+local SLASH = "/grume" .. DEV_SUFFIX:lower()
 
 local FACTION_ID = 576
 local REP_PER_KILL = 5          -- normal Deadwood / Winterfall furbolg
@@ -65,6 +70,44 @@ local RUN_DISTANCE = 360           -- pixels a run covers (about the old crossin
 local RUNNER_SIZE = 56
 local FACING_RIGHT = math.pi / 2   -- model facing when running to the right; flip if it runs backwards
 local ANIM = { stand = 0, death = 1, run = 5, roar = 55, sit = 97 } -- AnimationData IDs
+-- Companion (reward): dragged anywhere around the window (saved as an offset from the window's top
+-- left corner), and every COMPANION.idleDelay seconds it plays an idle scene, never the same twice
+-- in a row. Each scene lists AnimationData IDs by preference: the first one the furbolg model has
+-- is played (Walk 4, Run 5; EmotePoint 84, SpellCastDirected 53, Stand 0); the sleep has fixed
+-- ones (see `sleep`). Unverified in game: which ones the model has, sizes and offsets. The dev
+-- command `anim <id>` plays any animation on the companion to find better ones.
+-- One table: the main chunk is close to Lua's limit of 200 local variables.
+local COMPANION = {
+    size = 76,           -- pixels (was 56, then 66; enlarged twice at the user's request)
+    room = 1.6,          -- model frame / size: room for the animations (see companion.box)
+    point = { 8, -14 },  -- default offset of its bottom left corner
+    idleDelay = 20,      -- seconds
+    -- From the secret reward, a click plays this sound (Secret\, supplied by the user); a new click
+    -- plays it again only once it is over: `time` is its length (3.24 s, from its MP3 header) plus
+    -- a little margin.
+    talk = { file = "CompanionTalk.mp3", time = 3.3 },
+    -- Crown (2000 reward): its top this far from the model's top center while it sits, at size 76.
+    -- x 2, y -29 set by the user in game with the dev command `crown <x> <y>` (2026-11-28); the
+    -- first value, y -4, was about a head too high.
+    -- Hidden during scenes and the roar, since the head is elsewhere in those poses.
+    crown = { x = 2, y = -29, size = 18 },
+    walk = { distance = 60, speed = 30, anims = { 4, 5 } }, -- pixels, pixels per second
+    -- Sleep: SleepDown 99, chosen by the user in game with the dev command `anim` (2026-11-28; the
+    -- Sleep 100 / EmoteSleep 71 picks glitched, Death 1 then Dead 6 was a stopgap).
+    sleep = { time = 8, anim = 99 },
+    -- Two more moving scenes on the walk's path, with AnimationData 41 (SwimIdle in the list) and
+    -- 42 (Swim), the user's choices in game (2026-11-28).
+    float = { anims = { 41 } },
+    swim = { anims = { 42 } },
+    -- A scene in place with AnimationData 54 (SpellCastOmni in the list), the user's choice in game
+    -- (2026-11-28, replacing 47); not said to move, so it plays where it sits for `time` seconds.
+    emote = { time = 5, anim = 54 },
+    -- Flag: shown only while the arm is out (user, 2026-11-28: it showed from the start and was
+    -- misplaced): from `delay` to `delay + hold` seconds into the animation, the scene ending
+    -- right after. x, y: the pole's foot (the hand) from the model's center. x 32, y -1, delay 0.7
+    -- set by the user in game with the dev command `flag <x> <y> <delay>` (2026-11-28).
+    flag = { anims = { 84, 53, 0 }, delay = 0.7, hold = 3, x = 32, y = -1 },
+}
 local GOLDEN_ODDS = 6              -- one run in GOLDEN_ODDS is golden, at random (user's choice)
 local GOLDEN_SOUND = 3175          -- plays when a golden furbolg pops up, chosen by the user in game
 local GOLDEN_KILLS = 10            -- virtual kills for a golden furbolg
@@ -73,12 +116,33 @@ local PAW_STEP = 14                -- pixels between two paw prints
 local PAW_POOL = 200               -- enough for a swarm (prints are recycled oldest first)
 -- Swarm (reward, the user's design): about one pop in SWARM_ODDS, at random, is a swarm instead of
 -- one furbolg: SWARM_SIZE furbolgs pop up at random moments during SWARM_TIME seconds, each
--- running for SWARM_RUN_TIME seconds, golden 1 in SWARM_GOLDEN_ODDS.
+-- running for SWARM_RUN_TIME seconds, golden 1 in SWARM_GOLDEN_ODDS. One swarm in
+-- GOLDEN_SWARM_ODDS, at random, is all golden (user's wish).
 local SWARM_ODDS = 15
 local SWARM_SIZE = { 55, 65 }
 local SWARM_TIME = 10
 local SWARM_RUN_TIME = { 1, 3 }
 local SWARM_GOLDEN_ODDS = 10
+local GOLDEN_SWARM_ODDS = 6
+-- Giant furbolg (reward at 1000, the user's design): as often as an all-golden swarm (one pop in
+-- SWARM_ODDS * GOLDEN_SWARM_ODDS), a furbolg the size of the window rises out of a shadow in front
+-- of it and stays `time` seconds. Each click is a hit: the Nth click gives N virtual kills, up to
+-- `maxHit`, then `maxHit` per click. Animations by preference, as for the companion: ReadyUnarmed
+-- 25 or Stand 0 between hits, CombatWound 9, StandWound 8 or CombatCritical 10 for a hit, BattleRoar
+-- 55 when it comes. The shadow (smoother since the first try, user's feedback): eased transitions,
+-- a dark fog clearing evenly off the model while it fades in (reversed when it goes) and soft dark
+-- smoke puffs around it. Unverified in game: animations, fog values, look.
+local GIANT = {
+    odds = SWARM_ODDS * GOLDEN_SWARM_ODDS,
+    time = 10,
+    maxHit = 10,
+    hitTime = 0.5,                          -- seconds of a hit animation
+    shadeIn = 2, shadeOut = 1.6,            -- seconds of the shadow effect when it comes and goes
+    shade = { 0.22, 0.05, 0.32 },           -- fog and smoke color
+    -- Smoke puffs (Smoke.tga, tools/make-sprites.ps1): how many, peak alpha behind and in front.
+    smoke = { texture = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Smoke", puffs = 8, alpha = 0.85, frontAlpha = 0.5 },
+    anims = { idle = { 25, 0 }, hit = { 9, 8, 10 }, come = { 55, 0 } },
+}
 local SPARKLE_TEXTURE = "Interface\\Cooldown\\star4"
 local CROWN_TEXTURE = "Interface\\GroupFrame\\UI-Group-LeaderIcon"
 local CATCH_SOUND = SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120
@@ -105,12 +169,14 @@ local REWARDS = {
     { kills = 10,   key = "paws",         text = "paw prints behind the running furbolg" },
     { kills = 25,   key = "golden",       text = "golden furbolgs (1 in " .. GOLDEN_ODDS .. ", worth " .. GOLDEN_KILLS .. ")" },
     { kills = 50,   key = "spotter",      text = "a furbolg head", title = "Furbolg Spotter", color = "1eff00" },
-    { kills = 100,  key = "companion",    text = "a furbolg companion sitting on the window", title = "Furbolg Tracker", color = "1eff00" },
-    { kills = 200,  key = "felwood",      text = "the Felwood theme (/grume theme felwood)", title = "Deadwood Hunter", color = "0070dd" },
-    { kills = 200,  key = "swarm",        text = "furbolg swarms (about 1 pop in " .. SWARM_ODDS .. ")" },
+    { kills = 100,  key = "companion",    text = "a furbolg companion on the window (drag it to move it)", title = "Furbolg Tracker", color = "1eff00" },
+    { kills = 200,  key = "felwood",      text = "the Felwood theme (" .. SLASH .. " theme felwood)", title = "Deadwood Hunter", color = "0070dd" },
+    { kills = 200,  key = "swarm",        text = "furbolg swarms (about 1 pop in " .. SWARM_ODDS .. ", 1 swarm in " .. GOLDEN_SWARM_ODDS .. " all golden)" },
     { kills = 500,  key = "sounds",       text = "furbolg sounds", title = "Winterfall Bane", color = "0070dd" },
-    { kills = 1000, key = "winterspring", text = "the Winterspring theme (/grume theme winterspring)", title = "Timbermaw Champion", color = "a335ee" },
-    { kills = 2000, key = "legend",       text = "crowns and a golden statuette", title = "Timbermaw Legend", color = "ff8000" },
+    { kills = 1000, key = "winterspring", text = "the Winterspring theme (" .. SLASH .. " theme winterspring)", title = "Timbermaw Champion", color = "a335ee" },
+    { kills = 1000, key = "giant",        text = "giant furbolgs (about 1 pop in " .. GIANT.odds .. "; each click hits harder, up to " .. GIANT.maxHit .. ")" },
+    { kills = 2000, key = "legend",       text = "a crown for the companion and a golden statuette", title = "Timbermaw Legend", color = "ff8000" },
+    { kills = 2000, key = "scenes",       text = "companion scenes every " .. COMPANION.idleDelay .. " seconds (walks, moves around, naps, waves a flag)" },
     -- Secret: not listed by /grume rewards nor announced as the next reward until reached.
     { kills = 5000, key = "secret",       text = "a new furbolg cry", title = "Timbermaw Secret God", color = "e6cc80", secret = true },
 }
@@ -127,7 +193,8 @@ local THEMES = {
 }
 local PARTICLES = 12
 
-local DEFAULTS = { cap = "revered", diplo = 0, shown = true, virtualKills = 0, pop = true }
+-- hidden: reward visuals (TOGGLES keys) and "fall" (theme particles) turned off in the options.
+local DEFAULTS = { cap = "revered", diplo = 0, shown = true, virtualKills = 0, pop = true, hidden = {} }
 
 local GetCount = (C_Item and C_Item.GetItemCount) or GetItemCount
 local GetIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
@@ -141,7 +208,7 @@ local function Format(n)
 end
 
 local function Print(msg)
-    DEFAULT_CHAT_FRAME:AddMessage("|cffffd100Timbermaw Tracker:|r " .. msg)
+    DEFAULT_CHAT_FRAME:AddMessage("|cffffd100Timbermaw Tracker" .. (DEV_SUFFIX ~= "" and " " .. DEV_SUFFIX or "") .. ":|r " .. msg)
 end
 
 local REWARD_AT = {}
@@ -152,6 +219,29 @@ end
 local function Unlocked(key)
     return db.virtualKills >= REWARD_AT[key]
 end
+
+-- Reward visuals the options window can hide (db.hidden[key] = true), each with the reward that
+-- unlocks it. Hiding one never locks it: virtual kills and rewards are unchanged. Also indexed by key.
+local TOGGLES = {
+    { key = "paws",      reward = "paws",      text = "Paw prints behind running furbolgs" },
+    { key = "head",      reward = "spotter",   text = "Furbolg head before the virtual kills line" },
+    { key = "title",     reward = "spotter",   text = "Title before the virtual kills line" },
+    { key = "companion", reward = "companion", text = "Furbolg companion on the window" },
+    { key = "giant",     reward = "giant",     text = "Giant furbolgs in front of the window" },
+    { key = "crowns",    reward = "legend",    text = "Crown on the companion" },
+    { key = "statue",    reward = "legend",    text = "Golden statuette by the standing dial" },
+}
+for _, toggle in ipairs(TOGGLES) do
+    TOGGLES[toggle.key] = toggle
+end
+
+-- A reward visual is shown: unlocked and not hidden in the options window.
+local function Shows(key)
+    return Unlocked(TOGGLES[key].reward) and not db.hidden[key]
+end
+
+-- Options window, filled in near the end of the file (window, Toggle, Sync, SetPop, SetTheme).
+local options = {}
 
 -- "a furbolg head and the title Furbolg Spotter"
 local function RewardText(reward)
@@ -172,7 +262,7 @@ local function VirtualLine()
     end
     local title = ""
     for _, reward in ipairs(REWARDS) do
-        if reward.title and Unlocked(reward.key) then
+        if reward.title and Unlocked(reward.key) and not db.hidden.title then
             title = "|cff" .. reward.color .. reward.title .. "|r  "
         end
     end
@@ -301,12 +391,12 @@ local HEAD_SIZE = 28   -- furbolg head before the virtual kills line, at the def
 local BOVINE_SCALE = 1.5 -- the secret Hell Bovine is a whole body: 1.5 times the head
 
 -- Window font: the small highlight font, one pixel larger (user's wish), scaled by LayoutText.
-local textFont = CreateFont("TimbermawTrackerTextFont")
+local textFont = CreateFont(ADDON_NAME .. "TextFont")
 textFont:CopyFontObject(GameFontHighlightSmall)
 local FONT_PATH, FONT_SIZE, FONT_FLAGS = textFont:GetFont()
 FONT_SIZE = FONT_SIZE + 1
 
-local frame = CreateFrame("Frame", "TimbermawTrackerFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate")
+local frame = CreateFrame("Frame", ADDON_NAME .. "Frame", UIParent, BackdropTemplateMixin and "BackdropTemplate")
 frame:SetWidth(TEXT_WIDTH + 20)
 frame:SetClampedToScreen(true)
 frame:SetMovable(true)
@@ -456,13 +546,19 @@ local function ApplyPose(model)
     if model.zoom then
         model:SetPortraitZoom(model.zoom)
     end
+    if model.camScale then
+        model:SetCamDistanceScale(model.camScale)
+    end
 end
 
 local function NewModel(parent, size)
     local model = CreateFrame("PlayerModel", nil, parent)
     model:SetSize(size, size)
     if model:HasScript("OnModelLoaded") then
-        model:SetScript("OnModelLoaded", ApplyPose)
+        model:SetScript("OnModelLoaded", function(self)
+            self.loaded = true
+            ApplyPose(self)
+        end)
     end
     model:Hide()
     return model
@@ -474,11 +570,29 @@ local function Pose(model, facing, anim)
 end
 
 -- The creature is set when the model is shown: it may be missing from the client cache before.
+-- At login it often still is (the companion, head and statuette are shown on ADDON_LOADED), and
+-- SetCreature then leaves the model empty for good: a /reload was needed to see them. So while the
+-- model is shown and has no model file yet, SetCreature is tried again every second, 30 times at
+-- most. GetModelFileID tells whether it has one; on a client without it, OnModelLoaded (`loaded`)
+-- does. model.retry tells the current chain of tries, so showing it again starts a single new one.
 local function ShowModel(model, shown)
     if shown and not model:IsShown() then
         model:Show()
-        model:SetCreature(FURBOLG_NPC_ID)
-        ApplyPose(model)
+        model.retry = (model.retry or 0) + 1
+        local chain, tries = model.retry, 0
+        local function Load()
+            model:SetCreature(FURBOLG_NPC_ID)
+            ApplyPose(model)
+            tries = tries + 1
+            C_Timer.After(1, function()
+                local ok, fileId = pcall(model.GetModelFileID, model)
+                local loaded = (ok and fileId ~= nil and fileId ~= 0) or (not ok and model.loaded)
+                if model.retry == chain and model:IsShown() and not loaded and tries < 30 then
+                    Load()
+                end
+            end)
+        end
+        Load()
     elseif not shown then
         model:Hide()
     end
@@ -500,22 +614,10 @@ local function SetGoldFog(model, gold)
     end
 end
 
--- A crown on the model's head (reward), on a child frame so it is drawn above the model.
-local function NewCrown(model, size, y)
-    local holder = CreateFrame("Frame", nil, model)
-    holder:SetAllPoints()
-    holder:SetFrameLevel(model:GetFrameLevel() + 2)
-    local crown = holder:CreateTexture(nil, "OVERLAY")
-    crown:SetTexture(CROWN_TEXTURE)
-    crown:SetSize(size, size)
-    crown:SetPoint("TOP", 0, y)
-    return holder
-end
-
 -- A runner: a furbolg model above the laurels, with its golden effects (a spinning sparkle on a
 -- child frame drawn above the model, a larger pulsing glow on a child frame of a lower level, drawn
--- under it), its crown, and the "+1" rising when it is caught, with a sparkle burst for a golden
--- one. Runners are made when needed and reused, so a swarm can show many at once.
+-- under it), and the "+1" rising when it is caught, with a sparkle burst for a golden one. No crown:
+-- only the companion wears one (user's wish). Runners are made when needed and reused, so a swarm can show many at once.
 local function NewRunnerModel()
     local model = NewModel(frame, RUNNER_SIZE)
     model:SetFrameLevel(decor:GetFrameLevel() + 2)
@@ -554,7 +656,6 @@ local function NewRunnerModel()
     backPulseAnim:SetLooping("BOUNCE")
     model.goldTextures = { aura, backGlow }
     model.goldAnims = { auraAnim, backSpinAnim, backPulseAnim }
-    model.crown = NewCrown(model, 16, -2)
 
     local catchText = decor:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     local catchAnim = catchText:CreateAnimationGroup()
@@ -599,10 +700,105 @@ end
 local paws, pawIndex = {}, 0
 
 -- Companion sitting on the top left edge (reward), golden statuette right of the dial (reward).
-local companion = NewModel(decor, 56)
-companion:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 8, -14)
-Pose(companion, FACING_RIGHT * 0.3, ANIM.sit)
-local companionCrown = NewCrown(companion, 14, -4)
+local COMPANION_FACING = FACING_RIGHT * 0.3
+local companion = NewModel(decor, COMPANION.size)
+companion.walkX = 0 -- offset of the walk scene, added to the saved position
+-- Room for its animations: in a COMPANION.size square, an arm, the flag or a swim was cut off
+-- (user, 2026-11-28). The model frame is COMPANION.room times larger and the camera pulled back as
+-- much, so the furbolg keeps its size with room around it. companion.box is the old square,
+-- centered: the crown and props hang on it, clicks and screen clamping keep to it, and db.companion
+-- stays its corner (companion.margin apart from the frame's). Only where the client can move the
+-- camera; otherwise the frame stays the square.
+companion.box = CreateFrame("Frame", nil, companion)
+companion.box:SetSize(COMPANION.size, COMPANION.size)
+companion.box:SetPoint("CENTER")
+companion.margin = 0
+if companion.SetCamDistanceScale then
+    local size = COMPANION.size * COMPANION.room
+    local margin = (size - COMPANION.size) / 2
+    companion:SetSize(size, size)
+    companion.camScale, companion.margin = COMPANION.room, margin
+    companion:SetHitRectInsets(margin, margin, margin, margin)
+    companion:SetClampRectInsets(margin, -margin, -margin, margin)
+end
+Pose(companion, COMPANION_FACING, ANIM.sit)
+-- Its crown, on a child frame so it is drawn above the model; companionCrown.texture is placed by
+-- companionCrown.Place from COMPANION.crown.
+local companionCrown = CreateFrame("Frame", nil, companion)
+companionCrown:SetAllPoints(companion.box)
+companionCrown:SetFrameLevel(companion:GetFrameLevel() + 2)
+companionCrown.texture = companionCrown:CreateTexture(nil, "OVERLAY")
+companionCrown.texture:SetTexture(CROWN_TEXTURE)
+function companionCrown.Place()
+    local crown = COMPANION.crown
+    companionCrown.texture:SetSize(crown.size, crown.size)
+    companionCrown.texture:ClearAllPoints()
+    companionCrown.texture:SetPoint("TOP", companionCrown, "TOP", crown.x, crown.y)
+end
+companionCrown.Place()
+
+-- Saved offset from the window's top left corner (db.companion, set by dragging), so the companion
+-- moves with the window.
+local function PlaceCompanion()
+    local point = db and db.companion or COMPANION.point
+    companion:ClearAllPoints()
+    companion:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", point[1] + companion.walkX - companion.margin,
+        point[2] - companion.margin)
+end
+PlaceCompanion()
+
+-- Idle scene props, on a child frame drawn above the model: "z" letters drifting up from its head
+-- while it sleeps (three staggered loops, companion.snores), and a small Timbermaw flag held out on
+-- its right (companion.flag, waved by companion.flagWave). Kept in a block, stored on the model.
+do
+    local front = CreateFrame("Frame", nil, companion)
+    front:SetAllPoints(companion.box)
+    front:SetFrameLevel(companion:GetFrameLevel() + 2)
+    companion.snores = {}
+    for i, letter in ipairs({ "z", "z", "Z" }) do
+        local snore = front:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        snore:SetText(letter)
+        snore:SetTextColor(0.75, 0.85, 1)
+        snore:SetPoint("CENTER", front, "TOP", 8, -18)
+        snore:SetAlpha(0)
+        local anim = snore:CreateAnimationGroup()
+        for order, alpha in ipairs({ { 0, 1 }, { 1, 0 } }) do
+            local drift = anim:CreateAnimation("Translation")
+            drift:SetOffset(7, 11)
+            drift:SetDuration(1.2)
+            drift:SetOrder(order)
+            AddFade(anim, alpha[1], alpha[2], 1.2, order)
+        end
+        anim:SetLooping("REPEAT")
+        companion.snores[i] = anim
+    end
+
+    local flag = CreateFrame("Frame", nil, front)
+    flag:SetSize(26, 40)
+    flag:Hide()
+    local pole = flag:CreateTexture(nil, "ARTWORK")
+    pole:SetColorTexture(0.45, 0.3, 0.15)
+    pole:SetSize(2, 40)
+    pole:SetPoint("BOTTOMLEFT")
+    local banner = CreateFrame("Frame", nil, flag)
+    banner:SetSize(24, 15)
+    banner:SetPoint("TOPLEFT", pole, "TOPRIGHT", 0, -1)
+    local cloth = banner:CreateTexture(nil, "ARTWORK")
+    cloth:SetAllPoints()
+    cloth:SetColorTexture(0.15, 0.45, 0.15)
+    local emblem = banner:CreateTexture(nil, "OVERLAY")
+    emblem:SetTexture(PAW_TEXTURE)
+    emblem:SetSize(11, 11)
+    emblem:SetPoint("CENTER")
+    emblem:SetVertexColor(1, 0.85, 0.4)
+    local wave = banner:CreateAnimationGroup()
+    local flutter = wave:CreateAnimation("Scale")
+    flutter:SetScale(0.8, 1)
+    flutter:SetOrigin("LEFT", 0, 0)
+    flutter:SetDuration(0.4)
+    wave:SetLooping("BOUNCE")
+    companion.flag, companion.flagWave = flag, wave
+end
 local statue = NewModel(decor, 40)
 statue:SetPoint("BOTTOMLEFT", dial, "BOTTOMRIGHT", 0, -6)
 Pose(statue, FACING_RIGHT * 0.3, ANIM.stand)
@@ -702,14 +898,175 @@ fall:SetScript("OnUpdate", function(self, elapsed)
     end
 end)
 
--- The companion stands up and roars for two seconds.
+-- Companion scenes: an idle scene every COMPANION.idleDelay seconds, the roar on a Timbermaw gain.
+-- One scene plays at a time; idleScene is the playing one (compared by identity), so the delayed
+-- steps of a scene that was stopped do nothing.
+local idleScene, idleLast -- the scene playing, the kind of the last idle scene
+
+-- The first of `anims` the model has, or the first one if the client cannot tell.
+local function PickAnim(model, anims)
+    if model.HasAnimation then
+        for _, anim in ipairs(anims) do
+            local ok, has = pcall(model.HasAnimation, model, anim)
+            if ok and has then
+                return anim
+            end
+        end
+    end
+    return anims[1]
+end
+
+local function StopIdle()
+    idleScene = nil
+    companion:SetScript("OnUpdate", nil)
+    companion.walkX = 0
+    for _, snore in ipairs(companion.snores) do
+        snore:Stop()
+    end
+    companion.flagWave:Stop()
+    companion.flag:Hide()
+    PlaceCompanion()
+    Pose(companion, COMPANION_FACING, ANIM.sit)
+    companionCrown:SetShown(db ~= nil and Shows("crowns")) -- back on its head once seated
+end
+
+local function After(scene, seconds, step)
+    C_Timer.After(seconds, function()
+        if idleScene == scene then
+            step()
+        end
+    end)
+end
+
+-- Goes COMPANION.walk.distance to one side with the first of `anims` the model has, turns around,
+-- comes back and sits down again.
+local function GoAndBack(anims)
+    local anim = PickAnim(companion, anims)
+    local goal = (math.random(2) == 1 and 1 or -1) * COMPANION.walk.distance
+    Pose(companion, goal > 0 and FACING_RIGHT or -FACING_RIGHT, anim)
+    companion:SetScript("OnUpdate", function(self, elapsed)
+        local step = COMPANION.walk.speed * elapsed
+        if math.abs(goal - self.walkX) <= step then
+            self.walkX = goal
+            if goal == 0 then
+                StopIdle()
+                return
+            end
+            goal = 0
+            Pose(self, -self.facing, anim)
+        else
+            self.walkX = self.walkX + (goal > self.walkX and step or -step)
+        end
+        PlaceCompanion()
+    end)
+end
+
+local IDLE_SCENES = {
+    walk = function() GoAndBack(COMPANION.walk.anims) end,
+    float = function() GoAndBack(COMPANION.float.anims) end,
+    swim = function() GoAndBack(COMPANION.swim.anims) end,
+    -- Lies down to sleep, "z" letters drifting up from its head.
+    sleep = function(scene)
+        Pose(companion, COMPANION_FACING, COMPANION.sleep.anim)
+        for i, snore in ipairs(companion.snores) do
+            After(scene, (i - 1) * 0.8, function() snore:Play() end)
+        end
+        After(scene, COMPANION.sleep.time, StopIdle)
+    end,
+    -- Plays COMPANION.emote's animation where it is.
+    emote = function(scene)
+        Pose(companion, COMPANION_FACING, COMPANION.emote.anim)
+        After(scene, COMPANION.emote.time, StopIdle)
+    end,
+    -- Holds its arm out; a waving Timbermaw flag shows in its hand while the arm is out.
+    flag = function(scene)
+        local set = COMPANION.flag
+        Pose(companion, COMPANION_FACING, PickAnim(companion, set.anims))
+        companion.flag:ClearAllPoints()
+        companion.flag:SetPoint("BOTTOMLEFT", companion, "CENTER", set.x, set.y)
+        After(scene, set.delay, function()
+            companion.flag:Show()
+            companion.flagWave:Play()
+        end)
+        After(scene, set.delay + set.hold, function()
+            companion.flagWave:Stop()
+            companion.flag:Hide()
+        end)
+        After(scene, set.delay + set.hold + 0.3, StopIdle)
+    end,
+}
+local idleKinds = {}
+for kind in pairs(IDLE_SCENES) do
+    idleKinds[#idleKinds + 1] = kind
+end
+
+-- kind: nil for a random scene other than the last one, or an IDLE_SCENES key (dev command).
+local function StartIdle(kind)
+    if not kind then
+        repeat
+            kind = idleKinds[math.random(#idleKinds)]
+        until kind ~= idleLast
+    end
+    StopIdle()
+    idleLast = kind
+    local scene = {}
+    idleScene = scene
+    companionCrown:Hide() -- the head is elsewhere during a scene
+    IDLE_SCENES[kind](scene)
+end
+
+C_Timer.NewTicker(COMPANION.idleDelay, function()
+    if companion:IsVisible() and Unlocked("scenes") and not companion.dragging and not idleScene then
+        StartIdle()
+    end
+end)
+
+-- The companion stands up and roars for two seconds, cutting short any idle scene.
 local function Cheer()
-    if not companion:IsShown() then
+    if not companion:IsShown() or companion.dragging then
         return
     end
-    Pose(companion, companion.facing, ANIM.roar)
-    C_Timer.After(2, function() Pose(companion, companion.facing, ANIM.sit) end)
+    StopIdle()
+    local scene = {}
+    idleScene = scene
+    companionCrown:Hide() -- the head is elsewhere during a scene
+    Pose(companion, COMPANION_FACING, ANIM.roar)
+    After(scene, 2, StopIdle)
 end
+
+-- A left drag moves the companion; it keeps its place relative to the window.
+companion:SetMovable(true)
+companion:SetClampedToScreen(true)
+companion:EnableMouse(true)
+companion:RegisterForDrag("LeftButton")
+companion:SetScript("OnDragStart", function(self)
+    StopIdle()
+    self.dragging, self.dragged = true, true
+    self:StartMoving()
+end)
+
+-- A left click (a press and release with no drag between) makes it talk, from the secret reward:
+-- COMPANION.talk's sound, and no other until it is over (self.talking). Without the file
+-- PlaySoundFile does not play and nothing is locked.
+companion:SetScript("OnMouseDown", function(self)
+    self.dragged = false
+end)
+companion:SetScript("OnMouseUp", function(self, button)
+    if button ~= "LeftButton" or self.dragged or self.talking or not Unlocked("secret") then
+        return
+    end
+    if PlaySoundFile(SECRET_DIR .. COMPANION.talk.file, "SFX") then
+        self.talking = true
+        C_Timer.After(COMPANION.talk.time, function() self.talking = false end)
+    end
+end)
+companion:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    self.dragging = false
+    db.companion = { math.floor(self:GetLeft() + self.margin - frame:GetLeft() + 0.5),
+                     math.floor(self:GetBottom() + self.margin - frame:GetTop() + 0.5) }
+    PlaceCompanion()
+end)
 
 local function Flash(blinkKills)
     flashAnim:Stop()
@@ -772,6 +1129,7 @@ local function ApplyStyle(style)
     else
         badge:Hide()
     end
+    options.PlaceGear(style)
 end
 
 -- A theme (reward) replaces the standing's background only: border and ornaments stay.
@@ -788,18 +1146,19 @@ local function ApplyTheme(style)
     else
         themeAnim:Stop()
     end
-    SetFall(theme and theme.fall or nil)
+    SetFall(theme and not db.hidden.fall and theme.fall or nil)
 end
 
--- Reward visuals that do not depend on a run: companion, statuette, crowns, head, line.
+-- Reward visuals that do not depend on a run: companion, statuette, crown, head, line.
 local function ApplyRewards()
-    ShowModel(companion, Unlocked("companion"))
-    ShowModel(statue, Unlocked("legend"))
-    statueGlow:SetShown(Unlocked("legend"))
-    companionCrown:SetShown(Unlocked("legend"))
-    local showBovine = bovineLoaded and Unlocked("secret")
+    ShowModel(companion, Shows("companion"))
+    ShowModel(statue, Shows("statue"))
+    statueGlow:SetShown(Shows("statue"))
+    companionCrown:SetShown(Shows("crowns") and not idleScene)
+    -- The Hell Bovine takes the head's place, so hiding the head hides it too.
+    local showBovine = bovineLoaded and Unlocked("secret") and not db.hidden.head
     bovine:SetShown(showBovine)
-    ShowModel(head, Unlocked("spotter") and not showBovine)
+    ShowModel(head, Shows("head") and not showBovine)
     virtualText:SetText(VirtualLine())
 end
 
@@ -875,6 +1234,7 @@ Refresh = function()
         Cheer()
     end
     lastRep = rep
+    options.Sync() -- a reward may have unlocked while the options window is open
     if not frame:IsShown() then
         return
     end
@@ -915,11 +1275,12 @@ end
 
 local runners = {}    -- runner models; runner.run is its current run, nil when it is free
 local swarm, runTimer -- the swarm still popping furbolgs, and the timer of the next pop
+local giant = {}      -- giant furbolg (reward): its model, state and functions, filled in below
 local StartPop
 
 -- A pop is pending or in progress.
 local function Busy()
-    if runTimer or swarm then
+    if runTimer or swarm or giant.active then
         return true
     end
     for _, runner in ipairs(runners) do
@@ -967,6 +1328,7 @@ local function StopRuns()
     for _, runner in ipairs(runners) do
         HideRunner(runner)
     end
+    giant.Stop()
 end
 
 -- run.x and run.y are the runner's bottom left corner, from the bottom left of the screen. The
@@ -1015,7 +1377,7 @@ local function RunnerUpdate(runner, elapsed)
         return
     end
     PlaceRunner(runner)
-    if Unlocked("paws") and math.abs(run.x - run.lastPaw) >= PAW_STEP then
+    if Shows("paws") and math.abs(run.x - run.lastPaw) >= PAW_STEP then
         run.lastPaw = run.x
         DropPaw(run)
     end
@@ -1038,6 +1400,15 @@ local function AddVirtualKills(amount)
     Refresh()
 end
 
+-- Sound of a catch or a hit: a Diablo cow from the secret reward, the furbolg cry from the sounds
+-- reward, a coin before.
+local function PlayCatchSound()
+    if Unlocked("secret") and PlaySoundFile(SECRET_SOUNDS[math.random(#SECRET_SOUNDS)], "SFX") then
+        return
+    end
+    PlaySound(Unlocked("sounds") and CRY_SOUND or CATCH_SOUND)
+end
+
 -- A click kills the furbolg: it plays its death, the "+1" (or "+10") rises, then it vanishes.
 -- The "+1" and the burst are placed on the screen, not on the runner, which may run again soon.
 local function CatchRunner(runner, button)
@@ -1048,13 +1419,7 @@ local function CatchRunner(runner, button)
     caught.caught = true
     runner:EnableMouse(false)
     Pose(runner, runner.facing, ANIM.death)
-    if Unlocked("secret") and PlaySoundFile(SECRET_SOUNDS[math.random(#SECRET_SOUNDS)], "SFX") then
-        -- played
-    elseif Unlocked("sounds") then
-        PlaySound(CRY_SOUND)
-    else
-        PlaySound(CATCH_SOUND)
-    end
+    PlayCatchSound()
     local centerX, top = caught.x + RUNNER_SIZE / 2, caught.y + RUNNER_SIZE
     local catchText = runner.catchText
     catchText:ClearAllPoints()
@@ -1126,13 +1491,230 @@ local function StartRun(time, odds, golden)
     if run.golden then
         PlaySound(GOLDEN_SOUND)
     end
-    runner.crown:SetShown(Unlocked("legend"))
+end
+
+-- Giant furbolg (reward): over the whole window, in front of it, facing the player. The smoke and
+-- the "+N" texts are on frames of their own around the model, so fading the model does not fade
+-- them. giant.token changes on every start and stop: delayed steps of an older giant do nothing.
+-- giant.combo counts the clicks of this giant, giant.hitId the latest hit.
+do
+    local model = NewModel(frame, 64)
+    model:ClearAllPoints()
+    model:SetAllPoints(frame)
+    model:SetFrameLevel(decor:GetFrameLevel() + 10)
+    model:EnableMouse(false)
+
+    -- The shadow it rises from and sinks back into: soft dark smoke puffs swelling, drifting up and
+    -- fading, half behind the model, half in front of it (lighter). Smoke.tga, or the sparkle if
+    -- the file is missing (SetTexture returning false is unverified). giant.smoke is the burst in
+    -- progress ({ t }), played by the OnUpdate of `back`; each puff has its delay, life, place,
+    -- size and spin, drawn at random on each burst.
+    local back = CreateFrame("Frame", nil, frame)
+    back:SetAllPoints(model)
+    back:SetFrameLevel(model:GetFrameLevel() - 1)
+    local veil = CreateFrame("Frame", nil, frame)
+    veil:SetAllPoints(model)
+    veil:SetFrameLevel(model:GetFrameLevel() + 1)
+    local puffs = {}
+    for i = 1, GIANT.smoke.puffs do
+        local inFront = i % 2 == 0
+        local puff = (inFront and veil or back):CreateTexture(nil, "ARTWORK")
+        if not puff:SetTexture(GIANT.smoke.texture) then
+            puff:SetTexture(SPARKLE_TEXTURE)
+        end
+        puff:SetVertexColor(unpack(GIANT.shade))
+        puff.maxAlpha = inFront and GIANT.smoke.frontAlpha or GIANT.smoke.alpha
+        puff:Hide()
+        puffs[i] = puff
+    end
+
+    -- A burst of smoke spread over `duration` seconds (puffs start during its first 60%).
+    local function StartSmoke(duration)
+        local width, height = model:GetWidth(), model:GetHeight()
+        local base = math.max(width, height) * 0.8
+        for i, puff in ipairs(puffs) do
+            puff.delay = (i - 1) / #puffs * duration * 0.6
+            puff.life = duration
+            puff.x = (math.random() - 0.5) * width * 0.6
+            puff.y = (math.random() - 0.5) * height * 0.5
+            puff.size = base * (0.6 + 0.4 * math.random())
+            puff.angle = math.random() * 2 * math.pi
+            puff.spin = (math.random() - 0.5) * 0.8
+            puff:Hide()
+        end
+        giant.smoke = { t = 0 }
+    end
+
+    back:SetScript("OnUpdate", function(_, elapsed)
+        local smoke = giant.smoke
+        if not smoke then
+            return
+        end
+        smoke.t = smoke.t + elapsed
+        local pending = false
+        for _, puff in ipairs(puffs) do
+            local q = (smoke.t - puff.delay) / puff.life
+            if q >= 0 and q < 1 then
+                pending = true
+                local grow = 1 - (1 - q) * (1 - q) -- fast at first, then slowing down
+                local size = puff.size * (0.5 + 0.7 * grow)
+                local fade = math.sin(math.pi * q)
+                puff.angle = puff.angle + puff.spin * elapsed
+                puff:SetSize(size, size)
+                puff:SetRotation(puff.angle)
+                puff:SetPoint("CENTER", back, "CENTER", puff.x, puff.y + 20 * grow)
+                puff:SetAlpha(puff.maxAlpha * fade * fade) -- sin squared: no jump at either end
+                puff:Show()
+            else
+                puff:Hide()
+                pending = pending or q < 0
+            end
+        end
+        if not pending then
+            giant.smoke = nil
+        end
+    end)
+
+    -- "+N" rising from the cursor on each hit, reused oldest first, above the smoke.
+    local front = CreateFrame("Frame", nil, frame)
+    front:SetAllPoints(model)
+    front:SetFrameLevel(model:GetFrameLevel() + 2)
+    local texts, textIndex = {}, 0
+    for i = 1, 8 do
+        local text = front:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+        local anim = text:CreateAnimationGroup()
+        local rise = anim:CreateAnimation("Translation")
+        rise:SetOffset(0, 40)
+        rise:SetDuration(1)
+        rise:SetOrder(1)
+        AddFade(anim, 1, 0, 1, 1)
+        anim:SetScript("OnFinished", function() text:Hide() end)
+        text.anim = anim
+        text:Hide()
+        texts[i] = text
+    end
+
+    -- v: 0 = hidden in the shadow, 1 = clear. The model is opaque from v = 0.5: a dark silhouette
+    -- first, then its colors come back. The fog goes from a dark silhouette (far 0.5) to almost
+    -- nothing (far 200) on an exponential scale, so it clears evenly and ClearFog at the end
+    -- changes nothing visible.
+    local function SetShade(v)
+        model:SetAlpha(math.min(1, 2 * v))
+        if v >= 1 then
+            pcall(model.ClearFog, model)
+        else
+            pcall(model.SetFogColor, model, unpack(GIANT.shade))
+            pcall(model.SetFogNear, model, 0)
+            pcall(model.SetFogFar, model, 0.5 * 400 ^ v)
+        end
+    end
+
+    -- giant.fade: the shadow effect in progress ({ t, duration, out, done }), eased in and out.
+    model:SetScript("OnUpdate", function(_, elapsed)
+        local fade = giant.fade
+        if not fade then
+            return
+        end
+        fade.t = fade.t + elapsed
+        local p = math.min(fade.t / fade.duration, 1)
+        local eased = p * p * (3 - 2 * p)
+        SetShade(fade.out and 1 - eased or eased)
+        if p >= 1 then
+            giant.fade = nil
+            if fade.done then
+                fade.done()
+            end
+        end
+    end)
+
+    local function Idle(token, hitId)
+        if giant.token == token and giant.hitId == hitId and not giant.leaving then
+            Pose(model, 0, PickAnim(model, GIANT.anims.idle))
+        end
+    end
+
+    model:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or not giant.active or giant.leaving then
+            return
+        end
+        giant.combo = giant.combo + 1
+        local amount = math.min(giant.combo, GIANT.maxHit)
+        -- Through Stand first, so a hit during a hit starts again.
+        Pose(model, 0, ANIM.stand)
+        Pose(model, 0, PickAnim(model, GIANT.anims.hit))
+        giant.hitId = giant.hitId + 1
+        local token, hitId = giant.token, giant.hitId
+        C_Timer.After(GIANT.hitTime, function() Idle(token, hitId) end)
+        PlayCatchSound()
+
+        textIndex = textIndex % #texts + 1
+        local text = texts[textIndex]
+        local x, y = GetCursorPosition()
+        local scale = text:GetEffectiveScale()
+        text:ClearAllPoints()
+        text:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+        text:SetText("+" .. amount)
+        if amount >= GIANT.maxHit then
+            text:SetTextColor(1, 0.82, 0)
+        else
+            text:SetTextColor(0.4 + 0.6 * amount / GIANT.maxHit, 1 - 0.4 * amount / GIANT.maxHit, 0.4)
+        end
+        text:Show()
+        text.anim:Stop()
+        text.anim:Play()
+        AddVirtualKills(amount)
+    end)
+
+    -- The smoke of a leaving giant is left to finish on its own.
+    function giant.Stop()
+        giant.active, giant.leaving, giant.fade = false, false, nil
+        giant.token = (giant.token or 0) + 1
+        model:EnableMouse(false)
+        model:Hide()
+        pcall(model.ClearFog, model)
+        model:SetAlpha(1)
+    end
+
+    -- It sinks back into the shadow, then the next pop is scheduled.
+    local function Leave()
+        giant.leaving = true
+        model:EnableMouse(false)
+        StartSmoke(GIANT.shadeOut)
+        giant.fade = { t = 0, duration = GIANT.shadeOut, out = true, done = function()
+            giant.Stop()
+            if frame:IsShown() and not Busy() then
+                ScheduleRun()
+            end
+        end }
+    end
+
+    function giant.Start()
+        giant.Stop()
+        giant.active, giant.combo, giant.hitId = true, 0, 0
+        local token = giant.token
+        StartSmoke(GIANT.shadeIn)
+        ShowModel(model, true)
+        SetShade(0)
+        giant.fade = { t = 0, duration = GIANT.shadeIn }
+        Pose(model, 0, PickAnim(model, GIANT.anims.come))
+        model:EnableMouse(true)
+        C_Timer.After(GIANT.shadeIn + 0.5, function() Idle(token, 0) end)
+        C_Timer.After(GIANT.time, function()
+            if giant.token == token then
+                Leave()
+            end
+        end)
+    end
 end
 
 -- SWARM_SIZE furbolgs pop up at random moments during SWARM_TIME. Each pending pop checks that its
--- swarm is still the current one: StopRuns (or a newer swarm) drops the rest.
-local function StartSwarm()
-    local this = { pending = math.random(SWARM_SIZE[1], SWARM_SIZE[2]) }
+-- swarm is still the current one: StopRuns (or a newer swarm) drops the rest. One swarm in
+-- GOLDEN_SWARM_ODDS is all golden; golden: true forces it (dev command).
+local function StartSwarm(golden)
+    local this = {
+        pending = math.random(SWARM_SIZE[1], SWARM_SIZE[2]),
+        golden = golden or math.random(GOLDEN_SWARM_ODDS) == 1,
+    }
     swarm = this
     for _ = 1, this.pending do
         C_Timer.After(math.random() * SWARM_TIME, function()
@@ -1143,12 +1725,12 @@ local function StartSwarm()
             if this.pending == 0 then
                 swarm = nil
             end
-            StartRun(SWARM_RUN_TIME, SWARM_GOLDEN_ODDS)
+            StartRun(SWARM_RUN_TIME, SWARM_GOLDEN_ODDS, this.golden)
         end)
     end
 end
 
--- kind: nil for a random pop, "golden" or "swarm" to force one (dev commands).
+-- kind: nil for a random pop, "golden", "swarm", "goldswarm" or "giant" to force one (dev commands).
 StartPop = function(kind)
     if runTimer then
         runTimer:Cancel()
@@ -1157,8 +1739,11 @@ StartPop = function(kind)
     if not frame:IsShown() then
         return
     end
-    if kind == "swarm" or (not kind and Unlocked("swarm") and math.random(SWARM_ODDS) == 1) then
-        StartSwarm()
+    if kind == "giant" or (not kind and Shows("giant") and math.random(GIANT.odds) == 1) then
+        giant.Start()
+    elseif kind == "swarm" or kind == "goldswarm"
+            or (not kind and Unlocked("swarm") and math.random(SWARM_ODDS) == 1) then
+        StartSwarm(kind == "goldswarm")
     else
         StartRun(RUN_TIME, GOLDEN_ODDS, kind == "golden")
     end
@@ -1215,17 +1800,19 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         if arg1 ~= ADDON_NAME then
             return
         end
-        TimbermawTrackerDB = TimbermawTrackerDB or {}
-        db = TimbermawTrackerDB
+        -- TimbermawTrackerDB (TimbermawTrackerDevDB for the development copy), as the .toc says.
+        _G[ADDON_NAME .. "DB"] = _G[ADDON_NAME .. "DB"] or {}
+        db = _G[ADDON_NAME .. "DB"]
         for key, value in pairs(DEFAULTS) do
             if db[key] == nil then
                 db[key] = value
             end
         end
-        TimbermawTrackerCharDB = TimbermawTrackerCharDB or {}
-        charDb = TimbermawTrackerCharDB
+        _G[ADDON_NAME .. "CharDB"] = _G[ADDON_NAME .. "CharDB"] or {}
+        charDb = _G[ADDON_NAME .. "CharDB"]
         charDb.kills = charDb.kills or 0
         PlaceFrame()
+        PlaceCompanion()
         SetShown(db.shown)
         return
     end
@@ -1240,6 +1827,178 @@ frame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
 frame:RegisterEvent("UNIT_HEALTH")
 frame:RegisterEvent("CVAR_UPDATE") -- enemy nameplates switched on or off
 
+-- Options window ------------------------------------------------------------
+-- Opened by /grume options or the gear in the window's top right corner. The slash commands and
+-- the window change settings through the same functions, and Sync puts the controls back in line
+-- with db whenever it may have changed. Built in a block: the main chunk is close to Lua's limit of
+-- 200 local variables.
+
+-- on: furbolgs pop up on the screen (db.pop).
+function options.SetPop(on)
+    db.pop = on
+    if not on then
+        StopRuns()
+    elseif frame:IsShown() and not Busy() then
+        ScheduleRun()
+    end
+    options.Sync()
+end
+
+-- key: a THEMES key, already unlocked, or nil for no theme.
+function options.SetTheme(key)
+    db.theme = key
+    Refresh()
+    options.Sync()
+end
+
+do
+    local WIDTH = 400
+    local window = CreateFrame("Frame", ADDON_NAME .. "Options", UIParent, BackdropTemplateMixin and "BackdropTemplate")
+    options.window = window
+    window:SetWidth(WIDTH)
+    window:SetPoint("CENTER")
+    window:SetFrameStrata("DIALOG")
+    window:SetClampedToScreen(true)
+    window:SetMovable(true)
+    window:EnableMouse(true)
+    window:RegisterForDrag("LeftButton")
+    window:SetScript("OnDragStart", window.StartMoving)
+    window:SetScript("OnDragStop", window.StopMovingOrSizing)
+    window:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = DIALOG_BORDER,
+        tile = true, tileSize = 16, edgeSize = 24,
+        insets = { left = 6, right = 6, top = 6, bottom = 6 },
+    })
+    window:SetBackdropColor(0.05, 0.04, 0.02, 0.95)
+    window:SetBackdropBorderColor(1, 0.82, 0)
+    window:Hide()
+    tinsert(UISpecialFrames, window:GetName()) -- Escape closes it
+
+    local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -2, -2)
+
+    local heading = window:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    heading:SetPoint("TOP", 0, -16)
+    heading:SetText("Timbermaw Tracker")
+
+    local controls = {} -- each has Sync(), called by options.Sync
+    local y = -44
+
+    local function Section(text)
+        local label = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        label:SetPoint("TOPLEFT", 18, y)
+        label:SetText(text)
+        y = y - 22
+    end
+
+    -- A check or radio button with its own label (the templates' label key differs between
+    -- clients). sync(button) sets its state; locked: the reward key that unlocks it, if any.
+    local function Control(template, text, onClick, sync)
+        local radio = template == "UIRadioButtonTemplate"
+        local button = CreateFrame("CheckButton", nil, window, template)
+        button:SetSize(radio and 16 or 24, radio and 16 or 24)
+        button:SetPoint("TOPLEFT", radio and 30 or 26, y + (radio and -2 or 2))
+        button.label = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        button.label:SetPoint("LEFT", button, "RIGHT", radio and 6 or 2, 0)
+        button:SetScript("OnClick", function(self)
+            onClick(self:GetChecked() and true or false)
+            options.Sync()
+        end)
+        button.Sync = function()
+            local enabled, lockedBy = sync(button)
+            button:SetEnabled(enabled)
+            local hint = lockedBy and ("  |cff808080(unlocks at " .. Format(REWARD_AT[lockedBy]) .. " virtual kills)|r") or ""
+            button.label:SetText(text .. hint)
+            button.label:SetFontObject(enabled and GameFontHighlightSmall or GameFontDisableSmall)
+        end
+        controls[#controls + 1] = button
+        y = y - (radio and 20 or 24)
+    end
+
+    -- A control locked until `reward` is unlocked: returns enabled, lockedBy.
+    local function Lock(reward)
+        if reward and not Unlocked(reward) then
+            return false, reward
+        end
+        return true
+    end
+
+    Section("Furbolgs")
+    Control("UICheckButtonTemplate", "Furbolgs pop up on the screen", options.SetPop, function(button)
+        button:SetChecked(db.pop)
+        return true
+    end)
+
+    y = y - 6
+    Section("Window theme")
+    for _, theme in ipairs({ { text = "None" }, { key = "felwood", text = "Felwood" },
+                             { key = "winterspring", text = "Winterspring" } }) do
+        Control("UIRadioButtonTemplate", theme.text, function()
+            options.SetTheme(theme.key)
+        end, function(button)
+            local current = db.theme and Unlocked(db.theme) and db.theme or nil
+            button:SetChecked(current == theme.key)
+            return Lock(theme.key)
+        end)
+    end
+    Control("UICheckButtonTemplate", "Falling leaves or snow", function(on)
+        db.hidden.fall = not on or nil
+        Refresh()
+    end, function(button)
+        button:SetChecked(not db.hidden.fall)
+        return db.theme ~= nil and Unlocked(db.theme) -- only with a theme on
+    end)
+
+    y = y - 6
+    Section("Rewards shown")
+    for _, toggle in ipairs(TOGGLES) do
+        Control("UICheckButtonTemplate", toggle.text, function(on)
+            db.hidden[toggle.key] = not on or nil
+            Refresh()
+        end, function(button)
+            button:SetChecked(not db.hidden[toggle.key])
+            return Lock(toggle.reward)
+        end)
+    end
+
+    window:SetHeight(-y + 16)
+
+    options.Sync = function()
+        if db and window:IsShown() then
+            for _, control in ipairs(controls) do
+                control.Sync()
+            end
+        end
+    end
+    window:SetScript("OnShow", options.Sync)
+
+    options.Toggle = function()
+        window:SetShown(not window:IsShown())
+    end
+
+    -- Gear in the main window's top right corner (user's choice). From Revered the dragon badge
+    -- covers that corner, so the gear moves left of it (options.PlaceGear, called by ApplyStyle).
+    local gear = CreateFrame("Button", nil, decor)
+    gear:SetSize(16, 16)
+    gear:SetFrameLevel(decor:GetFrameLevel() + 5)
+    options.PlaceGear = function(style)
+        gear:ClearAllPoints()
+        gear:SetPoint("TOPRIGHT", frame, "TOPRIGHT", style.dragon and -50 or -6, -6)
+    end
+    options.PlaceGear(currentStyle or STYLES[4])
+    gear:SetNormalTexture("Interface\\Icons\\INV_Misc_Gear_01")
+    gear:GetNormalTexture():SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    gear:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    gear:SetScript("OnClick", options.Toggle)
+    gear:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Options")
+        GameTooltip:Show()
+    end)
+    gear:SetScript("OnLeave", GameTooltip_Hide)
+end
+
 -- Slash commands ------------------------------------------------------------
 
 local function PrintRewards()
@@ -1253,9 +2012,11 @@ local function PrintRewards()
     end
 end
 
-SLASH_TIMBERMAWTRACKER1 = "/grume"
-SLASH_TIMBERMAWTRACKER2 = "/timbermaw"
-SlashCmdList.TIMBERMAWTRACKER = function(input)
+-- /grume and /timbermaw; /grumedev and /timbermawdev for the development copy.
+local SLASH_KEY = ADDON_NAME:upper()
+_G["SLASH_" .. SLASH_KEY .. "1"] = SLASH
+_G["SLASH_" .. SLASH_KEY .. "2"] = "/timbermaw" .. DEV_SUFFIX:lower()
+SlashCmdList[SLASH_KEY] = function(input)
     local cmd, arg = strtrim(input or ""):lower():match("^(%S*)%s*(.-)$")
     if cmd == "" then
         SetShown(not frame:IsShown())
@@ -1268,43 +2029,83 @@ SlashCmdList.TIMBERMAWTRACKER = function(input)
         Print("Diplomat rank set to " .. db.diplo .. " (+" .. db.diplo * 2 .. "% rep).")
         Refresh()
     elseif cmd == "reset" then
-        db.point, db.width = nil, nil
+        db.point, db.width, db.companion = nil, nil, nil
         PlaceFrame()
+        PlaceCompanion()
         SetShown(true)
     elseif cmd == "rewards" then
         PrintRewards()
+    elseif cmd == "options" then
+        options.Toggle()
     elseif cmd == "pop" and (arg == "" or arg == "on" or arg == "off") then
         if arg == "" then
-            db.pop = not db.pop
+            options.SetPop(not db.pop)
         else
-            db.pop = arg == "on"
-        end
-        if not db.pop then
-            StopRuns()
-        elseif frame:IsShown() and not Busy() then
-            ScheduleRun()
+            options.SetPop(arg == "on")
         end
         Print("furbolgs " .. (db.pop and "pop up on the screen again." or "no longer pop up."))
     elseif cmd == "theme" and (THEMES[arg] or arg == "off") then
         if arg == "off" then
-            db.theme = nil
+            options.SetTheme(nil)
             Print("theme off.")
         elseif Unlocked(arg) then
-            db.theme = arg
+            options.SetTheme(arg)
             Print(arg .. " theme on.")
         else
             Print("the " .. arg .. " theme unlocks at " .. Format(REWARD_AT[arg]) .. " virtual kills.")
         end
-        Refresh()
     elseif DEV_MODE and cmd == "preview" and (STANDING_KEYS[arg] or arg == "off") then
         previewStanding = STANDING_KEYS[arg]
         SetShown(true)
         Flash(true)
         Cheer()
-    elseif DEV_MODE and cmd == "furbolg" and (arg == "" or arg == "golden" or arg == "swarm") then
+    elseif DEV_MODE and cmd == "furbolg"
+            and (arg == "" or arg == "golden" or arg == "swarm" or arg == "goldswarm" or arg == "giant") then
         SetShown(true)
         StartPop(arg ~= "" and arg or nil)
-    elseif DEV_MODE and cmd == "fog" and tonumber(arg:match("^(%S+)%s") or "")
+    elseif DEV_MODE and cmd == "idle" and IDLE_SCENES[arg] then
+        SetShown(true)
+        if companion:IsShown() then
+            StartIdle(arg)
+        end
+    elseif DEV_MODE and cmd == "crown" and tonumber(arg:match("^(%S+)%s") or "")
+            and tonumber(arg:match("%s(%S+)$") or "") then
+        -- Session only: report the values that sit on its head so they become COMPANION.crown's.
+        COMPANION.crown.x, COMPANION.crown.y = tonumber(arg:match("^(%S+)%s")), tonumber(arg:match("%s(%S+)$"))
+        companionCrown.Place()
+        Print("companion crown at x " .. COMPANION.crown.x .. ", y " .. COMPANION.crown.y .. ".")
+    elseif DEV_MODE and cmd == "flag" and arg:match("^%S+%s+%S+%s+%S+$") then
+        -- Session only: the pole's foot (x, y from the model's center) and when it shows (seconds),
+        -- then the flag scene plays; report the values that put it in its hand.
+        local x, y, delay = arg:match("^(%S+)%s+(%S+)%s+(%S+)$")
+        if tonumber(x) and tonumber(y) and tonumber(delay) then
+            local set = COMPANION.flag
+            set.x, set.y, set.delay = tonumber(x), tonumber(y), tonumber(delay)
+            SetShown(true)
+            if companion:IsShown() then
+                StartIdle("flag")
+                Print("flag at x " .. set.x .. ", y " .. set.y .. ", after " .. set.delay
+                    .. " s, on animation " .. tostring(companion.anim) .. ".")
+            end
+        end
+    elseif DEV_MODE and cmd == "anim" and tonumber(arg) then
+        -- Plays one AnimationData ID on the companion for 10 seconds, as a scene (no idle scene
+        -- cuts it), and says whether the model reports having it.
+        SetShown(true)
+        if companion:IsShown() then
+            local id = math.floor(tonumber(arg))
+            StopIdle()
+            local scene = {}
+            idleScene = scene
+            companionCrown:Hide()
+            Pose(companion, COMPANION_FACING, id)
+            local ok, has = pcall(companion.HasAnimation, companion, id)
+            Print("companion animation " .. id .. ": "
+                .. (ok and (has and "the model has it" or "the model lacks it") or "the client cannot tell")
+                .. ". Seated again in 10 seconds.")
+            After(scene, 10, StopIdle)
+        end
+    elseif DEV_MODE and cmd == "fog"and tonumber(arg:match("^(%S+)%s") or "")
             and tonumber(arg:match("%s(%S+)$") or "") then
         -- Session only: report the values that look right so they become GOLD_FOG's defaults.
         GOLD_FOG.near, GOLD_FOG.far = tonumber(arg:match("^(%S+)%s")), tonumber(arg:match("%s(%S+)$"))
@@ -1316,14 +2117,15 @@ SlashCmdList.TIMBERMAWTRACKER = function(input)
         Print("virtual kills set to " .. Format(db.virtualKills) .. ".")
         Refresh()
     else
-        -- The dev commands (preview, furbolg, fog, vkills) are left out on purpose: the user wants
+        -- The dev commands (preview, furbolg, idle, fog, vkills) are left out on purpose: the user wants
         -- only the player commands listed, even on the development machine.
-        Print("/grume - show or hide the window")
-        Print("/grume cap honored|revered - standing where kills stop giving rep")
-        Print("/grume diplo 0-5 - your Diplomat legacy perk rank")
-        Print("/grume rewards - your virtual kills and the rewards unlocked")
-        Print("/grume pop [on|off] - furbolgs popping up on the screen (virtual kills)")
-        Print("/grume theme felwood|winterspring|off - window theme, once unlocked")
-        Print("/grume reset - move the window back to the center, default size")
+        Print(SLASH .. " - show or hide the window")
+        Print(SLASH .. " options - theme, furbolgs and which rewards show")
+        Print(SLASH .. " cap honored|revered - standing where kills stop giving rep")
+        Print(SLASH .. " diplo 0-5 - your Diplomat legacy perk rank")
+        Print(SLASH .. " rewards - your virtual kills and the rewards unlocked")
+        Print(SLASH .. " pop [on|off] - furbolgs popping up on the screen (virtual kills)")
+        Print(SLASH .. " theme felwood|winterspring|off - window theme, once unlocked")
+        Print(SLASH .. " reset - move the window back to the center, default size, companion in its place")
     end
 end

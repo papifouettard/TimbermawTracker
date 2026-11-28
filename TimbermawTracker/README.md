@@ -33,11 +33,11 @@ Virtual kills unlock cosmetic rewards:
 | 10 | Paw prints behind the running furbolg |
 | 25 | Golden furbolgs (1 in 6, with a sound when one pops up), worth 10 virtual kills |
 | 50 | A furbolg head and the title Furbolg Spotter |
-| 100 | A furbolg companion sitting on the window, roaring on every Timbermaw gain, and the title Furbolg Tracker |
-| 200 | The Felwood theme, with falling leaves, and the title Deadwood Hunter. Furbolg swarms: about one pop in 15, at random, about sixty furbolgs pop up all over the screen for 10 seconds, each running for 1 to 3 seconds (1 in 10 golden) |
+| 100 | A furbolg companion on the window, roaring on every Timbermaw gain, and the title Furbolg Tracker. Drag it to move it |
+| 200 | The Felwood theme, with falling leaves, and the title Deadwood Hunter. Furbolg swarms: about one pop in 15, at random, about sixty furbolgs pop up all over the screen for 10 seconds, each running for 1 to 3 seconds (1 in 10 golden, and 1 swarm in 6 is all golden) |
 | 500 | Furbolg sounds and the title Winterfall Bane |
-| 1000 | The Winterspring theme, with falling snow, and the title Timbermaw Champion |
-| 2000 | Crowns, a golden statuette and the title Timbermaw Legend |
+| 1000 | The Winterspring theme, with falling snow, and the title Timbermaw Champion. Giant furbolgs: about one pop in 90, at random, a furbolg as big as the window rises out of the shadows in front of it for 10 seconds; each click hits it, the first for 1 virtual kill, the next for 2, and so on up to 10 per click |
+| 2000 | A crown for the companion, a golden statuette and the title Timbermaw Legend. The companion comes to life: every 20 seconds it walks or moves around, takes a nap or waves a Timbermaw flag |
 
 ## Commands
 
@@ -47,9 +47,10 @@ Virtual kills unlock cosmetic rewards:
 | `/grume cap honored` or `/grume cap revered` | Standing at which furbolg kills stop giving reputation (default: Revered) |
 | `/grume diplo 0-5` | Your Diplomat legacy perk rank (+2% reputation per rank) |
 | `/grume rewards` | Your virtual kills and the rewards unlocked |
+| `/grume options` (or the gear in the window's top right corner) | Options window: furbolgs popping up, window theme and its falling leaves or snow, and which unlocked rewards show (paw prints, head, title, companion, giant furbolgs, crowns, statuette) |
 | `/grume pop`, `/grume pop on` or `/grume pop off` | Toggle, turn on or turn off the furbolgs popping up on the screen |
 | `/grume theme felwood`, `winterspring` or `off` | Window background theme, once unlocked |
-| `/grume reset` | Move the window back to the center of the screen, at its default size |
+| `/grume reset` | Move the window back to the center of the screen, at its default size, and the companion back to its place |
 
 ## Values used
 

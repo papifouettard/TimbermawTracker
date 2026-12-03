@@ -51,6 +51,7 @@ across all your characters. Virtual kills unlock cosmetic rewards:
 | 2000 | A golden statuette. The companion comes to life: it walks around, takes naps and waves a Timbermaw flag |
 | 5000 | An upgrade shop, where virtual kills are spent |
 | 10000 | The companion goes exploring: every 1 to 3 minutes it walks off to a new spot nearby, and stays there |
+| 50000 | The companion hunts: it rushes at any furbolg running near it and catches it for you, but the fastest ones get away |
 
 Each milestone also gives a title, shown before the virtual kills line. Every reward can be
 hidden in the options window, and the pops can be turned off.

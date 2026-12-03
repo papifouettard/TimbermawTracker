@@ -118,6 +118,16 @@ local COMPANION = {
     -- number), in any direction. `min` (so the move shows), `speed` (pixels per second) and
     -- `retry` (seconds to wait while another scene plays) are the assistant's.
     wander = { delay = { 60, 180 }, distance = 300, min = 80, speed = 40, retry = 5, anims = { 4, 5 } },
+    -- Rush (reward at 50000, the user's design, 2026-12-03): a furbolg running within `radius`
+    -- pixels of it (the user's number) makes it rush at the furbolg at `speed` pixels per second and
+    -- catch it on contact (`reach` pixels between centers), as a click would. A furbolg faster than
+    -- the rush gets away (the user's "it may miss a furbolg too fast"). Then it runs back to its
+    -- place at `back` pixels per second. `speed` is to be tuned in game (dev command `rush
+    -- <speed>`); `tick` (seconds between two looks around), `strike` (AnimationData by preference:
+    -- AttackUnarmed 16, Attack1H 17, BattleRoar 55, played `strikeTime` seconds on a catch) and the
+    -- other numbers are the assistant's.
+    rush = { radius = 400, speed = 220, back = 120, reach = 20, tick = 0.1, anims = { 5, 4 },
+             strike = { 16, 17, 55 }, strikeTime = 0.5 },
 }
 local GOLDEN = {
     odds = 6,     -- one run in `odds` is golden, at random (user's choice)
@@ -245,7 +255,7 @@ local REWARDS = {
     { kills = 5000, key = "shop",         text = "the shop: spend virtual kills on upgrades (" .. SLASH .. " shop)", title = "Timbermaw Great WoodBender", color = "0070dd" },
     { kills = 10000, key = "wander",      text = "the companion wanders to a new spot every " .. COMPANION.wander.delay[1] / 60 .. " to " .. COMPANION.wander.delay[2] / 60 .. " minutes", title = "Timbermaw Great PathFinder", color = "0070dd" },
     { kills = 20000,     title = "Timbermaw Great Champion", color = "0070dd" },
-    { kills = 50000,     title = "Timbermaw Great Chief", color = "0070dd" },
+    { kills = 50000, key = "rush",        text = "the companion rushes at furbolgs running within " .. COMPANION.rush.radius .. " pixels and catches them (the fastest get away)", title = "Timbermaw Great Chief", color = "0070dd" },
     { kills = 100000,    title = "Timbermaw Mystic Den Watcher", color = "a335ee" },
     { kills = 200000,    title = "Timbermaw Mystic Warder", color = "a335ee" },
     { kills = 500000,    title = "Timbermaw Mystic WoodBender", color = "a335ee" },
@@ -854,7 +864,7 @@ local paws = { index = 0 } -- the pool, and the last print placed
 local companion = NewModel(UIParent, COMPANION.size)
 companion:SetFrameStrata(frame:GetFrameStrata())
 companion:SetFrameLevel(decor:GetFrameLevel() + 1)
-companion.walkX = 0 -- offset of the walk scene, added to the saved position
+companion.walkX, companion.walkY = 0, 0 -- offset of the walk and rush scenes, added to the saved position
 -- Room for its animations: in a COMPANION.size square, an arm, the flag or a swim was cut off
 -- (user, 2026-11-28). The model frame is COMPANION.room times larger and the camera pulled back as
 -- much, so the furbolg keeps its size with room around it. companion.box is the old square,
@@ -889,10 +899,10 @@ local function PlaceCompanion()
     end
     if db and db.companionAt then
         companion:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", db.companionAt[1] + companion.walkX - companion.margin,
-            db.companionAt[2] - companion.margin)
+            db.companionAt[2] + companion.walkY - companion.margin)
     else
         companion:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", offset[1] + companion.walkX - companion.margin,
-            offset[2] - companion.margin)
+            offset[2] + companion.walkY - companion.margin)
     end
 end
 PlaceCompanion()
@@ -1073,7 +1083,7 @@ end
 local function StopIdle()
     companion.scene = nil
     companion:SetScript("OnUpdate", nil)
-    companion.walkX = 0
+    companion.walkX, companion.walkY = 0, 0
     for _, snore in ipairs(companion.snores) do
         snore:Stop()
     end
@@ -1173,9 +1183,9 @@ C_Timer.NewTicker(COMPANION.idleDelay, function()
     end
 end)
 
--- The companion stands up and roars for two seconds, cutting short any idle scene.
+-- The companion stands up and roars for two seconds, cutting short any idle scene, but not a rush.
 local function Cheer()
-    if not companion:IsShown() or companion.dragging then
+    if not companion:IsShown() or companion.dragging or (companion.scene and companion.scene.rush) then
         return
     end
     StopIdle()
@@ -1720,6 +1730,127 @@ local function StartRun(time, odds, golden, event)
     if run.golden then
         PlaySound(GOLDEN.sound)
     end
+end
+
+-- Rush (reward at 50000): every COMPANION.rush.tick seconds the companion looks for the nearest
+-- furbolg running within `radius` pixels of it, rushes at it (homing on it, facing left or right
+-- only, as in the other scenes) and catches it on contact through CatchRunner, as a click would
+-- (gain, combo, sound). A furbolg faster than the rush gets away; one caught by the player first is
+-- given up. Then it runs back to its place, unless another furbolg comes within reach on the way.
+-- It is a scene (scene.rush): it cuts idle scenes and a wander (whose walk stops where it was), a
+-- roar does not cut it, a drag does. While it rushes, walkX / walkY are its offset from its place,
+-- so db.companionAt never moves. In a block: Lua's limit of 200 local variables.
+do
+    local set = COMPANION.rush
+
+    -- Center of the companion's box, from the screen's bottom left corner; with home, of its place.
+    local function Center(home)
+        local at = db.companionAt
+        local half = COMPANION.size / 2
+        if home then
+            return at[1] + half, at[2] + half
+        end
+        return at[1] + companion.walkX + half, at[2] + companion.walkY + half
+    end
+
+    local function Distance(x1, y1, x2, y2)
+        return math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+    end
+
+    -- The runner nearest to (x, y) within `radius`, running and not caught, or nil.
+    local function Nearest(x, y)
+        local best, bestDistance
+        for _, runner in ipairs(runners) do
+            local run = runner.run
+            if run and not run.caught then
+                local d = Distance(x, y, run.x + RUN.size / 2, run.y + RUN.size / 2)
+                if d <= set.radius and (not bestDistance or d < bestDistance) then
+                    best, bestDistance = runner, d
+                end
+            end
+        end
+        return best
+    end
+
+    -- Faces the side of x (a few pixels of dead zone, so a furbolg right above or below does not
+    -- make it spin) and plays the run; scene.right == nil poses it again.
+    local function Face(scene, x)
+        local cx = Center()
+        local right = x >= cx
+        if scene.right == nil or (right ~= scene.right and math.abs(x - cx) > 4) then
+            scene.right = right
+            Pose(companion, right and RUN.facingRight or -RUN.facingRight, PickAnim(companion, set.anims))
+        end
+    end
+
+    -- Moves its center toward (x, y) at `speed` pixels per second; true once there.
+    local function Step(x, y, speed, elapsed)
+        local cx, cy = Center()
+        local d, step = Distance(cx, cy, x, y), speed * elapsed
+        local part = d <= step and 1 or step / d
+        companion.walkX = companion.walkX + (x - cx) * part
+        companion.walkY = companion.walkY + (y - cy) * part
+        PlaceCompanion()
+        return part == 1
+    end
+
+    local function Update(self, elapsed)
+        local scene = self.scene
+        if not scene or scene.striking then
+            return
+        end
+        local run = scene.runner and scene.runner.run
+        if run and run == scene.run and not run.caught then
+            local x, y = run.x + RUN.size / 2, run.y + RUN.size / 2
+            Face(scene, x)
+            Step(x, y, set.speed, elapsed)
+            local cx, cy = Center()
+            if Distance(cx, cy, x, y) <= set.reach then
+                -- Caught: it strikes, the furbolg dies as on a click, then it runs back.
+                scene.striking = true
+                CatchRunner(scene.runner, "LeftButton")
+                Pose(companion, companion.facing, PickAnim(companion, set.strike))
+                After(scene, set.strikeTime, function()
+                    scene.striking, scene.runner, scene.right = false, nil, nil
+                end)
+            end
+        else
+            -- The furbolg got away, was caught by the player or is gone: back to its place.
+            scene.runner = nil
+            local hx, hy = Center(true)
+            Face(scene, hx)
+            if Step(hx, hy, set.back, elapsed) then
+                StopIdle()
+            end
+        end
+    end
+
+    -- Rushes at `runner`; during a rush (on its way back) it only changes target, from where it is.
+    local function Rush(runner)
+        local scene = companion.scene
+        if not (scene and scene.rush) then
+            -- Starts from where it is: a walk scene's offset is kept, not snapped back.
+            local x, y = companion.walkX, companion.walkY
+            StopIdle()
+            companion.walkX, companion.walkY = x, y
+            scene = { rush = true }
+            companion.scene = scene
+            companion:SetScript("OnUpdate", Update)
+        end
+        scene.runner, scene.run, scene.right = runner, runner.run, nil
+    end
+
+    C_Timer.NewTicker(set.tick, function()
+        local scene = companion.scene
+        if not (db and db.companionAt and companion:IsVisible() and (Unlocked("rush") or set.forced))
+                or companion.dragging or (scene and scene.rush and (scene.runner or scene.striking)) then
+            return
+        end
+        local runner = Nearest(Center())
+        if runner then
+            Rush(runner)
+        end
+    end)
 end
 
 -- Giant furbolg (reward): over the whole window, in front of it, facing the player. The smoke and
@@ -2546,6 +2677,15 @@ SlashCmdList[SLASH_KEY] = function(input)
         if companion:IsShown() and not companion.Wander() then
             Print("no spot on the screen for the companion to wander to.")
         end
+    elseif DEV_MODE and cmd == "rush" and (arg == "" or (tonumber(arg) and tonumber(arg) > 0)) then
+        -- Session only: the companion rushes from now on, even before the reward, at that speed
+        -- (pixels per second); report the speed that feels right so it becomes the default.
+        COMPANION.rush.forced = true
+        if arg ~= "" then
+            COMPANION.rush.speed = tonumber(arg)
+        end
+        Print("companion rush on, at " .. COMPANION.rush.speed .. " pixels per second.")
+        SetShown(true)
     elseif DEV_MODE and cmd == "flag" and arg:match("^%S+%s+%S+%s+%S+$") then
         -- Session only: the pole's foot (x, y from the model's center) and when it shows (seconds),
         -- then the flag scene plays; report the values that put it in its hand.

@@ -222,7 +222,7 @@ it is here.
   "Timbermaw <rank>" green, "Timbermaw Great <rank>" blue from 1000, "Mystic" purple from 100k,
   "Legendary" orange from 10M, and "Timbermaw Secret God" at 1B (the secret). The user asked
   for the milestones with no content to be created anyway: `REWARDS` entries with a title and
-  no `key` nor `text` (20, 20000, 50000 and up; 10000 until it got the wander), announced and listed like the others
+  no `key` nor `text` (20, 20000, 100000 and up; 10000 and 50000 until they got the wander and the rush), announced and listed like the others
   ("the title X"); code that looks rewards up by key skips them (`REWARD_AT`), and the title
   and the listing test `reward.kills` against `db.virtualKills`. Virtual kills numbers (counter,
   milestones, "+N", shop prices and balance) go through `FormatKills`: unchanged below 10,000,
@@ -269,6 +269,25 @@ it is here.
   place, even when a roar or a drag cuts the walk short (the user's "the position reached becomes
   its new position"). `companion.Wander()` lives in a `do` block; dev command `wander` starts one
   now, even before the reward. No options toggle of its own (hiding the companion stops it).
+  Rush at 50000 (key `rush`, with the title Timbermaw Great Chief; 2026-12-03, the user's design,
+  untested in game): every `COMPANION.rush.tick` (0.1 s) a ticker looks for the nearest runner
+  (single or swarm; not the giant) within `radius` 400 px of the companion's box center (the
+  user's number), and the companion rushes at it, homing on its center every frame at `speed`
+  (220 px/s, the assistant's starting value: the user said it is to be tuned, "it may miss a
+  furbolg too fast"; runners go 36-360 px/s, swarm runners 120-360, slower with Heavy Paws), facing
+  left or right only, with the run animation (`anims`). Within `reach` (20 px) it catches it through
+  `CatchRunner(runner, "LeftButton")`, so exactly like a click (gain, combo, sound), plays a
+  `strike` animation for `strikeTime` (0.5 s), then runs back to its place at `back` (120 px/s).
+  A runner that ends first (got away, caught by the player, window hidden) is given up and it runs
+  back; a new runner in reach on the way back becomes its target from where it is. Going back to
+  its place instead of staying where the catch happened is the assistant's reading. It is a scene
+  (`scene.rush`): it cuts idle scenes (a walk scene's offset is kept, no snap) and a wander (whose
+  walk stops where it was); `Cheer` does not cut it; a drag does. While it rushes, `walkX` /
+  `walkY` (`walkY` added for it) are its offset from `db.companionAt`, which never moves. The code
+  is a `do` block right after `StartRun` (it needs `runners` and `CatchRunner`). Dev command
+  `rush [speed]` turns it on for the session even before the reward (`COMPANION.rush.forced`) and
+  sets the speed. Untested assumptions: AnimationData 16/17 (`strike`), that runner and companion
+  coordinates match (the runner is a child of the window, at the window's scale).
   Secret reward at 1,000,000,000 (`secret = true`; 5000 until 2026-12-03, when the user moved it
   to 20000 to make room for the shop, then to 100000, then to 1B with its title the same day; a
   player past 5000 loses it, the user accepted that): title Timbermaw Secret God (artifact color
@@ -297,7 +316,8 @@ it is here.
   (shows a standing's style and flashes), `furbolg [golden|swarm|goldswarm|giant]` (a run, a swarm or a giant now, even before it is unlocked), `idle walk|float|swim|emote|sleep|flag` (that
   companion scene now, once the companion shows, even before the scenes are unlocked), `fog <near> <far>`
   (golden run with that gold fog), `flag <x> <y> <delay>` (places and times the flag, plays the scene, session only),
-  `shop reset` (refunds the shop), `wander` (the companion walks to a new spot now), `anim <id>` (plays that
+  `shop reset` (refunds the shop), `wander` (the companion walks to a new spot now), `rush [speed]`
+  (the companion rushes at furbolgs from now on, session only, at that speed), `anim <id>` (plays that
   animation on the companion for 10 s and says whether the model has it), `vkills <n>`.
 
 ## Calculation
@@ -351,4 +371,4 @@ it is here.
 ## Ideas not done yet
 - Track Legashi Horns and Blackmaw Pouches once their item IDs are known.
 - Make the logo look more like a furbolg (longer snout, mane), if the user asks.
-- Reward at 20000 (user, 2026-12-03): the companion catches some furbolgs that get away (25%, then 50% were the assistant's first numbers, as a shop item).
+- Reward at 20000 (user, 2026-12-03): the companion catches some furbolgs that get away (25%, then 50% were the assistant's first numbers, as a shop item). The rush at 50000 (same day) may cover it: ask the user.

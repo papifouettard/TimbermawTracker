@@ -97,8 +97,10 @@ folder and any `$(git ...)`, so none is used below.
     https://github.com/papifouettard/TimbermawTracker/releases/tag/v<New> and the CurseForge
     project. `gh` is not installed here, so the run is not followed from this machine: say the user
     sees its result there (a failed CurseForge step can be re-run from that page; it reuses the
-    release). Then offer to remove the worktree and the branch (`feature-worktree` skill,
-    Committing and finishing).
+    release). If `README.md` changed in this release (`git diff --stat "<Prev>" "v<New>" -- README.md`
+    prints a line), remind the user to paste the new README into the CurseForge project's
+    description by hand: the upload does not update it (user's request, 2026-12-03). Then offer
+    to remove the worktree and the branch (`feature-worktree` skill, Committing and finishing).
 
 ## Releasing what is already on main
 

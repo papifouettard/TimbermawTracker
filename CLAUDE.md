@@ -14,7 +14,7 @@ The user speaks French: answer in French, but write code, comments and in-game t
 - "WoW forever" 1.60.1 is listed by warcraft.wiki.gg as its own client line, built on the
   12.0 ("Midnight") API generation, with its addon restrictions.
 - EMOTES CANNOT BE PLAYED BY ADDON CODE on this client: calling the emote API from event
-  handlers raised ADDON_ACTION_FORBIDDEN in game (AutoReact 0.3.0). The wiki marks
+  handlers raised ADDON_ACTION_FORBIDDEN in game (a former emote addon, 2026-11). The wiki marks
   `C_ChatInfo.PerformEmote(emoteName [, targetName])` "AllowedWhenUntainted" (added in forever
   1.60.1); `DoEmote` is deprecated/removed. Only a hardware event going through secure code
   (e.g. a SecureActionButtonTemplate macro button the player presses) can play an emote, and
@@ -35,7 +35,7 @@ The user speaks French: answer in French, but write code, comments and in-game t
   The `deploy-addon` skill (`.claude/skills/`) does it: the assistant installs an addon for an
   in-game test by itself, then tells the user to `/reload` or restart. It installs the
   development copy as its own addon, `AddOns\<Name>Dev` (own `.toc`, saved variables and slash
-  commands), and NEVER TOUCHES `AddOns\<Name>`, the user's own install (user's rule, 2026-11-28).
+  commands), from the session's own worktree or from any branch the user names, and NEVER TOUCHES `AddOns\<Name>`, the user's own install (user's rule, 2026-11-28).
   So an addon's Lua takes every global name from its folder name: see the skill.
 - Each addon has its own `CLAUDE.md` describing what exists: read it before changing the addon.
 
@@ -71,9 +71,12 @@ The user speaks French: answer in French, but write code, comments and in-game t
 ## Session start
 - At the start of every session, before any other work, update from the remote (asked by the
   user on 2026-11-28; it is on GitHub, there is no GitLab): `git fetch timbermaw --prune`, then
-  fast-forward the tracking branch without a checkout: `git fetch timbermaw main:timbermaw-main`.
-  If the checked-out branch has an upstream, `git pull --ff-only`. Never merge or rebase to make
-  it fit: if a branch cannot fast-forward, say so and wait.
+  in the main folder (`main`, tracking `timbermaw/main`)
+  `git -C "/c/Users/Pépé/OneDrive/Documents/WowAddons" pull --ff-only`. Never merge or rebase to
+  make it fit: if it cannot fast-forward, say so and wait.
+- Then, if the request changes files (an addon, tooling, docs), use the `feature-worktree` skill before
+  the first edit: its own branch, its own worktree under `.claude/worktrees/`, so parallel sessions
+  never share files (user's rule, 2026-12-03). The main folder stays on `main`, with no edits.
 
 ## Publishing
 - The only repository is https://github.com/papifouettard/TimbermawTracker (public, branch
@@ -82,12 +85,17 @@ The user speaks French: answer in French, but write code, comments and in-game t
   pull or push it again, and never mention it as a target.
   Commit author is set in the repository config: papifouettard
   <papifouettard@users.noreply.github.com>. Commit or push only when the user asks.
-- How work reaches it (since 2026-11-27): this folder's checked-out branch is still
-  `feat/virtual-kills`, which carries the old AutoReact folder; the local branch `timbermaw-main`
-  tracks `timbermaw/main`. TimbermawTracker commits are made on `feat/virtual-kills`, then
-  cherry-picked onto `timbermaw-main` in a temporary worktree (no checkout in this folder) and
-  pushed with `git push timbermaw timbermaw-main:main`, a plain fast-forward. The cherry-picked
-  commits get other hashes. Never cherry-pick anything touching AutoReact.
+- How work reaches it (since 2026-12-03): the main folder is on `main`, which tracks
+  `timbermaw/main` and is never committed on directly. Each piece of work is a local branch
+  (`feat/`, `fix/`, `refactor/`, `chore/`...) started from `timbermaw/main`, in its own worktree
+  (`feature-worktree` skill). To publish it, on the user's ask: `git fetch timbermaw`, rebase the
+  branch on `timbermaw/main` if `main` moved (the branch is local and was never pushed, so this
+  undoes nothing for anyone), `git push timbermaw <branch>:main` (a plain fast-forward, never
+  forced), then `git pull --ff-only` in the main folder. Feature branches are not pushed as
+  branches of their own unless the user asks.
+- Until 2026-12-03 the work lived on a branch `feat/virtual-kills` that also held a never published
+  addon, AutoReact, and commits reached GitHub by cherry-pick. AutoReact was deleted at the user's
+  request and those branches with it; old notes about cherry-picks or `timbermaw-main` are stale.
 - CurseForge: author console at https://authors.curseforge.com. A new project is created first
   (game, general, description, license), then the zip goes to its Files tab. Each file must be
   tagged with the game version "Forever", or Forever players do not see it. The project logo

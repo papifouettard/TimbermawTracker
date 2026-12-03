@@ -110,12 +110,19 @@ The user speaks French: answer in French, but write code, comments and in-game t
   must not be a trademarked asset (no Blizzard artwork); summary and description in English.
   The user signs in, picks the categories and clicks the final submit buttons.
 - Releases (since 2026-12-03, user's choice): pushing an annotated tag `v<.toc version>` runs
-  `.github/workflows/release.yml`: on a Windows runner it builds the zip with `make-release.ps1`,
-  creates the GitHub release with the tag message as notes, attaches the zip and uploads it to
-  CurseForge tagged "Forever" only, with the same notes as changelog (a tag with "-" makes a
-  pre-release, "beta" on CurseForge). So a release needs only `git push`: `gh` is not installed
-  on this machine. The assistant pushes the tag once the user has confirmed the branch is ready
-  to release (see above). Its settings live in the repository's Actions
+  `.github/workflows/release.yml`'s `release` job: on a Windows runner it builds the zip with
+  `make-release.ps1`, creates the GitHub release with the tag message as notes and attaches the
+  zip (a tag with "-" makes a pre-release). So a release needs only `git push`: `gh` is not
+  installed on this machine. The assistant pushes the tag once the user has confirmed the branch
+  is ready to release (see above).
+  CURSEFORGE IS THE USER'S (2026-12-04): a release no longer uploads to CurseForge, since they
+  release several features first, then upload once. They start the `curseforge` job by hand
+  (Actions > Release > Run workflow; inputs `tag`, default the latest `v*` tag, and `since`): it
+  uploads that GitHub release's zip tagged "Forever" only ("beta" for a tag with "-"), with the
+  notes of every release since the last upload as changelog, newest first, then moves the tag
+  `curseforge` (no `v`, so it starts no run) to mark that upload. The first manual run needs
+  `since` (the last version on CurseForge: up to 2.2.0 the tag push uploaded each release). The
+  assistant never starts that run. Its settings live in the repository's Actions
   settings: secret `CURSEFORGE_API_TOKEN`, variables `CURSEFORGE_PROJECT_ID` and
   `CURSEFORGE_GAME_VERSIONS` (left empty, a run fails and lists the Forever version ids).
 
@@ -142,4 +149,5 @@ The user speaks French: answer in French, but write code, comments and in-game t
   skill). Commits already on `main` but not released yet (e.g. the 2026-12-03 refactor) go into
   the next release. `v2.0.0` was tagged afterwards on `ba57519` (a commit with no workflow, so its
   tag triggers nothing); older versions have no tag.
-- Pre-release (`X.Y.Z-beta.N`, sent to CurseForge as "beta") only when the user asks for one.
+- Pre-release (`X.Y.Z-beta.N`, sent to CurseForge as "beta" when the user uploads it) only when
+  the user asks for one.

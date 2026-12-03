@@ -1,8 +1,15 @@
-# Pushing an annotated tag vX.Y.Z (X.Y.Z being the .toc version) builds the release zip with
-# tools/make-release.ps1, creates the GitHub release with the tag message as its notes, attaches
-# the zip and uploads it to CurseForge with the same notes as changelog. A tag with a "-"
-# (v2.1.0-beta.1) makes a pre-release, sent to CurseForge as "beta". Re-running the job reuses
-# the release it already created.
+# Two jobs, one per trigger (user's choice, 2026-12-04: several releases may pile up before one
+# CurseForge upload):
+# - release: pushing an annotated tag vX.Y.Z (X.Y.Z being the .toc version) builds the release zip
+#   with tools/make-release.ps1 and creates the GitHub release with the tag message as its notes
+#   and the zip attached. A tag with a "-" (v2.1.0-beta.1) makes a pre-release. Re-running the job
+#   reuses the release it already created. Nothing goes to CurseForge.
+# - curseforge: run by hand (Actions > Release > Run workflow). It uploads the zip of a GitHub
+#   release (the latest vX tag on the branch picked, or the tag given) to CurseForge, with the notes
+#   of every release since the last upload as changelog, newest first. The last upload is the tag
+#   `curseforge`, moved by this job after each upload; with no such tag yet, give `since` (the last
+#   version on CurseForge), or only the release uploaded gets its notes in. A tag with a "-" is
+#   sent as "beta".
 #
 # Repository settings (Settings > Secrets and variables > Actions):
 # - secret   CURSEFORGE_API_TOKEN      a CurseForge API token
@@ -14,12 +21,21 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to upload to CurseForge, e.g. v2.3.0 (empty: the latest one)"
+        required: false
+      since:
+        description: "Last version already on CurseForge, e.g. v2.2.0 (empty: the last upload made by this workflow)"
+        required: false
 
 permissions:
   contents: write
 
 jobs:
-  curseforge:
+  release:
+    if: github.event_name == 'push'
     runs-on: windows-latest
     env:
       ADDON: TimbermawTracker
@@ -65,16 +81,60 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+  curseforge:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    env:
+      ADDON: TimbermawTracker
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The zip is the GitHub release's own, not a new build. Files go under dist\ (relative
+      # paths read the same from bash and powershell).
+      - name: Pick the release and gather the changelog
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_SINCE: ${{ inputs.since }}
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin
+          tag="${INPUT_TAG:-$(git describe --tags --abbrev=0 --match 'v*' HEAD)}"
+          since="${INPUT_SINCE:-}"
+          if [ -z "$since" ] && git rev-parse -q --verify refs/tags/curseforge > /dev/null; then
+            since=curseforge
+          fi
+          if [ -n "$since" ]; then
+            tags=$(git tag -l 'v*' --merged "$tag" --no-merged "$since" --sort=-v:refname)
+          else
+            tags="$tag"
+          fi
+          if [ -z "$tags" ]; then
+            echo "::error::No release after $since up to $tag: it is already on CurseForge."
+            exit 1
+          fi
+          mkdir -p dist
+          : > dist/changelog.md
+          for t in $tags; do
+            { echo "## ${t#v}"; echo; gh release view "$t" --json body --jq .body; echo; } >> dist/changelog.md
+          done
+          gh release download "$tag" --pattern '*.zip' --dir dist --clobber
+          echo "Uploading $tag with the notes of: $(echo $tags)"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
+          echo "ZIP=dist/$ADDON-${tag#v}.zip" >> "$GITHUB_ENV"
+
       - name: Upload to CurseForge
         shell: powershell
         env:
           CF_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
           CF_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
           CF_GAME_VERSIONS: ${{ vars.CURSEFORGE_GAME_VERSIONS }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
-          $releaseBody = (gh release view $env:TAG --json body --jq .body) -join "`n"
           if (-not $env:CF_API_TOKEN) { throw "The repository secret CURSEFORGE_API_TOKEN is not set." }
           if (-not $env:CF_PROJECT_ID) { throw "The repository variable CURSEFORGE_PROJECT_ID is not set." }
           $api = "https://wow.curseforge.com/api"
@@ -94,8 +154,8 @@ jobs:
               throw "Set the repository variable CURSEFORGE_GAME_VERSIONS to the Forever game version id(s) listed above."
           }
 
-          $changelog = $releaseBody
-          if (-not $changelog) { $changelog = "$env:ADDON $env:VERSION" }
+          $changelog = [System.IO.File]::ReadAllText((Resolve-Path "dist\changelog.md"))
+          if (-not $changelog.Trim()) { $changelog = "$env:ADDON $env:VERSION" }
           $releaseType = "release"
           if ($env:TAG.Contains("-")) { $releaseType = "beta" }
           $metadata = @{
@@ -114,3 +174,11 @@ jobs:
               -F "metadata=<$metadataFile;type=application/json" -F "file=@$env:ZIP" `
               "$api/projects/$env:CF_PROJECT_ID/upload-file"
           if ($LASTEXITCODE -ne 0) { throw "CurseForge upload failed (curl exit code $LASTEXITCODE)." }
+
+      # The tag `curseforge` marks the last upload, so the next one gathers the notes from there.
+      # It does not match "v*": pushing it starts no run.
+      - name: Record the upload
+        shell: bash
+        run: |
+          git tag -f curseforge "${TAG}^{commit}"
+          git push -f origin refs/tags/curseforge

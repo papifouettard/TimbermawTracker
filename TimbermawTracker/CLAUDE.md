@@ -7,6 +7,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.2.0 (2026-12-03, tested in game by the user: "on est tout bon"): the companion
+  wanders to a new spot every 1 to 3 minutes from 10000 virtual kills (dev command `wander`), and
+  it is no longer tied to the window (own place on the screen, shown while the window is hidden).
 - Version 2.1.0 (2026-12-03, released at the user's request; no in-game test was reported): the
   companion's crown removed, the upgrade shop at 5000 (combo counter, owned items hidden, scroll
   list), a title at every milestone (title-only milestones up to 500M), short virtual kills

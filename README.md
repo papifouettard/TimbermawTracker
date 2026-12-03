@@ -6,8 +6,8 @@ catching them unlocks cosmetic rewards.
 
 ## Download
 
-- **CurseForge**: search for "Timbermaw Tracker" in the CurseForge app or on curseforge.com, with
-  the game version set to *Forever*.
+- **CurseForge**: [Timbermaw Tracker](https://legacy.curseforge.com/wow/addons/timbermaw-tracker),
+  also in the CurseForge app with the game version set to *Forever*.
 - **GitHub**: every release has its zip on the
   [Releases page](https://github.com/papifouettard/TimbermawTracker/releases).
 
@@ -98,6 +98,13 @@ use (the `## Version` line of `TimbermawTracker.toc`). For a Lua error, turn err
 - Pushing a tag `vX.Y.Z` builds the zip, publishes the GitHub release and uploads it to CurseForge
   (`.github/workflows/release.yml`).
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
+- This README is the addon's only documentation: `make-release.ps1` puts it in the release zip,
+  with the `LICENSE`.
+
+## License
+
+All rights reserved: see [LICENSE](LICENSE). You may download and use the addon, but not copy,
+modify or redistribute it without the author's permission.
 
 ---
 

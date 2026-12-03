@@ -50,7 +50,9 @@ The user speaks French: answer in French, but write code, comments and in-game t
 - `Draw.ps1`: laurel drawing shared by the texture and logo scripts (`NewLaurel`, `NewSprig`,
   `Branch`, `Leaf`, `Berry`, `GoldAttributes`). Ornaments are light grey and tinted afterwards.
 - `make-release.ps1 [-Addon <name>]`: builds `dist\<Addon>-<version>.zip` (version
-  read from the .toc) with the addon folder at the root, without `Dev.lua`, `CLAUDE.md` and
+  read from the .toc) with the addon folder at the root, plus the repository's `README.md` and
+  `LICENSE` copied into it (the root README is the addon's only documentation, since 2026-12-03:
+  player-facing changes update it), without `Dev.lua`, `CLAUDE.md` and
   subfolders, except the `Secret` folder (TimbermawTracker's Diablo assets, committed at the
   user's request despite the takedown risk): THE USER WANTS IT IN EVERY RELEASE (2026-11-27), so
   the script always includes it; the `-WithSecret` switch and `-with-secret` zips are gone. The assistant's

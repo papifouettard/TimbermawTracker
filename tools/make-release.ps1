@@ -3,7 +3,8 @@ param([string]$Addon = "TimbermawTracker")
 # of the archive, without Dev.lua and without its line in the .toc, so the release has no
 # development commands, and without the assistant notes (CLAUDE.md). Only the files at the top of
 # the addon folder are copied, plus its Secret folder when it has one (TimbermawTracker's Diablo
-# sounds and art): the user wants it in every release.
+# sounds and art): the user wants it in every release. The repository's README.md and LICENSE go
+# in the addon folder too: the README is the addon's only documentation.
 
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression
@@ -20,6 +21,7 @@ $target = Join-Path $stage $Addon
 New-Item -ItemType Directory -Path $target | Out-Null
 $devOnly = @("Dev.lua", "CLAUDE.md")
 Get-ChildItem $source -File | Where-Object { $devOnly -notcontains $_.Name } | Copy-Item -Destination $target
+"README.md", "LICENSE" | ForEach-Object { Copy-Item -LiteralPath (Join-Path $root $_) -Destination $target }
 $secret = Join-Path $source "Secret"
 if (Test-Path $secret) {
     Copy-Item -LiteralPath $secret -Destination $target -Recurse

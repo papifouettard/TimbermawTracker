@@ -1,6 +1,8 @@
-# Publishing a GitHub release (tag vX.Y.Z, X.Y.Z being the .toc version) builds the release zip
-# with tools/make-release.ps1, attaches it to the release and uploads it to CurseForge.
-# A pre-release goes to CurseForge as "beta".
+# Pushing an annotated tag vX.Y.Z (X.Y.Z being the .toc version) builds the release zip with
+# tools/make-release.ps1, creates the GitHub release with the tag message as its notes, attaches
+# the zip and uploads it to CurseForge with the same notes as changelog. A tag with a "-"
+# (v2.1.0-beta.1) makes a pre-release, sent to CurseForge as "beta". Re-running the job reuses
+# the release it already created.
 #
 # Repository settings (Settings > Secrets and variables > Actions):
 # - secret   CURSEFORGE_API_TOKEN      a CurseForge API token
@@ -10,8 +12,8 @@
 name: Release
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: write
@@ -21,7 +23,7 @@ jobs:
     runs-on: windows-latest
     env:
       ADDON: TimbermawTracker
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -37,12 +39,19 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "VERSION=$version"
           Add-Content -Path $env:GITHUB_ENV -Value "ZIP=dist\$env:ADDON-$version.zip"
 
-      - name: Attach the zip to the release
+      - name: Create the GitHub release with the zip
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload $env:TAG $env:ZIP --clobber
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+              gh release upload $env:TAG $env:ZIP --clobber
+          } else {
+              $flags = @()
+              if ($env:TAG.Contains("-")) { $flags += "--prerelease" }
+              gh release create $env:TAG $env:ZIP --verify-tag --notes-from-tag --title "$env:ADDON $env:VERSION" @flags
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload to CurseForge
@@ -51,10 +60,10 @@ jobs:
           CF_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
           CF_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
           CF_GAME_VERSIONS: ${{ vars.CURSEFORGE_GAME_VERSIONS }}
-          RELEASE_BODY: ${{ github.event.release.body }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
+          $releaseBody = (gh release view $env:TAG --json body --jq .body) -join "`n"
           if (-not $env:CF_API_TOKEN) { throw "The repository secret CURSEFORGE_API_TOKEN is not set." }
           if (-not $env:CF_PROJECT_ID) { throw "The repository variable CURSEFORGE_PROJECT_ID is not set." }
           $api = "https://wow.curseforge.com/api"
@@ -74,10 +83,10 @@ jobs:
               throw "Set the repository variable CURSEFORGE_GAME_VERSIONS to the Forever game version id(s) listed above."
           }
 
-          $changelog = $env:RELEASE_BODY
+          $changelog = $releaseBody
           if (-not $changelog) { $changelog = "$env:ADDON $env:VERSION" }
           $releaseType = "release"
-          if ($env:PRERELEASE -eq "true") { $releaseType = "beta" }
+          if ($env:TAG.Contains("-")) { $releaseType = "beta" }
           $metadata = @{
               changelog     = $changelog
               changelogType = "markdown"

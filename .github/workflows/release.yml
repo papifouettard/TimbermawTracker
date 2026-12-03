@@ -27,6 +27,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # actions/checkout fetches the pushed tag without its annotation, so --notes-from-tag
+      # would read the commit message instead of the changelog: fetch the tag object itself.
+      # Bash, not powershell: git writes its progress to stderr, which stops a powershell step.
+      - name: Fetch the annotated tag
+        shell: bash
+        run: git fetch --force origin "+refs/tags/${TAG}:refs/tags/${TAG}"
+
       - name: Build the zip
         shell: powershell
         run: |

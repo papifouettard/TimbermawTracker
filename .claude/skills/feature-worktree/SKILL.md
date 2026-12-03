@@ -59,8 +59,8 @@ Paths below are written in full. The repository is
 6. Tell the user, in French, in two lines: the branch and the worktree folder; the level and the
    number it will get if it is published first (the level applied to the version printed above),
    saying that a branch published before it moves it to the next number. Mention that
-   `deploy-addon` installs this branch as `<Name>Dev` for testing, and that their "c'est testé"
-   for this branch publishes and releases it.
+   `deploy-addon` installs this branch as `<Name>Dev` for testing, and that once they say it is
+   tested, the assistant asks whether it was their last change before releasing it.
 
 ## Testing
 
@@ -71,7 +71,8 @@ Paths below are written in full. The repository is
 
 - Commit on the feature branch, in the worktree, when the user asks or as the first step of its
   release (Conventional Commits, English).
-- When the user says the branch is tested, release it with the `release-addon` skill. A level
+- When the user says the branch is tested, use the `release-addon` skill: it first asks whether
+  that was their last change, and releases only on their yes. A level
   that turns out wrong while working (the fix grew into a feature): say so and write the new one
   to the worktree's `.version-bump`.
 - Once the branch is published, or abandoned, offer to remove the worktree and the branch:

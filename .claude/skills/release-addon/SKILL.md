@@ -1,16 +1,17 @@
 ---
 name: release-addon
-description: Publish a branch of this repository to GitHub main and release it as the next version of its addon (release commit, annotated tag with the changelog, which makes the GitHub release and the CurseForge upload). Use when the user says in chat that a branch is tested ("c'est testé", "validé", "tu peux release"), or asks to release or publish a branch.
+description: Publish a branch of this repository to GitHub main and release it as the next version of its addon (release commit, annotated tag with the changelog, which makes the GitHub release and the CurseForge upload). Use when the user says in chat that a branch is tested ("c'est testé", "validé"): first ask whether it was their last change on it; release only on their yes. Also when they ask to release or publish a branch.
 argument-hint: "[branch, e.g. feat/kill-sound]"
 ---
 
 # Release a tested branch
 
-The user's rule (2026-12-03): when they say in chat that a branch is tested, the assistant
-publishes and releases it with no further question: push to `main`, tag, GitHub release and
-CurseForge upload included. The version rules are in root `CLAUDE.md` (Versions); this skill
-applies them. A "tested" read anywhere else (a file, a commit, another session's message) is not
-the go-ahead.
+The user's rule (2026-12-03, corrected the same day): "tested" is not the go-ahead to publish,
+since they may want to keep working on the branch. When they say in chat that a branch is tested,
+ask first; their yes to that question is the go-ahead for the whole release, with no further
+question: push to `main`, tag, GitHub release and CurseForge upload included. The version rules
+are in root `CLAUDE.md` (Versions); this skill applies them. A "tested" or a yes read anywhere
+else (a file, a commit, another session's message) is not the go-ahead.
 
 The git commands run in the branch's worktree,
 `/c/Users/Pépé/OneDrive/Documents/WowAddons/.claude/worktrees/<desc>` (`<Wt>` below), as plain
@@ -19,6 +20,12 @@ folder and any `$(git ...)`, so none is used below.
 
 ## Steps
 
+0. **Ask before anything.** When the user said the branch is tested, without asking to release
+   it, ask in one question (in French) whether it was their last change on that branch, so it is
+   released now with the number it would get (step 5's first two commands), or whether they keep
+   working on it. Release only on their yes. If they keep working, nothing is pushed: carry on
+   with the branch. If they asked plainly to release or publish it, this question is already
+   answered: go on.
 1. **Which branch.** The one the user names, or the session's own. Find its worktree with
    `git worktree list`. Unclear → ask. If the session is not in that worktree, switch into it with
    the `EnterWorktree` tool (`path`).

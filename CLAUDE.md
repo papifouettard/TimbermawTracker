@@ -101,3 +101,10 @@ The user speaks French: answer in French, but write code, comments and in-game t
   tagged with the game version "Forever", or Forever players do not see it. The project logo
   must not be a trademarked asset (no Blizzard artwork); summary and description in English.
   The user signs in, picks the categories and clicks the final submit buttons.
+- Releases (since 2026-12-03, user's choice): publishing a GitHub release on the TimbermawTracker
+  repository, tagged `v<.toc version>`, runs `.github/workflows/release.yml`: it builds the zip
+  with `make-release.ps1` on a Windows runner, attaches it to the release and uploads it to
+  CurseForge tagged "Forever" only (a pre-release goes as "beta", the release notes become the
+  changelog). The user creates the release. Its settings live in the repository's Actions
+  settings: secret `CURSEFORGE_API_TOKEN`, variables `CURSEFORGE_PROJECT_ID` and
+  `CURSEFORGE_GAME_VERSIONS` (left empty, a run fails and lists the Forever version ids).

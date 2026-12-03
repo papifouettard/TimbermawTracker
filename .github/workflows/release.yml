@@ -1,0 +1,96 @@
+# Publishing a GitHub release (tag vX.Y.Z, X.Y.Z being the .toc version) builds the release zip
+# with tools/make-release.ps1, attaches it to the release and uploads it to CurseForge.
+# A pre-release goes to CurseForge as "beta".
+#
+# Repository settings (Settings > Secrets and variables > Actions):
+# - secret   CURSEFORGE_API_TOKEN      a CurseForge API token
+# - variable CURSEFORGE_PROJECT_ID     the CurseForge project id
+# - variable CURSEFORGE_GAME_VERSIONS  comma-separated CurseForge game version ids ("Forever").
+#   Left empty, the run fails and lists the Forever game versions with their ids.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  curseforge:
+    runs-on: windows-latest
+    env:
+      ADDON: TimbermawTracker
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the zip
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = (Select-String -Path "$env:ADDON\$env:ADDON.toc" -Pattern '^## Version:\s*(\S+)').Matches[0].Groups[1].Value
+          if ($env:TAG.TrimStart("v") -ne $version) {
+              throw "Tag $env:TAG does not match the .toc version ${version}: tag the release v$version."
+          }
+          & .\tools\make-release.ps1 -Addon $env:ADDON
+          Add-Content -Path $env:GITHUB_ENV -Value "VERSION=$version"
+          Add-Content -Path $env:GITHUB_ENV -Value "ZIP=dist\$env:ADDON-$version.zip"
+
+      - name: Attach the zip to the release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload $env:TAG $env:ZIP --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload to CurseForge
+        shell: powershell
+        env:
+          CF_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+          CF_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CF_GAME_VERSIONS: ${{ vars.CURSEFORGE_GAME_VERSIONS }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not $env:CF_API_TOKEN) { throw "The repository secret CURSEFORGE_API_TOKEN is not set." }
+          if (-not $env:CF_PROJECT_ID) { throw "The repository variable CURSEFORGE_PROJECT_ID is not set." }
+          $api = "https://wow.curseforge.com/api"
+          $headers = @{ "X-Api-Token" = $env:CF_API_TOKEN }
+
+          if (-not $env:CF_GAME_VERSIONS) {
+              $types = Invoke-RestMethod -Headers $headers -Uri "$api/game/version-types"
+              $forever = @($types | Where-Object { $_.name -match "forever" -or $_.slug -match "forever" })
+              "Game version types:"
+              $types | Format-Table id, name, slug -AutoSize | Out-String -Width 200
+              if ($forever) {
+                  "Forever game versions:"
+                  Invoke-RestMethod -Headers $headers -Uri "$api/game/versions" |
+                      Where-Object { $forever.id -contains $_.gameVersionTypeID } |
+                      Format-Table id, name -AutoSize | Out-String -Width 200
+              }
+              throw "Set the repository variable CURSEFORGE_GAME_VERSIONS to the Forever game version id(s) listed above."
+          }
+
+          $changelog = $env:RELEASE_BODY
+          if (-not $changelog) { $changelog = "$env:ADDON $env:VERSION" }
+          $releaseType = "release"
+          if ($env:PRERELEASE -eq "true") { $releaseType = "beta" }
+          $metadata = @{
+              changelog     = $changelog
+              changelogType = "markdown"
+              displayName   = "$env:ADDON $env:VERSION"
+              releaseType   = $releaseType
+              gameVersions  = [int[]]@($env:CF_GAME_VERSIONS -split "," | ForEach-Object { $_.Trim() })
+          } | ConvertTo-Json -Compress
+          # The JSON goes through a file: Windows PowerShell does not escape the quotes of an
+          # argument passed to a native program.
+          $metadataFile = Join-Path $env:RUNNER_TEMP "metadata.json"
+          [System.IO.File]::WriteAllText($metadataFile, $metadata, (New-Object System.Text.UTF8Encoding $false))
+
+          curl.exe --fail-with-body -sS -H "X-Api-Token: $env:CF_API_TOKEN" `
+              -F "metadata=<$metadataFile;type=application/json" -F "file=@$env:ZIP" `
+              "$api/projects/$env:CF_PROJECT_ID/upload-file"
+          if ($LASTEXITCODE -ne 0) { throw "CurseForge upload failed (curl exit code $LASTEXITCODE)." }

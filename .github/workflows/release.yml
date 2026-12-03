@@ -44,6 +44,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # GitHub runs "powershell" steps with $ErrorActionPreference = "stop", and Windows
+          # PowerShell 5.1 turns a native program's stderr into an error: the "release not found"
+          # of the check below would stop the step. Exit codes are checked by hand instead.
+          $ErrorActionPreference = "Continue"
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
               gh release upload $env:TAG $env:ZIP --clobber

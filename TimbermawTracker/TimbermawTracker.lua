@@ -49,26 +49,37 @@ local STYLES = {
             accent = { 1, 0.8, 0.25 }, laurel = true, dragon = "Elite" },
 }
 
--- Ornaments drawn by tools/make-laurel.ps1: the left laurel branch (mirrored for the right
--- side) and the small sprig on the bottom edge.
-local LAUREL_TEXTURE = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Laurel"
-local SPRIG_TEXTURE = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Sprig"
+-- Constants are grouped in tables by theme: a table is one local variable, and the main chunk
+-- must stay under Lua's limit of 200 local variables.
+local TEXTURES = {
+    -- Ornaments drawn by tools/make-laurel.ps1: the left laurel branch (mirrored for the right
+    -- side) and the small sprig on the bottom edge.
+    laurel = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Laurel",
+    sprig = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Sprig",
+    leaf = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Leaf", -- tools/make-sprites.ps1
+    sparkle = "Interface\\Cooldown\\star4",
+    crown = "Interface\\GroupFrame\\UI-Group-LeaderIcon",
+}
 -- Dragon taken from the game's own target frame (silver = rare, gold = elite). The crop keeps the
 -- portrait ring and the dragon around it; the values are estimates of the 256x128 texture layout.
-local DRAGON_TEXTURE = "Interface\\TargetingFrame\\UI-TargetingFrame-"
-local DRAGON_CROP = { 146 / 256, 1, 0, 100 / 128 }
-local DRAGON_SIZE = { 110, 100 }
-local PORTRAIT = { x = 4, y = -12, size = 64 }
+local DRAGON = {
+    texture = "Interface\\TargetingFrame\\UI-TargetingFrame-",
+    crop = { 146 / 256, 1, 0, 100 / 128 },
+    size = { 110, 100 },
+    portrait = { x = 4, y = -12, size = 64 },
+}
 
 -- Virtual kills: a small furbolg pops up anywhere on the screen now and then and runs a stretch,
 -- and a click on it counts one. Unverified in game: the model, its facing, its animations, the
 -- sizes and offsets.
-local FURBOLG_NPC_ID = 7153        -- Deadwood Warrior, shown with PlayerModel:SetCreature
-local RUN_DELAY = { 15, 50 }       -- seconds before the next furbolg
-local RUN_TIME = { 1, 10 }         -- seconds a run lasts
-local RUN_DISTANCE = 360           -- pixels a run covers (about the old crossing below the window)
-local RUNNER_SIZE = 56
-local FACING_RIGHT = math.pi / 2   -- model facing when running to the right; flip if it runs backwards
+local RUN = {
+    npc = 7153,                -- Deadwood Warrior, shown with PlayerModel:SetCreature
+    delay = { 15, 50 },        -- seconds before the next furbolg
+    time = { 1, 10 },          -- seconds a run lasts
+    distance = 360,            -- pixels a run covers (about the old crossing below the window)
+    size = 56,
+    facingRight = math.pi / 2, -- model facing when running to the right; flip if it runs backwards
+}
 local ANIM = { stand = 0, death = 1, run = 5, roar = 55, sit = 97 } -- AnimationData IDs
 -- Companion (reward): dragged anywhere around the window (saved as an offset from the window's top
 -- left corner), and every COMPANION.idleDelay seconds it plays an idle scene, never the same twice
@@ -79,6 +90,7 @@ local ANIM = { stand = 0, death = 1, run = 5, roar = 55, sit = 97 } -- Animation
 -- One table: the main chunk is close to Lua's limit of 200 local variables.
 local COMPANION = {
     size = 76,           -- pixels (was 56, then 66; enlarged twice at the user's request)
+    facing = RUN.facingRight * 0.3, -- model facing while it sits
     room = 1.6,          -- model frame / size: room for the animations (see companion.box)
     point = { 8, -14 },  -- default offset of its bottom left corner
     idleDelay = 20,      -- seconds
@@ -108,24 +120,30 @@ local COMPANION = {
     -- set by the user in game with the dev command `flag <x> <y> <delay>` (2026-11-28).
     flag = { anims = { 84, 53, 0 }, delay = 0.7, hold = 3, x = 32, y = -1 },
 }
-local GOLDEN_ODDS = 6              -- one run in GOLDEN_ODDS is golden, at random (user's choice)
-local GOLDEN_SOUND = 3175          -- plays when a golden furbolg pops up, chosen by the user in game
-local GOLDEN_KILLS = 10            -- virtual kills for a golden furbolg
-local PAW_TEXTURE = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Paw" -- tools/make-paw.ps1
-local PAW_STEP = 14                -- pixels between two paw prints
-local PAW_POOL = 200               -- enough for a swarm (prints are recycled oldest first)
--- Swarm (reward, the user's design): about one pop in SWARM_ODDS, at random, is a swarm instead of
--- one furbolg: SWARM_SIZE furbolgs pop up at random moments during SWARM_TIME seconds, each
--- running for SWARM_RUN_TIME seconds, golden 1 in SWARM_GOLDEN_ODDS. One swarm in
--- GOLDEN_SWARM_ODDS, at random, is all golden (user's wish).
-local SWARM_ODDS = 15
-local SWARM_SIZE = { 55, 65 }
-local SWARM_TIME = 10
-local SWARM_RUN_TIME = { 1, 3 }
-local SWARM_GOLDEN_ODDS = 10
-local GOLDEN_SWARM_ODDS = 6
+local GOLDEN = {
+    odds = 6,     -- one run in `odds` is golden, at random (user's choice)
+    sound = 3175, -- plays when a golden furbolg pops up, chosen by the user in game
+    kills = 10,   -- virtual kills for a golden furbolg
+}
+local PAW = {
+    texture = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Paw", -- tools/make-paw.ps1
+    step = 14,    -- pixels between two paw prints
+    pool = 200,   -- enough for a swarm (prints are recycled oldest first)
+}
+-- Swarm (reward, the user's design): about one pop in `odds`, at random, is a swarm instead of
+-- one furbolg: `size` furbolgs pop up at random moments during `time` seconds, each running for
+-- `runTime` seconds, golden 1 in `goldenOdds`. One swarm in `allGoldenOdds`, at random, is all
+-- golden (user's wish).
+local SWARM = {
+    odds = 15,
+    size = { 55, 65 },
+    time = 10,
+    runTime = { 1, 3 },
+    goldenOdds = 10,
+    allGoldenOdds = 6,
+}
 -- Giant furbolg (reward at 1000, the user's design): as often as an all-golden swarm (one pop in
--- SWARM_ODDS * GOLDEN_SWARM_ODDS), a furbolg the size of the window rises out of a shadow in front
+-- SWARM.odds * SWARM.allGoldenOdds), a furbolg the size of the window rises out of a shadow in front
 -- of it and stays `time` seconds. Each click is a hit: the Nth click gives N virtual kills, up to
 -- `maxHit`, then `maxHit` per click. Animations by preference, as for the companion: ReadyUnarmed
 -- 25 or Stand 0 between hits, CombatWound 9, StandWound 8 or CombatCritical 10 for a hit, BattleRoar
@@ -133,7 +151,7 @@ local GOLDEN_SWARM_ODDS = 6
 -- a dark fog clearing evenly off the model while it fades in (reversed when it goes) and soft dark
 -- smoke puffs around it. Unverified in game: animations, fog values, look.
 local GIANT = {
-    odds = SWARM_ODDS * GOLDEN_SWARM_ODDS,
+    odds = SWARM.odds * SWARM.allGoldenOdds,
     time = 10,
     maxHit = 10,
     hitTime = 0.5,                          -- seconds of a hit animation
@@ -143,35 +161,35 @@ local GIANT = {
     smoke = { texture = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Smoke", puffs = 8, alpha = 0.85, frontAlpha = 0.5 },
     anims = { idle = { 25, 0 }, hit = { 9, 8, 10 }, come = { 55, 0 } },
 }
-local SPARKLE_TEXTURE = "Interface\\Cooldown\\star4"
-local CROWN_TEXTURE = "Interface\\GroupFrame\\UI-Group-LeaderIcon"
-local CATCH_SOUND = SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120
 -- Sound kit IDs (Wowhead's "Sounds" tab of an NPC lists them; check with /run PlaySound(id)).
-local CRY_SOUND = 357              -- furbolg cry from the 500 reward, chosen by the user in game
+local SOUNDS = {
+    catch = SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120,
+    cry = 357, -- furbolg cry from the 500 reward, chosen by the user in game
+}
 -- Secret reward: sounds and art from another game (Diablo) supplied by the user, in Secret\.
 -- Releases include that folder; should the files be missing, PlaySoundFile does not play
 -- (the unlock is silent and a click plays the furbolg cry) and the furbolg head stays.
-local SECRET_DIR = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Secret\\"
-local SECRET_UNLOCK_SOUND = SECRET_DIR .. "Tristram.mp3"  -- once, when the secret reward is reached
-local SECRET_SOUNDS = {                                  -- one at random on each click from then on
-    SECRET_DIR .. "CowDeath1.mp3",
-    SECRET_DIR .. "CowDeath2.mp3",
-    SECRET_DIR .. "CowDeath3.mp3",
+local SECRET = { dir = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Secret\\" }
+SECRET.unlock = SECRET.dir .. "Tristram.mp3" -- once, when the secret reward is reached
+SECRET.sounds = {                            -- one at random on each click from then on
+    SECRET.dir .. "CowDeath1.mp3",
+    SECRET.dir .. "CowDeath2.mp3",
+    SECRET.dir .. "CowDeath3.mp3",
 }
 -- Hell Bovine replacing the furbolg head: idle flipbook built by tools/make-bovine.ps1, 256x256,
 -- 64x64 frames, 4 per row.
-local BOVINE = { texture = SECRET_DIR .. "Bovine", frames = 10, perRow = 4, cell = 64 / 256, frameTime = 0.1 }
+local BOVINE = { texture = SECRET.dir .. "Bovine", frames = 10, perRow = 4, cell = 64 / 256, frameTime = 0.1 }
 
 -- Rewards unlocked by virtual kills. Themes are named after their reward key.
 -- From the furbolg head on, each reward also brings a title, closer to the legend each time; the
 -- window shows the last one unlocked, in its item quality color.
 local REWARDS = {
     { kills = 10,   key = "paws",         text = "paw prints behind the running furbolg" },
-    { kills = 25,   key = "golden",       text = "golden furbolgs (1 in " .. GOLDEN_ODDS .. ", worth " .. GOLDEN_KILLS .. ")" },
+    { kills = 25,   key = "golden",       text = "golden furbolgs (1 in " .. GOLDEN.odds .. ", worth " .. GOLDEN.kills .. ")" },
     { kills = 50,   key = "spotter",      text = "a furbolg head", title = "Furbolg Spotter", color = "1eff00" },
     { kills = 100,  key = "companion",    text = "a furbolg companion on the window (drag it to move it)", title = "Furbolg Tracker", color = "1eff00" },
     { kills = 200,  key = "felwood",      text = "the Felwood theme (" .. SLASH .. " theme felwood)", title = "Deadwood Hunter", color = "0070dd" },
-    { kills = 200,  key = "swarm",        text = "furbolg swarms (about 1 pop in " .. SWARM_ODDS .. ", 1 swarm in " .. GOLDEN_SWARM_ODDS .. " all golden)" },
+    { kills = 200,  key = "swarm",        text = "furbolg swarms (about 1 pop in " .. SWARM.odds .. ", 1 swarm in " .. SWARM.allGoldenOdds .. " all golden)" },
     { kills = 500,  key = "sounds",       text = "furbolg sounds", title = "Winterfall Bane", color = "0070dd" },
     { kills = 1000, key = "winterspring", text = "the Winterspring theme (" .. SLASH .. " theme winterspring)", title = "Timbermaw Champion", color = "a335ee" },
     { kills = 1000, key = "giant",        text = "giant furbolgs (about 1 pop in " .. GIANT.odds .. "; each click hits harder, up to " .. GIANT.maxHit .. ")" },
@@ -182,13 +200,12 @@ local REWARDS = {
 }
 -- fall: what drifts down over the window. size in pixels, colors picked at random per particle,
 -- spin in radians per second (random sign).
-local LEAF_TEXTURE = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Leaf" -- tools/make-sprites.ps1
 local THEMES = {
     felwood = { bg = { 0.03, 0.1, 0.02 }, light = { 0.4, 1, 0.15 },
-                fall = { texture = LEAF_TEXTURE, blend = "BLEND", alpha = 0.85, size = { 9, 15 }, spin = 1.5,
+                fall = { texture = TEXTURES.leaf, blend = "BLEND", alpha = 0.85, size = { 9, 15 }, spin = 1.5,
                          sway = 10, colors = { { 0.45, 0.8, 0.1 }, { 0.65, 0.75, 0.15 }, { 0.55, 0.4, 0.12 } } } },
     winterspring = { bg = { 0.06, 0.09, 0.16 },
-                     fall = { texture = SPARKLE_TEXTURE, blend = "ADD", alpha = 0.5, size = { 6, 12 }, spin = 0,
+                     fall = { texture = TEXTURES.sparkle, blend = "ADD", alpha = 0.5, size = { 6, 12 }, spin = 0,
                               sway = 4, colors = { { 0.8, 0.9, 1 } } } },
 }
 local PARTICLES = 12
@@ -382,30 +399,32 @@ end
 -- Window --------------------------------------------------------------------
 
 -- Text width: the default, or what the player set with the resize grip (db.width), within
--- TEXT_WIDTH_BOUNDS. Resizing is responsive: the font and the furbolg head scale with the width,
+-- LAYOUT.widthBounds. Resizing is responsive: the font and the furbolg head scale with the width,
 -- so the lines wrap the same way at any size, and the height always fits the text. The window
 -- adds its padding around the text.
-local TEXT_WIDTH = 300
-local TEXT_WIDTH_BOUNDS = { 260, 520 }
-local HEAD_SIZE = 28   -- furbolg head before the virtual kills line, at the default width
-local BOVINE_SCALE = 1.5 -- the secret Hell Bovine is a whole body: 1.5 times the head
+local LAYOUT = {
+    width = 300,
+    widthBounds = { 260, 520 },
+    headSize = 28,     -- furbolg head before the virtual kills line, at the default width
+    bovineScale = 1.5, -- the secret Hell Bovine is a whole body: 1.5 times the head
+}
 
 -- Window font: the small highlight font, one pixel larger (user's wish), scaled by LayoutText.
 local textFont = CreateFont(ADDON_NAME .. "TextFont")
 textFont:CopyFontObject(GameFontHighlightSmall)
-local FONT_PATH, FONT_SIZE, FONT_FLAGS = textFont:GetFont()
-FONT_SIZE = FONT_SIZE + 1
+textFont.path, textFont.size, textFont.flags = textFont:GetFont()
+textFont.size = textFont.size + 1
 
 local frame = CreateFrame("Frame", ADDON_NAME .. "Frame", UIParent, BackdropTemplateMixin and "BackdropTemplate")
-frame:SetWidth(TEXT_WIDTH + 20)
+frame:SetWidth(LAYOUT.width + 20)
 frame:SetClampedToScreen(true)
 frame:SetMovable(true)
 frame:SetResizable(true)
 if frame.SetResizeBounds then
-    frame:SetResizeBounds(TEXT_WIDTH_BOUNDS[1] + 20, 60, TEXT_WIDTH_BOUNDS[2] + 32, 600)
+    frame:SetResizeBounds(LAYOUT.widthBounds[1] + 20, 60, LAYOUT.widthBounds[2] + 32, 600)
 else
-    frame:SetMinResize(TEXT_WIDTH_BOUNDS[1] + 20, 60)
-    frame:SetMaxResize(TEXT_WIDTH_BOUNDS[2] + 32, 600)
+    frame:SetMinResize(LAYOUT.widthBounds[1] + 20, 60)
+    frame:SetMaxResize(LAYOUT.widthBounds[2] + 32, 600)
 end
 frame:EnableMouse(true)
 frame:RegisterForDrag("LeftButton")
@@ -424,7 +443,7 @@ end)
 local function NewText()
     local fs = frame:CreateFontString(nil, "OVERLAY")
     fs:SetFontObject(textFont)
-    fs:SetWidth(TEXT_WIDTH)
+    fs:SetWidth(LAYOUT.width)
     fs:SetJustifyH("LEFT")
     return fs
 end
@@ -432,13 +451,15 @@ local topText, killsText, bottomText, virtualText = NewText(), NewText(), NewTex
 killsText:SetPoint("TOPLEFT", topText, "BOTTOMLEFT", 0, -2)
 bottomText:SetPoint("TOPLEFT", killsText, "BOTTOMLEFT", 0, -2)
 
--- An additive layer over the background, used by the gain flash and the Exalted glow.
+-- An additive layer over the background, used by the gain flash and the Exalted glow; its fades
+-- go in tex.anim.
 local function NewLight()
     local tex = frame:CreateTexture(nil, "ARTWORK")
     tex:SetTexture("Interface\\Buttons\\WHITE8X8")
     tex:SetBlendMode("ADD")
     tex:SetAlpha(0)
-    return tex, tex:CreateAnimationGroup()
+    tex.anim = tex:CreateAnimationGroup()
+    return tex
 end
 
 local function AddFade(group, from, to, duration, order)
@@ -450,30 +471,30 @@ local function AddFade(group, from, to, duration, order)
 end
 
 -- Soft golden shimmer on any Timbermaw gain.
-local flash, flashAnim = NewLight()
+local flash = NewLight()
 flash:SetVertexColor(1, 0.85, 0.4)
-AddFade(flashAnim, 0, 0.3, 0.15, 1)
-AddFade(flashAnim, 0.3, 0, 0.6, 2)
+AddFade(flash.anim, 0, 0.3, 0.15, 1)
+AddFade(flash.anim, 0.3, 0, 0.6, 2)
 
 -- Slow breathing glow at Exalted.
-local glow, glowAnim = NewLight()
-AddFade(glowAnim, 0.03, 0.12, 1.5, 1)
-AddFade(glowAnim, 0.12, 0.03, 1.5, 2)
-glowAnim:SetLooping("REPEAT")
+local glow = NewLight()
+AddFade(glow.anim, 0.03, 0.12, 1.5, 1)
+AddFade(glow.anim, 0.12, 0.03, 1.5, 2)
+glow.anim:SetLooping("REPEAT")
 
 -- Toxic pulse of the Felwood theme.
-local themeLight, themeAnim = NewLight()
-AddFade(themeAnim, 0.02, 0.1, 2, 1)
-AddFade(themeAnim, 0.1, 0.02, 2, 2)
-themeAnim:SetLooping("REPEAT")
+local themeLight = NewLight()
+AddFade(themeLight.anim, 0.02, 0.1, 2, 1)
+AddFade(themeLight.anim, 0.1, 0.02, 2, 2)
+themeLight.anim:SetLooping("REPEAT")
 
 -- The kills line blinks green twice when it goes down.
-local killsAnim = killsText:CreateAnimationGroup()
-AddFade(killsAnim, 1, 0.3, 0.12, 1)
-AddFade(killsAnim, 0.3, 1, 0.12, 2)
-AddFade(killsAnim, 1, 0.3, 0.12, 3)
-AddFade(killsAnim, 0.3, 1, 0.12, 4)
-killsAnim:SetScript("OnFinished", function() killsText:SetTextColor(1, 1, 1) end)
+killsText.anim = killsText:CreateAnimationGroup()
+AddFade(killsText.anim, 1, 0.3, 0.12, 1)
+AddFade(killsText.anim, 0.3, 1, 0.12, 2)
+AddFade(killsText.anim, 1, 0.3, 0.12, 3)
+AddFade(killsText.anim, 0.3, 1, 0.12, 4)
+killsText.anim:SetScript("OnFinished", function() killsText:SetTextColor(1, 1, 1) end)
 
 -- Decorations drawn above the border: standing dial, sprig from Friendly, laurels from Honored,
 -- dragon badge from Revered.
@@ -491,26 +512,31 @@ dial:SetBackdrop({
     tile = true, tileSize = 16, edgeSize = 12,
     insets = { left = 3, right = 3, top = 3, bottom = 3 },
 })
-local dialText = dial:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-dialText:SetPoint("TOP", 0, -5)
-local dialBar = CreateFrame("StatusBar", nil, dial)
-dialBar:SetSize(96, 4)
-dialBar:SetPoint("BOTTOM", 0, 6)
-dialBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-dialBar:SetMinMaxValues(0, 1)
-local dialBarBg = dialBar:CreateTexture(nil, "BACKGROUND")
-dialBarBg:SetAllPoints()
-dialBarBg:SetColorTexture(0, 0, 0, 0.6)
+dial.text = dial:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+dial.text:SetPoint("TOP", 0, -5)
+dial.bar = CreateFrame("StatusBar", nil, dial)
+dial.bar:SetSize(96, 4)
+dial.bar:SetPoint("BOTTOM", 0, 6)
+dial.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+dial.bar:SetMinMaxValues(0, 1)
+dial.bar.bg = dial.bar:CreateTexture(nil, "BACKGROUND")
+dial.bar.bg:SetAllPoints()
+dial.bar.bg:SetColorTexture(0, 0, 0, 0.6)
+-- The dial sticks out above the window: dragging it moves the window, like the rest of it.
+dial:EnableMouse(true)
+dial:RegisterForDrag("LeftButton")
+dial:SetScript("OnDragStart", function() frame:StartMoving() end)
+dial:SetScript("OnDragStop", function() frame:GetScript("OnDragStop")(frame) end)
 
 local sprig = decor:CreateTexture(nil, "ARTWORK")
-sprig:SetTexture(SPRIG_TEXTURE)
+sprig:SetTexture(TEXTURES.sprig)
 sprig:SetSize(64, 32)
 sprig:SetPoint("CENTER", frame, "BOTTOM", 0, -2)
 
 local laurels = {}
 for side = 1, 2 do
     local tex = decor:CreateTexture(nil, "ARTWORK")
-    tex:SetTexture(LAUREL_TEXTURE)
+    tex:SetTexture(TEXTURES.laurel)
     tex:SetSize(56, 112)
     if side == 1 then
         tex:SetPoint("BOTTOMRIGHT", frame, "BOTTOMLEFT", 14, -10)
@@ -522,14 +548,14 @@ for side = 1, 2 do
 end
 
 local badge = CreateFrame("Frame", nil, decor)
-badge:SetSize(DRAGON_SIZE[1], DRAGON_SIZE[2])
+badge:SetSize(DRAGON.size[1], DRAGON.size[2])
 badge:SetPoint("TOPLEFT", frame, "TOPRIGHT", -46, 44)
-local portrait = badge:CreateTexture(nil, "BACKGROUND")
-portrait:SetSize(PORTRAIT.size, PORTRAIT.size)
-portrait:SetPoint("TOPLEFT", PORTRAIT.x, PORTRAIT.y)
-local dragon = badge:CreateTexture(nil, "ARTWORK")
-dragon:SetAllPoints()
-dragon:SetTexCoord(unpack(DRAGON_CROP))
+badge.portrait = badge:CreateTexture(nil, "BACKGROUND")
+badge.portrait:SetSize(DRAGON.portrait.size, DRAGON.portrait.size)
+badge.portrait:SetPoint("TOPLEFT", DRAGON.portrait.x, DRAGON.portrait.y)
+badge.dragon = badge:CreateTexture(nil, "ARTWORK")
+badge.dragon:SetAllPoints()
+badge.dragon:SetTexCoord(unpack(DRAGON.crop))
 badge:Hide()
 
 -- Furbolg models (virtual kills) ----------------------------------------------
@@ -581,7 +607,7 @@ local function ShowModel(model, shown)
         model.retry = (model.retry or 0) + 1
         local chain, tries = model.retry, 0
         local function Load()
-            model:SetCreature(FURBOLG_NPC_ID)
+            model:SetCreature(RUN.npc)
             ApplyPose(model)
             tries = tries + 1
             C_Timer.After(1, function()
@@ -619,18 +645,18 @@ end
 -- under it), and the "+1" rising when it is caught, with a sparkle burst for a golden one. No crown:
 -- only the companion wears one (user's wish). Runners are made when needed and reused, so a swarm can show many at once.
 local function NewRunnerModel()
-    local model = NewModel(frame, RUNNER_SIZE)
+    local model = NewModel(frame, RUN.size)
     model:SetFrameLevel(decor:GetFrameLevel() + 2)
     model:EnableMouse(true)
     local front = CreateFrame("Frame", nil, model)
     front:SetAllPoints()
     front:SetFrameLevel(model:GetFrameLevel() + 1)
     local aura = front:CreateTexture(nil, "ARTWORK")
-    aura:SetTexture(SPARKLE_TEXTURE)
+    aura:SetTexture(TEXTURES.sparkle)
     aura:SetBlendMode("ADD")
     aura:SetVertexColor(1, 0.8, 0.2)
     aura:SetAlpha(0.6)
-    aura:SetSize(RUNNER_SIZE * 1.2, RUNNER_SIZE * 1.2)
+    aura:SetSize(RUN.size * 1.2, RUN.size * 1.2)
     aura:SetPoint("CENTER")
     local auraAnim = aura:CreateAnimationGroup()
     local auraSpin = auraAnim:CreateAnimation("Rotation")
@@ -641,10 +667,10 @@ local function NewRunnerModel()
     back:SetAllPoints()
     back:SetFrameLevel(math.max(model:GetFrameLevel() - 1, 0))
     local backGlow = back:CreateTexture(nil, "BACKGROUND")
-    backGlow:SetTexture(SPARKLE_TEXTURE)
+    backGlow:SetTexture(TEXTURES.sparkle)
     backGlow:SetBlendMode("ADD")
     backGlow:SetVertexColor(1, 0.65, 0.1)
-    backGlow:SetSize(RUNNER_SIZE * 2, RUNNER_SIZE * 2)
+    backGlow:SetSize(RUN.size * 2, RUN.size * 2)
     backGlow:SetPoint("CENTER")
     local backSpinAnim = backGlow:CreateAnimationGroup()
     local backSpin = backSpinAnim:CreateAnimation("Rotation")
@@ -666,7 +692,7 @@ local function NewRunnerModel()
     AddFade(catchAnim, 1, 0, 1.2, 1)
     catchAnim:SetScript("OnFinished", function() catchText:Hide() end)
     local burst = decor:CreateTexture(nil, "OVERLAY")
-    burst:SetTexture(SPARKLE_TEXTURE)
+    burst:SetTexture(TEXTURES.sparkle)
     burst:SetBlendMode("ADD")
     burst:SetVertexColor(1, 0.85, 0.3)
     burst:SetSize(80, 80)
@@ -697,10 +723,9 @@ local function SetGoldenRunner(model, golden)
 end
 
 -- Paw prints left behind the runner (reward), reused from a pool.
-local paws, pawIndex = {}, 0
+local paws = { index = 0 } -- the pool, and the last print placed
 
 -- Companion sitting on the top left edge (reward), golden statuette right of the dial (reward).
-local COMPANION_FACING = FACING_RIGHT * 0.3
 local companion = NewModel(decor, COMPANION.size)
 companion.walkX = 0 -- offset of the walk scene, added to the saved position
 -- Room for its animations: in a COMPANION.size square, an arm, the flag or a swim was cut off
@@ -721,21 +746,21 @@ if companion.SetCamDistanceScale then
     companion:SetHitRectInsets(margin, margin, margin, margin)
     companion:SetClampRectInsets(margin, -margin, -margin, margin)
 end
-Pose(companion, COMPANION_FACING, ANIM.sit)
--- Its crown, on a child frame so it is drawn above the model; companionCrown.texture is placed by
--- companionCrown.Place from COMPANION.crown.
-local companionCrown = CreateFrame("Frame", nil, companion)
-companionCrown:SetAllPoints(companion.box)
-companionCrown:SetFrameLevel(companion:GetFrameLevel() + 2)
-companionCrown.texture = companionCrown:CreateTexture(nil, "OVERLAY")
-companionCrown.texture:SetTexture(CROWN_TEXTURE)
-function companionCrown.Place()
+Pose(companion, COMPANION.facing, ANIM.sit)
+-- Its crown, on a child frame so it is drawn above the model; companion.crown.texture is placed by
+-- companion.crown.Place from COMPANION.crown.
+companion.crown = CreateFrame("Frame", nil, companion)
+companion.crown:SetAllPoints(companion.box)
+companion.crown:SetFrameLevel(companion:GetFrameLevel() + 2)
+companion.crown.texture = companion.crown:CreateTexture(nil, "OVERLAY")
+companion.crown.texture:SetTexture(TEXTURES.crown)
+function companion.crown.Place()
     local crown = COMPANION.crown
-    companionCrown.texture:SetSize(crown.size, crown.size)
-    companionCrown.texture:ClearAllPoints()
-    companionCrown.texture:SetPoint("TOP", companionCrown, "TOP", crown.x, crown.y)
+    companion.crown.texture:SetSize(crown.size, crown.size)
+    companion.crown.texture:ClearAllPoints()
+    companion.crown.texture:SetPoint("TOP", companion.crown, "TOP", crown.x, crown.y)
 end
-companionCrown.Place()
+companion.crown.Place()
 
 -- Saved offset from the window's top left corner (db.companion, set by dragging), so the companion
 -- moves with the window.
@@ -787,7 +812,7 @@ do
     cloth:SetAllPoints()
     cloth:SetColorTexture(0.15, 0.45, 0.15)
     local emblem = banner:CreateTexture(nil, "OVERLAY")
-    emblem:SetTexture(PAW_TEXTURE)
+    emblem:SetTexture(PAW.texture)
     emblem:SetSize(11, 11)
     emblem:SetPoint("CENTER")
     emblem:SetVertexColor(1, 0.85, 0.4)
@@ -801,13 +826,13 @@ do
 end
 local statue = NewModel(decor, 40)
 statue:SetPoint("BOTTOMLEFT", dial, "BOTTOMRIGHT", 0, -6)
-Pose(statue, FACING_RIGHT * 0.3, ANIM.stand)
-local statueGlow = decor:CreateTexture(nil, "ARTWORK")
-statueGlow:SetTexture(SPARKLE_TEXTURE)
-statueGlow:SetBlendMode("ADD")
-statueGlow:SetVertexColor(1, 0.75, 0.15)
-statueGlow:SetSize(56, 56)
-statueGlow:SetPoint("CENTER", statue)
+Pose(statue, RUN.facingRight * 0.3, ANIM.stand)
+statue.glow = decor:CreateTexture(nil, "ARTWORK")
+statue.glow:SetTexture(TEXTURES.sparkle)
+statue.glow:SetBlendMode("ADD")
+statue.glow:SetVertexColor(1, 0.75, 0.15)
+statue.glow:SetSize(56, 56)
+statue.glow:SetPoint("CENTER", statue)
 -- Gold light on the statuette; the light table form is unverified on this client, so it may fail.
 if CreateColor then
     pcall(statue.SetLight, statue, true, {
@@ -819,7 +844,7 @@ end
 
 -- Furbolg head left of the virtual kills line (reward), centered on that line. At 16 pixels it
 -- could hardly be seen in game.
-local head = NewModel(frame, HEAD_SIZE)
+local head = NewModel(frame, LAYOUT.headSize)
 head.zoom = 1
 head:SetPoint("RIGHT", virtualText, "LEFT", -4, 0)
 
@@ -829,46 +854,50 @@ head:SetPoint("RIGHT", virtualText, "LEFT", -4, 0)
 local bovine = CreateFrame("Frame", nil, frame)
 bovine:SetPoint("RIGHT", virtualText, "LEFT", -4, 0)
 bovine:Hide()
-local bovineTexture = bovine:CreateTexture(nil, "ARTWORK")
-bovineTexture:SetAllPoints()
-local bovineLoaded = bovineTexture:SetTexture(BOVINE.texture)
-local bovineFrame, bovineElapsed = 0, 0
-local function ShowBovineFrame()
-    local col, row = bovineFrame % BOVINE.perRow, math.floor(bovineFrame / BOVINE.perRow)
-    bovineTexture:SetTexCoord(col * BOVINE.cell, (col + 1) * BOVINE.cell, row * BOVINE.cell, (row + 1) * BOVINE.cell)
-end
-ShowBovineFrame()
-bovine:SetScript("OnUpdate", function(_, elapsed)
-    bovineElapsed = bovineElapsed + elapsed
-    if bovineElapsed >= BOVINE.frameTime then
-        bovineElapsed = bovineElapsed % BOVINE.frameTime
-        bovineFrame = (bovineFrame + 1) % BOVINE.frames
-        ShowBovineFrame()
+-- The flipbook's locals live in a block, so they do not count toward the main chunk's limit;
+-- only bovine.loaded is read elsewhere.
+do
+    local texture = bovine:CreateTexture(nil, "ARTWORK")
+    texture:SetAllPoints()
+    bovine.loaded = texture:SetTexture(BOVINE.texture)
+    local index, elapsedTotal = 0, 0
+    local function ShowFrame()
+        local col, row = index % BOVINE.perRow, math.floor(index / BOVINE.perRow)
+        texture:SetTexCoord(col * BOVINE.cell, (col + 1) * BOVINE.cell, row * BOVINE.cell, (row + 1) * BOVINE.cell)
     end
-end)
+    ShowFrame()
+    bovine:SetScript("OnUpdate", function(_, elapsed)
+        elapsedTotal = elapsedTotal + elapsed
+        if elapsedTotal >= BOVINE.frameTime then
+            elapsedTotal = elapsedTotal % BOVINE.frameTime
+            index = (index + 1) % BOVINE.frames
+            ShowFrame()
+        end
+    end)
+end
 
 -- Particles of a theme (leaves, snowflakes) drifting down over the window.
 local fall = CreateFrame("Frame", nil, frame)
 fall:SetAllPoints()
 fall:SetFrameLevel(frame:GetFrameLevel() + 1)
 fall:Hide()
-local particles = {}
+fall.particles = {}
 for i = 1, PARTICLES do
     local particle = fall:CreateTexture(nil, "ARTWORK")
     -- Position as a fraction of the window, fall speed in window heights per second.
     particle.x, particle.y, particle.speed, particle.phase = math.random(), math.random(), 0.04 + math.random() * 0.06, math.random() * 6
     particle.angle = 0
-    particles[i] = particle
+    fall.particles[i] = particle
 end
-local fallStyle -- the theme's fall table the particles are set up for
+fall.style = nil -- the theme's fall table the particles are set up for
 
 local function SetFall(style)
     fall:SetShown(style ~= nil)
-    if not style or style == fallStyle then
+    if not style or style == fall.style then
         return
     end
-    fallStyle = style
-    for _, particle in ipairs(particles) do
+    fall.style = style
+    for _, particle in ipairs(fall.particles) do
         particle:SetTexture(style.texture)
         particle:SetBlendMode(style.blend)
         particle:SetAlpha(style.alpha)
@@ -882,7 +911,7 @@ end
 
 fall:SetScript("OnUpdate", function(self, elapsed)
     local width, height = self:GetWidth(), self:GetHeight()
-    for _, particle in ipairs(particles) do
+    for _, particle in ipairs(fall.particles) do
         particle.y = particle.y + particle.speed * elapsed
         if particle.y > 1 then
             particle.x, particle.y = math.random(), 0
@@ -893,15 +922,15 @@ fall:SetScript("OnUpdate", function(self, elapsed)
             particle:SetRotation(particle.angle)
         end
         particle:SetPoint("CENTER", self, "TOPLEFT",
-            10 + particle.x * (width - 20) + math.sin(particle.phase) * fallStyle.sway,
+            10 + particle.x * (width - 20) + math.sin(particle.phase) * fall.style.sway,
             -(8 + particle.y * (height - 16)))
     end
 end)
 
 -- Companion scenes: an idle scene every COMPANION.idleDelay seconds, the roar on a Timbermaw gain.
--- One scene plays at a time; idleScene is the playing one (compared by identity), so the delayed
+-- One scene plays at a time; companion.scene is the playing one (compared by identity), so the delayed
 -- steps of a scene that was stopped do nothing.
-local idleScene, idleLast -- the scene playing, the kind of the last idle scene
+-- companion.scene, companion.lastIdle: the scene playing, the kind of the last idle scene
 
 -- The first of `anims` the model has, or the first one if the client cannot tell.
 local function PickAnim(model, anims)
@@ -917,7 +946,7 @@ local function PickAnim(model, anims)
 end
 
 local function StopIdle()
-    idleScene = nil
+    companion.scene = nil
     companion:SetScript("OnUpdate", nil)
     companion.walkX = 0
     for _, snore in ipairs(companion.snores) do
@@ -926,13 +955,13 @@ local function StopIdle()
     companion.flagWave:Stop()
     companion.flag:Hide()
     PlaceCompanion()
-    Pose(companion, COMPANION_FACING, ANIM.sit)
-    companionCrown:SetShown(db ~= nil and Shows("crowns")) -- back on its head once seated
+    Pose(companion, COMPANION.facing, ANIM.sit)
+    companion.crown:SetShown(db ~= nil and Shows("crowns")) -- back on its head once seated
 end
 
 local function After(scene, seconds, step)
     C_Timer.After(seconds, function()
-        if idleScene == scene then
+        if companion.scene == scene then
             step()
         end
     end)
@@ -943,7 +972,7 @@ end
 local function GoAndBack(anims)
     local anim = PickAnim(companion, anims)
     local goal = (math.random(2) == 1 and 1 or -1) * COMPANION.walk.distance
-    Pose(companion, goal > 0 and FACING_RIGHT or -FACING_RIGHT, anim)
+    Pose(companion, goal > 0 and RUN.facingRight or -RUN.facingRight, anim)
     companion:SetScript("OnUpdate", function(self, elapsed)
         local step = COMPANION.walk.speed * elapsed
         if math.abs(goal - self.walkX) <= step then
@@ -967,7 +996,7 @@ local IDLE_SCENES = {
     swim = function() GoAndBack(COMPANION.swim.anims) end,
     -- Lies down to sleep, "z" letters drifting up from its head.
     sleep = function(scene)
-        Pose(companion, COMPANION_FACING, COMPANION.sleep.anim)
+        Pose(companion, COMPANION.facing, COMPANION.sleep.anim)
         for i, snore in ipairs(companion.snores) do
             After(scene, (i - 1) * 0.8, function() snore:Play() end)
         end
@@ -975,13 +1004,13 @@ local IDLE_SCENES = {
     end,
     -- Plays COMPANION.emote's animation where it is.
     emote = function(scene)
-        Pose(companion, COMPANION_FACING, COMPANION.emote.anim)
+        Pose(companion, COMPANION.facing, COMPANION.emote.anim)
         After(scene, COMPANION.emote.time, StopIdle)
     end,
     -- Holds its arm out; a waving Timbermaw flag shows in its hand while the arm is out.
     flag = function(scene)
         local set = COMPANION.flag
-        Pose(companion, COMPANION_FACING, PickAnim(companion, set.anims))
+        Pose(companion, COMPANION.facing, PickAnim(companion, set.anims))
         companion.flag:ClearAllPoints()
         companion.flag:SetPoint("BOTTOMLEFT", companion, "CENTER", set.x, set.y)
         After(scene, set.delay, function()
@@ -1005,18 +1034,18 @@ local function StartIdle(kind)
     if not kind then
         repeat
             kind = idleKinds[math.random(#idleKinds)]
-        until kind ~= idleLast
+        until kind ~= companion.lastIdle
     end
     StopIdle()
-    idleLast = kind
+    companion.lastIdle = kind
     local scene = {}
-    idleScene = scene
-    companionCrown:Hide() -- the head is elsewhere during a scene
+    companion.scene = scene
+    companion.crown:Hide() -- the head is elsewhere during a scene
     IDLE_SCENES[kind](scene)
 end
 
 C_Timer.NewTicker(COMPANION.idleDelay, function()
-    if companion:IsVisible() and Unlocked("scenes") and not companion.dragging and not idleScene then
+    if companion:IsVisible() and Unlocked("scenes") and not companion.dragging and not companion.scene then
         StartIdle()
     end
 end)
@@ -1028,9 +1057,9 @@ local function Cheer()
     end
     StopIdle()
     local scene = {}
-    idleScene = scene
-    companionCrown:Hide() -- the head is elsewhere during a scene
-    Pose(companion, COMPANION_FACING, ANIM.roar)
+    companion.scene = scene
+    companion.crown:Hide() -- the head is elsewhere during a scene
+    Pose(companion, COMPANION.facing, ANIM.roar)
     After(scene, 2, StopIdle)
 end
 
@@ -1055,7 +1084,7 @@ companion:SetScript("OnMouseUp", function(self, button)
     if button ~= "LeftButton" or self.dragged or self.talking or not Unlocked("secret") then
         return
     end
-    if PlaySoundFile(SECRET_DIR .. COMPANION.talk.file, "SFX") then
+    if PlaySoundFile(SECRET.dir .. COMPANION.talk.file, "SFX") then
         self.talking = true
         C_Timer.After(COMPANION.talk.time, function() self.talking = false end)
     end
@@ -1069,14 +1098,14 @@ companion:SetScript("OnDragStop", function(self)
 end)
 
 local function Flash(blinkKills)
-    flashAnim:Stop()
-    flashAnim:Play()
+    flash.anim:Stop()
+    flash.anim:Play()
     if not blinkKills then
         return
     end
-    killsAnim:Stop()
+    killsText.anim:Stop()
     killsText:SetTextColor(0.4, 1, 0.4)
-    killsAnim:Play()
+    killsText.anim:Play()
 end
 
 local function ApplyStyle(style)
@@ -1101,13 +1130,13 @@ local function ApplyStyle(style)
     topText:SetPoint("TOPLEFT", style.pad, -style.pad)
     glow:SetVertexColor(unpack(style.border))
     if style.glow then
-        glowAnim:Play()
+        glow.anim:Play()
     else
-        glowAnim:Stop()
+        glow.anim:Stop()
     end
     dial:SetBackdropColor(style.bg[1], style.bg[2], style.bg[3], 0.95)
     dial:SetBackdropBorderColor(unpack(style.border))
-    dialBar:SetStatusBarColor(unpack(style.accent or style.border))
+    dial.bar:SetStatusBarColor(unpack(style.accent or style.border))
     sprig:SetShown(style.accent ~= nil)
     for _, laurel in ipairs(laurels) do
         laurel:SetShown(style.laurel == true)
@@ -1120,11 +1149,11 @@ local function ApplyStyle(style)
     end
     if style.dragon then
         local icon = GetIcon(ITEMS[1].id)
-        if not (icon and pcall(SetPortraitToTexture, portrait, icon)) then
-            portrait:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        if not (icon and pcall(SetPortraitToTexture, badge.portrait, icon)) then
+            badge.portrait:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
         end
-        dragon:SetTexture(DRAGON_TEXTURE .. style.dragon)
-        dragon:SetTexCoord(unpack(DRAGON_CROP))
+        badge.dragon:SetTexture(DRAGON.texture .. style.dragon)
+        badge.dragon:SetTexCoord(unpack(DRAGON.crop))
         badge:Show()
     else
         badge:Hide()
@@ -1140,11 +1169,11 @@ local function ApplyTheme(style)
     frame:SetBackdropColor(bg[1], bg[2], bg[3], 0.85)
     if theme and theme.light then
         themeLight:SetVertexColor(unpack(theme.light))
-        if not themeAnim:IsPlaying() then
-            themeAnim:Play()
+        if not themeLight.anim:IsPlaying() then
+            themeLight.anim:Play()
         end
     else
-        themeAnim:Stop()
+        themeLight.anim:Stop()
     end
     SetFall(theme and not db.hidden.fall and theme.fall or nil)
 end
@@ -1153,10 +1182,10 @@ end
 local function ApplyRewards()
     ShowModel(companion, Shows("companion"))
     ShowModel(statue, Shows("statue"))
-    statueGlow:SetShown(Shows("statue"))
-    companionCrown:SetShown(Shows("crowns") and not idleScene)
+    statue.glow:SetShown(Shows("statue"))
+    companion.crown:SetShown(Shows("crowns") and not companion.scene)
     -- The Hell Bovine takes the head's place, so hiding the head hides it too.
-    local showBovine = bovineLoaded and Unlocked("secret") and not db.hidden.head
+    local showBovine = bovine.loaded and Unlocked("secret") and not db.hidden.head
     bovine:SetShown(showBovine)
     ShowModel(head, Shows("head") and not showBovine)
     virtualText:SetText(VirtualLine())
@@ -1165,14 +1194,14 @@ end
 -- Lays the text out for a text width: font and head scaled to it, the virtual kills line making
 -- room for the head. Returns the extra height that room takes.
 local function LayoutText(width)
-    local scale = width / TEXT_WIDTH
-    textFont:SetFont(FONT_PATH, math.floor(FONT_SIZE * scale + 0.5), FONT_FLAGS)
+    local scale = width / LAYOUT.width
+    textFont:SetFont(textFont.path, math.floor(textFont.size * scale + 0.5), textFont.flags)
     for _, text in ipairs({ topText, killsText, bottomText }) do
         text:SetWidth(width)
     end
-    local headSize = math.floor(HEAD_SIZE * scale + 0.5)
+    local headSize = math.floor(LAYOUT.headSize * scale + 0.5)
     head:SetSize(headSize, headSize)
-    local bovineSize = math.floor(headSize * BOVINE_SCALE + 0.5)
+    local bovineSize = math.floor(headSize * LAYOUT.bovineScale + 0.5)
     bovine:SetSize(bovineSize, bovineSize)
     -- The picture before the line (head or bovine) is centered on it: the line gets the room the
     -- picture takes above and below the text.
@@ -1190,8 +1219,8 @@ end
 
 -- Resize grip in the bottom right corner. While it is dragged the text follows the width, and
 -- Refresh leaves the size alone.
-local sizing = false
 local grip = CreateFrame("Button", nil, decor)
+grip.sizing = false -- true while the grip is dragged
 grip:SetSize(16, 16)
 grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 3)
 grip:SetFrameLevel(decor:GetFrameLevel() + 5)
@@ -1200,27 +1229,27 @@ grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight"
 grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
 grip:SetScript("OnMouseDown", function(_, button)
     if button == "LeftButton" and currentStyle then
-        sizing = true
+        grip.sizing = true
         frame:StartSizing("BOTTOMRIGHT")
     end
 end)
 
 local Refresh
 grip:SetScript("OnMouseUp", function()
-    if not sizing then
+    if not grip.sizing then
         return
     end
     frame:StopMovingOrSizing()
-    sizing = false
+    grip.sizing = false
     local width = frame:GetWidth() - 2 * currentStyle.pad
-    db.width = math.floor(math.max(TEXT_WIDTH_BOUNDS[1], math.min(TEXT_WIDTH_BOUNDS[2], width)) + 0.5)
+    db.width = math.floor(math.max(LAYOUT.widthBounds[1], math.min(LAYOUT.widthBounds[2], width)) + 0.5)
     SavePoint()
     Refresh()
 end)
 
 frame:SetScript("OnSizeChanged", function(self, width)
-    if sizing then
-        LayoutText(math.max(TEXT_WIDTH_BOUNDS[1], width - 2 * currentStyle.pad))
+    if grip.sizing then
+        LayoutText(math.max(LAYOUT.widthBounds[1], width - 2 * currentStyle.pad))
     end
 end)
 
@@ -1243,9 +1272,9 @@ Refresh = function()
     ApplyStyle(style)
     ApplyTheme(style)
     ApplyRewards()
-    local textWidth = db.width or TEXT_WIDTH
+    local textWidth = db.width or LAYOUT.width
     local headRoom = 0
-    if not sizing then
+    if not grip.sizing then
         headRoom = LayoutText(textWidth)
         frame:SetWidth(textWidth + 2 * style.pad)
     end
@@ -1256,21 +1285,21 @@ Refresh = function()
         killsText:SetText(kills)
         bottomText:SetText(bottom)
         local standing, earned, size = Progress(rep)
-        dialText:SetText("|cff" .. style.title .. StandingName(previewStanding or standing) .. "|r")
-        dialBar:SetValue(earned / size)
+        dial.text:SetText("|cff" .. style.title .. StandingName(previewStanding or standing) .. "|r")
+        dial.bar:SetValue(earned / size)
     else
         topText:SetText("Timbermaw Hold not discovered yet.")
         killsText:SetText("")
         bottomText:SetText("")
     end
-    if not sizing then
+    if not grip.sizing then
         frame:SetHeight(topText:GetStringHeight() + killsText:GetStringHeight() + bottomText:GetStringHeight()
             + virtualText:GetStringHeight() + 8 + headRoom + 2 * style.pad)
     end
 end
 
 -- Runs: now and then a furbolg pops up somewhere on the screen and runs a stretch. From the swarm
--- reward, about one pop in SWARM_ODDS is a swarm instead. The next pop is scheduled once no
+-- reward, about one pop in SWARM.odds is a swarm instead. The next pop is scheduled once no
 -- furbolg is left on the screen. `/grume pop off` (db.pop) stops scheduling them. ---------------
 
 local runners = {}    -- runner models; runner.run is its current run, nil when it is free
@@ -1299,7 +1328,7 @@ local function ScheduleRun()
     if not db.pop then
         return
     end
-    runTimer = C_Timer.NewTimer(math.random(RUN_DELAY[1], RUN_DELAY[2]), function()
+    runTimer = C_Timer.NewTimer(math.random(RUN.delay[1], RUN.delay[2]), function()
         runTimer = nil
         StartPop()
     end)
@@ -1339,16 +1368,16 @@ local function PlaceRunner(runner)
 end
 
 local function DropPaw(run)
-    pawIndex = pawIndex % PAW_POOL + 1
-    local paw = paws[pawIndex]
+    paws.index = paws.index % PAW.pool + 1
+    local paw = paws[paws.index]
     if not paw then
         paw = decor:CreateTexture(nil, "BACKGROUND")
-        paw:SetTexture(PAW_TEXTURE)
+        paw:SetTexture(PAW.texture)
         paw:SetSize(10, 10)
         paw.fade = paw:CreateAnimationGroup()
         AddFade(paw.fade, 0.8, 0, 2.5, 1)
         paw.fade:SetScript("OnFinished", function() paw:Hide() end)
-        paws[pawIndex] = paw
+        paws[paws.index] = paw
     end
     -- Brown prints, gold behind a golden furbolg.
     if run.golden then
@@ -1359,8 +1388,8 @@ local function DropPaw(run)
     -- Toes point up in the texture: turn them toward the running direction, alternate the feet.
     paw:SetRotation(run.speed > 0 and -math.pi / 2 or math.pi / 2)
     paw:ClearAllPoints()
-    paw:SetPoint("CENTER", UIParent, "BOTTOMLEFT", run.x + RUNNER_SIZE / 2,
-        run.y + 6 + (pawIndex % 2 == 0 and 3 or -3))
+    paw:SetPoint("CENTER", UIParent, "BOTTOMLEFT", run.x + RUN.size / 2,
+        run.y + 6 + (paws.index % 2 == 0 and 3 or -3))
     paw:Show()
     paw.fade:Stop()
     paw.fade:Play()
@@ -1377,7 +1406,7 @@ local function RunnerUpdate(runner, elapsed)
         return
     end
     PlaceRunner(runner)
-    if Shows("paws") and math.abs(run.x - run.lastPaw) >= PAW_STEP then
+    if Shows("paws") and math.abs(run.x - run.lastPaw) >= PAW.step then
         run.lastPaw = run.x
         DropPaw(run)
     end
@@ -1393,7 +1422,7 @@ local function AddVirtualKills(amount)
                 .. Format(reward.kills) .. " virtual kills: " .. RewardText(reward) .. "!")
             Flash(false)
             if reward.key == "secret" then
-                PlaySoundFile(SECRET_UNLOCK_SOUND, "SFX")
+                PlaySoundFile(SECRET.unlock, "SFX")
             end
         end
     end
@@ -1403,10 +1432,10 @@ end
 -- Sound of a catch or a hit: a Diablo cow from the secret reward, the furbolg cry from the sounds
 -- reward, a coin before.
 local function PlayCatchSound()
-    if Unlocked("secret") and PlaySoundFile(SECRET_SOUNDS[math.random(#SECRET_SOUNDS)], "SFX") then
+    if Unlocked("secret") and PlaySoundFile(SECRET.sounds[math.random(#SECRET.sounds)], "SFX") then
         return
     end
-    PlaySound(Unlocked("sounds") and CRY_SOUND or CATCH_SOUND)
+    PlaySound(Unlocked("sounds") and SOUNDS.cry or SOUNDS.catch)
 end
 
 -- A click kills the furbolg: it plays its death, the "+1" (or "+10") rises, then it vanishes.
@@ -1420,16 +1449,16 @@ local function CatchRunner(runner, button)
     runner:EnableMouse(false)
     Pose(runner, runner.facing, ANIM.death)
     PlayCatchSound()
-    local centerX, top = caught.x + RUNNER_SIZE / 2, caught.y + RUNNER_SIZE
+    local centerX, top = caught.x + RUN.size / 2, caught.y + RUN.size
     local catchText = runner.catchText
     catchText:ClearAllPoints()
     catchText:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", centerX, top - 12)
-    local amount = caught.golden and GOLDEN_KILLS or 1
+    local amount = caught.golden and GOLDEN.kills or 1
     catchText:SetText("+" .. amount)
     if caught.golden then
         catchText:SetTextColor(1, 0.82, 0)
         runner.burst:ClearAllPoints()
-        runner.burst:SetPoint("CENTER", UIParent, "BOTTOMLEFT", centerX, caught.y + RUNNER_SIZE / 2)
+        runner.burst:SetPoint("CENTER", UIParent, "BOTTOMLEFT", centerX, caught.y + RUN.size / 2)
         runner.burstAnim:Stop()
         runner.burstAnim:Play()
     else
@@ -1467,8 +1496,8 @@ local function StartRun(time, odds, golden)
     if not frame:IsShown() then
         return
     end
-    local maxX = math.max(UIParent:GetWidth() - RUNNER_SIZE, 0)
-    local distance = math.min(RUN_DISTANCE, maxX)
+    local maxX = math.max(UIParent:GetWidth() - RUN.size, 0)
+    local distance = math.min(RUN.distance, maxX)
     local from = math.random() * (maxX - distance)
     local to = from + distance
     if math.random(2) == 1 then
@@ -1478,7 +1507,7 @@ local function StartRun(time, odds, golden)
     local runner = GetRunner()
     local run = {
         x = from, to = to, lastPaw = from,
-        y = math.random() * math.max(UIParent:GetHeight() - RUNNER_SIZE, 0),
+        y = math.random() * math.max(UIParent:GetHeight() - RUN.size, 0),
         speed = (to - from) / duration,
         golden = golden or (Unlocked("golden") and math.random(odds) == 1),
     }
@@ -1486,10 +1515,10 @@ local function StartRun(time, odds, golden)
     PlaceRunner(runner)
     runner:EnableMouse(true)
     ShowModel(runner, true)
-    Pose(runner, run.speed > 0 and FACING_RIGHT or -FACING_RIGHT, ANIM.run)
+    Pose(runner, run.speed > 0 and RUN.facingRight or -RUN.facingRight, ANIM.run)
     SetGoldenRunner(runner, run.golden)
     if run.golden then
-        PlaySound(GOLDEN_SOUND)
+        PlaySound(GOLDEN.sound)
     end
 end
 
@@ -1520,7 +1549,7 @@ do
         local inFront = i % 2 == 0
         local puff = (inFront and veil or back):CreateTexture(nil, "ARTWORK")
         if not puff:SetTexture(GIANT.smoke.texture) then
-            puff:SetTexture(SPARKLE_TEXTURE)
+            puff:SetTexture(TEXTURES.sparkle)
         end
         puff:SetVertexColor(unpack(GIANT.shade))
         puff.maxAlpha = inFront and GIANT.smoke.frontAlpha or GIANT.smoke.alpha
@@ -1707,17 +1736,17 @@ do
     end
 end
 
--- SWARM_SIZE furbolgs pop up at random moments during SWARM_TIME. Each pending pop checks that its
+-- SWARM.size furbolgs pop up at random moments during SWARM.time. Each pending pop checks that its
 -- swarm is still the current one: StopRuns (or a newer swarm) drops the rest. One swarm in
--- GOLDEN_SWARM_ODDS is all golden; golden: true forces it (dev command).
+-- SWARM.allGoldenOdds is all golden; golden: true forces it (dev command).
 local function StartSwarm(golden)
     local this = {
-        pending = math.random(SWARM_SIZE[1], SWARM_SIZE[2]),
-        golden = golden or math.random(GOLDEN_SWARM_ODDS) == 1,
+        pending = math.random(SWARM.size[1], SWARM.size[2]),
+        golden = golden or math.random(SWARM.allGoldenOdds) == 1,
     }
     swarm = this
     for _ = 1, this.pending do
-        C_Timer.After(math.random() * SWARM_TIME, function()
+        C_Timer.After(math.random() * SWARM.time, function()
             if swarm ~= this then
                 return
             end
@@ -1725,7 +1754,7 @@ local function StartSwarm(golden)
             if this.pending == 0 then
                 swarm = nil
             end
-            StartRun(SWARM_RUN_TIME, SWARM_GOLDEN_ODDS, this.golden)
+            StartRun(SWARM.runTime, SWARM.goldenOdds, this.golden)
         end)
     end
 end
@@ -1742,10 +1771,10 @@ StartPop = function(kind)
     if kind == "giant" or (not kind and Shows("giant") and math.random(GIANT.odds) == 1) then
         giant.Start()
     elseif kind == "swarm" or kind == "goldswarm"
-            or (not kind and Unlocked("swarm") and math.random(SWARM_ODDS) == 1) then
+            or (not kind and Unlocked("swarm") and math.random(SWARM.odds) == 1) then
         StartSwarm(kind == "goldswarm")
     else
-        StartRun(RUN_TIME, GOLDEN_ODDS, kind == "golden")
+        StartRun(RUN.time, GOLDEN.odds, kind == "golden")
     end
 end
 
@@ -2072,7 +2101,7 @@ SlashCmdList[SLASH_KEY] = function(input)
             and tonumber(arg:match("%s(%S+)$") or "") then
         -- Session only: report the values that sit on its head so they become COMPANION.crown's.
         COMPANION.crown.x, COMPANION.crown.y = tonumber(arg:match("^(%S+)%s")), tonumber(arg:match("%s(%S+)$"))
-        companionCrown.Place()
+        companion.crown.Place()
         Print("companion crown at x " .. COMPANION.crown.x .. ", y " .. COMPANION.crown.y .. ".")
     elseif DEV_MODE and cmd == "flag" and arg:match("^%S+%s+%S+%s+%S+$") then
         -- Session only: the pole's foot (x, y from the model's center) and when it shows (seconds),
@@ -2096,9 +2125,9 @@ SlashCmdList[SLASH_KEY] = function(input)
             local id = math.floor(tonumber(arg))
             StopIdle()
             local scene = {}
-            idleScene = scene
-            companionCrown:Hide()
-            Pose(companion, COMPANION_FACING, id)
+            companion.scene = scene
+            companion.crown:Hide()
+            Pose(companion, COMPANION.facing, id)
             local ok, has = pcall(companion.HasAnimation, companion, id)
             Print("companion animation " .. id .. ": "
                 .. (ok and (has and "the model has it" or "the model lacks it") or "the client cannot tell")

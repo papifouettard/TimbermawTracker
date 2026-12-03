@@ -19,13 +19,13 @@ it is here.
   the statuette by the dial, the head, the legend title and the snow all show. The virtual kills
   line overflowed the window (it was 270 wide plus the head's indent), hence the wider default and
   the resize grip. Second screenshot: the grip works, the overflow is gone, but the 16-pixel head
-  could hardly be seen (now `HEAD_SIZE` 28, centered on its line) and resizing only added empty
+  could hardly be seen (now `LAYOUT.headSize` 28, centered on its line) and resizing only added empty
   space, so the user asked for a responsive resize.
-- Window size: text `TEXT_WIDTH` (300) by default, or `db.width` set with the resize grip in the
-  bottom right corner (`TEXT_WIDTH_BOUNDS` 260-520). Responsive (the assistant's choice, asked by
+- Window size: text `LAYOUT.width` (300) by default, or `db.width` set with the resize grip in the
+  bottom right corner (`LAYOUT.widthBounds` 260-520). Responsive (the assistant's choice, asked by
   the user): `LayoutText` scales the window font (`textFont`, GameFontHighlightSmall + 1 pixel at
   the default width) and the head with the width, so lines wrap the same at any size; the height
-  always fits the text (a dragged height is not kept). While the grip is dragged (`sizing`) the
+  always fits the text (a dragged height is not kept). While the grip is dragged (`grip.sizing`) the
   text follows live and Refresh leaves the size alone. Dial, ornaments and models do not scale.
   `/grume reset` also clears the size. Untested in game.
 - Virtual kills not fully tested in game. In game (user, 2026-11-28): at game start the unlocked
@@ -33,10 +33,10 @@ it is here.
   on ADDON_LOADED, before the creature was in the client cache, and never again (runners did not
   suffer, they set it on every run). Fix, untested in game: `ShowModel` retries `SetCreature` every
   second while the model is shown with no model file (`GetModelFileID`, or `OnModelLoaded`'s
-  `loaded` flag on a client without it), 30 times at most. Unconfirmed: `FACING_RIGHT`, the `ANIM` IDs on the furbolg model (sit 97
+  `loaded` flag on a client without it), 30 times at most. Unconfirmed: `RUN.facingRight`, the `ANIM` IDs on the furbolg model (sit 97
   may not exist), `OnModelLoaded`, the table form of `SetLight`, the textures `star4` and
   `UI-Group-LeaderIcon`, all sizes and offsets. Sound kit IDs come from the "Sounds" tab of a
-  Wowhead NPC page and are checked in game with `/run PlaySound(id)`: `CRY_SOUND` 357 was
+  Wowhead NPC page and are checked in game with `/run PlaySound(id)`: `SOUNDS.cry` 357 was
   chosen by the user in game. The secret reward sounds are files (see below).
 - Never tested in game so far. Unconfirmed: the Interface number (16001), the dragon crop and
   badge position, the laurel and sprig positions, `SetPortraitToTexture` with an icon file ID,
@@ -48,8 +48,24 @@ it is here.
 ## Structure (TimbermawTracker.lua)
 - Constants at the top: game values (`FACTION_ID`, `REP_PER_KILL`, `REP_PER_TURNIN`,
   `ITEMS_PER_TURNIN`, `ITEMS`), standing thresholds in absolute reputation (`THRESHOLDS`,
-  1 = Hated ... 8 = Exalted), `CAPS` for the kill cap, `STYLES` per standing, texture paths
-  and the dragon crop.
+  1 = Hated ... 8 = Exalted), `CAPS` for the kill cap, `STYLES` per standing, then constants
+  grouped in tables by theme: `TEXTURES`, `DRAGON` (texture, crop, size, portrait), `RUN`,
+  `COMPANION`, `GOLDEN`, `PAW`, `SWARM`, `GIANT`, `SOUNDS`, `SECRET`, `BOVINE`, and `LAYOUT`
+  (window width, head size) before the window.
+- LOCAL VARIABLE LIMIT: Lua 5.1 compiles a file as one function, which may hold at most 200
+  local variables; past that the file does not load and the addon is gone. The main chunk had
+  188 at 2.0.0; grouping constants in tables (2026-11-28, the user's choice, untested in game)
+  brought it to 161, then hanging UI pieces and state on the frame they belong to (same day,
+  untested in game) to 135: `dial.text`, `dial.bar`, `dial.bar.bg`, `badge.portrait`,
+  `badge.dragon`, `flash.anim`, `glow.anim`, `themeLight.anim` (`NewLight` returns the texture
+  with its `anim`), `killsText.anim`, `textFont.path/.size/.flags`, `statue.glow`,
+  `companion.crown`, `companion.scene` / `.lastIdle` (the playing scene, the last idle kind),
+  `COMPANION.facing`, `fall.particles` / `.style`, `paws.index`, `grip.sizing`, `bovine.loaded`
+  (the flipbook's other locals sit in a `do ... end` block, which frees them for the rest of the
+  file). Rules: a new constant goes in its theme's table, a new widget or state on its parent
+  frame or in a `do` block; never a new top-level `local` without need. Next step if needed:
+  split the file into several files sharing `ns`, each with its own limit. A function may also
+  use at most 60 outer locals (upvalues); the slash command handler and `Refresh` use about 34.
 - `GetCurrentRep()` reads `C_Reputation.GetFactionDataByID`, falling back to
   `GetFactionInfoByID`. `Progress(rep)` gives standing, earned and size of the standing.
 - `BuildText(rep, style)` returns three texts (above the kills line, the kills line, below it):
@@ -59,7 +75,8 @@ it is here.
   shimmer on the window, and the kills line blinks green while kills still give reputation.
 - `ApplyStyle(style)` runs only when the style changes (backdrop, colors, ornaments, glow).
 - Decorations live on the `decor` child frame, above the border: the standing dial (plaque
-  centered on the top edge, standing name and progress bar), the sprig (bottom center), the two
+  centered on the top edge, standing name and progress bar; it takes the mouse and a left drag
+  on it moves the window, the user's wish of 2026-11-28, untested in game), the sprig (bottom center), the two
   laurels (sides, the right one mirrored) and the dragon badge (top right: round portrait with
   the feather icon inside the cropped target-frame dragon).
 - Global names come from the folder name (`ADDON_NAME`, `DEV_SUFFIX`, `SLASH`), so the
@@ -102,10 +119,10 @@ it is here.
   `FURBOLGS` holds the 13 normal Deadwood/Winterfall IDs from warcraft.wiki.gg; named furbolgs
   are not counted.
 - Virtual kills (2026-11-27, the user's design): while the window is shown, a furbolg model
-  (`runner`, a PlayerModel of NPC 7153) pops up every `RUN_DELAY` (15-50 s, user change, timer
-  started after the previous run ends) and runs for `RUN_TIME` (1-10 s), random direction.
+  (`runner`, a PlayerModel of NPC 7153) pops up every `RUN.delay` (15-50 s, user change, timer
+  started after the previous run ends) and runs for `RUN.time` (1-10 s), random direction.
   Since 2026-11-27 (user's wish) it pops anywhere on the screen: a random height and a random
-  horizontal stretch of `RUN_DISTANCE` (360 px, about the old crossing below the window, so the
+  horizontal stretch of `RUN.distance` (360 px, about the old crossing below the window, so the
   speed is unchanged; the window width no longer changes it) kept on screen. It stays a child of
   the window (hidden with it) but is anchored to UIParent, and so are the paw prints. While it is
   over another frame (action bars...) it takes the clicks there. `/grume pop [on|off]` (`db.pop`,
@@ -114,9 +131,9 @@ it is here.
   counts one in `db.virtualKills` (account-wide), plays the death animation and a rising "+1".
   Hiding the window stops runs (`StopRuns`). `REWARDS` lists the milestones by key; whether
   one is unlocked is derived from the count (`Unlocked(key)`), never stored; a milestone counts
-  when crossed, since a golden furbolg adds `GOLDEN_KILLS` (10). User's milestones: 10 paw
-  prints, 25 golden furbolg (`GOLDEN_ODDS`: 1 in 6 at random since 2026-11-27, was 1 in 20;
-  `GOLDEN_SOUND` 3175 plays when it pops up, both the user's choice; the model itself is golden,
+  when crossed, since a golden furbolg adds `GOLDEN.kills` (10). User's milestones: 10 paw
+  prints, 25 golden furbolg (`GOLDEN.odds`: 1 in 6 at random since 2026-11-27, was 1 in 20;
+  `GOLDEN.sound` 3175 plays when it pops up, both the user's choice; the model itself is golden,
   user's wish: `SetGoldenRunner` gives it a gold body (`SetGoldFog`: gold fog, `GOLD_FOG`
   near 0 far 8, a guess, tuned in game with the dev command `fog <near> <far>`, session only;
   `ClearFog` on a normal run; all unverified, in pcall), the spinning sparkle in front, a
@@ -147,26 +164,26 @@ it is here.
   prints the animation played), after finding it misplaced and showing before the arm was out). The scenes were the user's examples ("or another"); the walk distance,
   durations and flag look are the assistant's. Each scene lists AnimationData IDs by preference
   and `PickAnim` plays the first one `HasAnimation` confirms (pcall; without it, the first).
-  One scene at a time: `idleScene` (the roar of `Cheer` is a scene too, so a tick never cuts it),
+  One scene at a time: `companion.scene` (the roar of `Cheer` is a scene too, so a tick never cuts it),
   delayed steps check it with `After`. The constants are one table, `COMPANION`, and the props
-  live on the model (`companion.snores`, `.flag`, `.flagWave`) because the main chunk is close to
-  Lua's 200 local variables limit (185 after this change)),
+  live on the model (`companion.snores`, `.flag`, `.flagWave`) because of Lua's 200 local
+  variables limit (see "LOCAL VARIABLE LIMIT")),
   200 Felwood theme (falling leaves) and, as its own `REWARDS` entry with no title (key
   `swarm`), furbolg swarms (2026-11-27, the user's design, untested in game): each pop is a
-  swarm 1 in `SWARM_ODDS` (15) at random; `SWARM_SIZE` (55-65, "about sixty") furbolgs pop up at
-  random moments during `SWARM_TIME` (10 s), each running `RUN_DISTANCE` in `SWARM_RUN_TIME`
-  (1-3 s), golden 1 in `SWARM_GOLDEN_ODDS` (10), each golden one playing `GOLDEN_SOUND`. One
-  swarm in `GOLDEN_SWARM_ODDS` (6) at random is all golden (2026-11-28, user's wish; untested in
+  swarm 1 in `SWARM.odds` (15) at random; `SWARM.size` (55-65, "about sixty") furbolgs pop up at
+  random moments during `SWARM.time` (10 s), each running `RUN.distance` in `SWARM.runTime`
+  (1-3 s), golden 1 in `SWARM.goldenOdds` (10), each golden one playing `GOLDEN.sound`. One
+  swarm in `SWARM.allGoldenOdds` (6) at random is all golden (2026-11-28, user's wish; untested in
   game; dev command `furbolg goldswarm` forces one). For
   this the single runner became a pool (`runners`, `GetRunner`, `NewRunnerModel`): each runner
   carries its golden effects, "+1" and burst (the last two placed on the screen, since a
   runner may be reused while its "+1" still rises), and `runner.run` is its run. Pending swarm
   pops check their swarm is still `swarm` (`StopRuns` clears it). The next pop is scheduled once
-  nothing is busy (`Busy()`: timer, swarm or a runner running). `PAW_POOL` went from 40 to 200
+  nothing is busy (`Busy()`: timer, swarm or a runner running). `PAW.pool` went from 40 to 200
   for the swarm. 500 furbolg cry, 1000 Winterspring theme (snow) and, as its own `REWARDS` entry
   with no title (key `giant`), giant furbolgs (2026-11-28, the user's design, untested in game):
   "as often as the golden swarm", read by the assistant as one pop in `GIANT.odds` =
-  `SWARM_ODDS * GOLDEN_SWARM_ODDS` (90), rolled before the swarm. A model over the whole window
+  `SWARM.odds * SWARM.allGoldenOdds` (90), rolled before the swarm. A model over the whole window
   (`SetAllPoints`, above `decor`, facing the player) rises out of a shadow ("shade" effect, the
   user's word. First try, two dark spinning `star4` swirls and a 1.2 s fog, was "not very
   successful", the user asked for something smoother: now `shadeIn` 2 s / `shadeOut` 1.6 s,
@@ -188,9 +205,9 @@ it is here.
   Timbermaw Legend. Titles proposed by the assistant, not reviewed by the user yet.
   Secret reward at 5000 (`secret = true`): title Timbermaw Secret God (artifact color), and
   Diablo assets the user supplied (2026-11-27, from their Downloads), all in `Secret\`:
-  `Tristram.mp3` plays once when the reward is reached (`SECRET_UNLOCK_SOUND`), each catch from
-  then on plays one of `CowDeath1-3.mp3` at random (`SECRET_SOUNDS`), and an animated Hell
-  Bovine (`Bovine.tga`, `BOVINE`, `BOVINE_SCALE` 1.5 times the head) replaces the furbolg head
+  `Tristram.mp3` plays once when the reward is reached (`SECRET.unlock`), each catch from
+  then on plays one of `CowDeath1-3.mp3` at random (`SECRET.sounds`), and an animated Hell
+  Bovine (`Bovine.tga`, `BOVINE`, `LAYOUT.bovineScale` 1.5 times the head) replaces the furbolg head
   before the virtual kills line. Since 2026-11-28 (user's wish, untested in game), a left click
   on the companion (press and release with no drag, `dragged` flag) plays
   `Secret\CompanionTalk.mp3` (the user's "companion talk.mp3" from their Downloads, origin
@@ -247,7 +264,7 @@ it is here.
   `tools/icon-source.jpg`, a picture the user supplied (it looks like official Blizzard art).
   That picture is ignored by git and exists only on the user's machine; `Icon.tga` is committed.
 - Dragon: the game's own `Interface\TargetingFrame\UI-TargetingFrame-Rare` / `-Elite`, cropped
-  with `DRAGON_CROP`; the crop values are estimates of the 256x128 layout, not checked.
+  with `DRAGON.crop`; the crop values are estimates of the 256x128 layout, not checked.
 - CurseForge logo: `tools/make-logo.ps1` draws an original furbolg head in the gold wreath into
   `dist/curseforge-logo.png`. The user's picture was not used there: CurseForge rejects
   trademarked assets as logos.

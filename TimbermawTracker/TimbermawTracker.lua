@@ -58,7 +58,6 @@ local TEXTURES = {
     sprig = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Sprig",
     leaf = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Leaf", -- tools/make-sprites.ps1
     sparkle = "Interface\\Cooldown\\star4",
-    crown = "Interface\\GroupFrame\\UI-Group-LeaderIcon",
 }
 -- Dragon taken from the game's own target frame (silver = rare, gold = elite). The crop keeps the
 -- portrait ring and the dragon around it; the values are estimates of the 256x128 texture layout.
@@ -98,11 +97,6 @@ local COMPANION = {
     -- plays it again only once it is over: `time` is its length (3.24 s, from its MP3 header) plus
     -- a little margin.
     talk = { file = "CompanionTalk.mp3", time = 3.3 },
-    -- Crown (2000 reward): its top this far from the model's top center while it sits, at size 76.
-    -- x 2, y -29 set by the user in game with the dev command `crown <x> <y>` (2026-11-28); the
-    -- first value, y -4, was about a head too high.
-    -- Hidden during scenes and the roar, since the head is elsewhere in those poses.
-    crown = { x = 2, y = -29, size = 18 },
     walk = { distance = 60, speed = 30, anims = { 4, 5 } }, -- pixels, pixels per second
     -- Sleep: SleepDown 99, chosen by the user in game with the dev command `anim` (2026-11-28; the
     -- Sleep 100 / EmoteSleep 71 picks glitched, Death 1 then Dead 6 was a stopgap).
@@ -161,6 +155,51 @@ local GIANT = {
     smoke = { texture = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Smoke", puffs = 8, alpha = 0.85, frontAlpha = 0.5 },
     anims = { idle = { 25, 0 }, hit = { 9, 8, 10 }, come = { 55, 0 } },
 }
+-- Shop (reward at 5000; items, levels and prices are the user's, 2026-12-03): virtual kills are
+-- spent on upgrades with levels. db.virtualKills stays the lifetime total that unlocks rewards and
+-- db.spent what was spent, so spending never locks a reward; the balance is their difference.
+-- db.shop[key] is an item's level (nil = 0); values[1] is the value without it, values[n + 1] at
+-- level n, prices[n] the price of level n. Describe(value) says what a value does. The functions
+-- and the window are added further down (Value, Balance, Combo, Gain, Miss, Next, Buy, ShowCombo,
+-- Sync, Toggle).
+-- Combo: from the `combo.from`th catch in a row, gains are multiplied; a normal furbolg getting
+-- away breaks the row, a swarm runner getting away does not ("events do not break the combo").
+local SHOP = {
+    combo = { from = 5 },
+    streak = 0, -- catches and giant hits in a row, this session
+    items = {
+        { key = "bait", name = "Bait", text = "Furbolgs pop up more often.",
+          prices = { 1000, 3000, 5000 }, values = { 1, 0.9, 0.8, 0.7 },
+          Describe = function(v) return "delay between pops x" .. v end },
+        { key = "eye", name = "Golden Eye", text = "More golden furbolgs.",
+          prices = { 2000, 5000 }, values = { GOLDEN.odds, 5, 4 },
+          Describe = function(v) return "1 in " .. v .. " is golden" end },
+        { key = "gold", name = "Pure Gold", text = "A golden furbolg is worth more.",
+          prices = { 1500, 4000 }, values = { GOLDEN.kills, 15, 20 },
+          Describe = function(v) return "worth " .. v end },
+        { key = "heavy", name = "Heavy Paws", text = "Furbolgs run slower.",
+          prices = { 1000, 2500 }, values = { 1, 1.5, 2 },
+          Describe = function(v) return "run time x" .. v end },
+        { key = "combo", name = "Combo", text = "Catches in a row multiply gains (swarms and giants never break it).",
+          prices = { 2000, 8000, 20000 }, values = { 1, 2, 3, 4 },
+          Describe = function(v) return v == 1 and "no combo" or ("x" .. v .. " from 5 in a row") end },
+        -- The combo multiplier applies once more every `combo.from` catches in a row, up to `value`
+        -- times: with Combo x2, x2 from 5, x4 from 10, x8 from 15 (the user's numbers; one stack per
+        -- 5 catches is the assistant's reading). Needs Combo first (`requires`).
+        { key = "stack", name = "Heavy Combo", text = "The combo multiplies again every 5 catches in a row, up to 3 times.",
+          prices = { 50000 }, values = { 1, 3 }, requires = "combo",
+          Describe = function(v) return v == 1 and "combo applies once" or ("combo stacks up to " .. v .. " times") end },
+        { key = "giant", name = "Giant Blow", text = "Hits on a giant furbolg go higher.",
+          prices = { 1500, 3000 }, values = { GIANT.maxHit, 15, 20 },
+          Describe = function(v) return "up to " .. v .. " per hit" end },
+        { key = "fed", name = "Well Fed", text = "Multiplies every gain.",
+          prices = { 20000, 100000, 500000 }, values = { 1, 2, 5, 15 },
+          Describe = function(v) return "gains x" .. v end },
+    },
+}
+for _, item in ipairs(SHOP.items) do
+    SHOP.items[item.key] = item
+end
 -- Sound kit IDs (Wowhead's "Sounds" tab of an NPC lists them; check with /run PlaySound(id)).
 local SOUNDS = {
     catch = SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120,
@@ -180,23 +219,42 @@ SECRET.sounds = {                            -- one at random on each click from
 -- 64x64 frames, 4 per row.
 local BOVINE = { texture = SECRET.dir .. "Bovine", frames = 10, perRow = 4, cell = 64 / 256, frameTime = 0.1 }
 
--- Rewards unlocked by virtual kills. Themes are named after their reward key.
--- From the furbolg head on, each reward also brings a title, closer to the legend each time; the
--- window shows the last one unlocked, in its item quality color.
+-- Rewards unlocked by virtual kills, in order. Themes are named after their reward key.
+-- Every milestone but 25 gives a title (titles chosen by the user, 2026-12-03), in item quality
+-- colors: green, then blue (Great) from 1000, purple (Mystic) from 100k, orange (Legendary) from
+-- 10M. The window shows the last one reached. Entries with a title and no key or text are
+-- milestones that bring only their title (until content is added to them, e.g. 20000).
 local REWARDS = {
-    { kills = 10,   key = "paws",         text = "paw prints behind the running furbolg" },
+    { kills = 10,   key = "paws",         text = "paw prints behind the running furbolg", title = "Timbermaw Den Watcher", color = "1eff00" },
+    { kills = 20,   title = "Timbermaw Warder", color = "1eff00" },
     { kills = 25,   key = "golden",       text = "golden furbolgs (1 in " .. GOLDEN.odds .. ", worth " .. GOLDEN.kills .. ")" },
-    { kills = 50,   key = "spotter",      text = "a furbolg head", title = "Furbolg Spotter", color = "1eff00" },
-    { kills = 100,  key = "companion",    text = "a furbolg companion on the window (drag it to move it)", title = "Furbolg Tracker", color = "1eff00" },
-    { kills = 200,  key = "felwood",      text = "the Felwood theme (" .. SLASH .. " theme felwood)", title = "Deadwood Hunter", color = "0070dd" },
+    { kills = 50,   key = "spotter",      text = "a furbolg head", title = "Timbermaw WoodBender", color = "1eff00" },
+    { kills = 100,  key = "companion",    text = "a furbolg companion on the window (drag it to move it)", title = "Timbermaw PathFinder", color = "1eff00" },
+    { kills = 200,  key = "felwood",      text = "the Felwood theme (" .. SLASH .. " theme felwood)", title = "Timbermaw Champion", color = "1eff00" },
     { kills = 200,  key = "swarm",        text = "furbolg swarms (about 1 pop in " .. SWARM.odds .. ", 1 swarm in " .. SWARM.allGoldenOdds .. " all golden)" },
-    { kills = 500,  key = "sounds",       text = "furbolg sounds", title = "Winterfall Bane", color = "0070dd" },
-    { kills = 1000, key = "winterspring", text = "the Winterspring theme (" .. SLASH .. " theme winterspring)", title = "Timbermaw Champion", color = "a335ee" },
+    { kills = 500,  key = "sounds",       text = "furbolg sounds", title = "Timbermaw Chief", color = "1eff00" },
+    { kills = 1000, key = "winterspring", text = "the Winterspring theme (" .. SLASH .. " theme winterspring)", title = "Timbermaw Great Den Watcher", color = "0070dd" },
     { kills = 1000, key = "giant",        text = "giant furbolgs (about 1 pop in " .. GIANT.odds .. "; each click hits harder, up to " .. GIANT.maxHit .. ")" },
-    { kills = 2000, key = "legend",       text = "a crown for the companion and a golden statuette", title = "Timbermaw Legend", color = "ff8000" },
+    { kills = 2000, key = "legend",       text = "a golden statuette", title = "Timbermaw Great Warder", color = "0070dd" },
     { kills = 2000, key = "scenes",       text = "companion scenes every " .. COMPANION.idleDelay .. " seconds (walks, moves around, naps, waves a flag)" },
+    { kills = 5000, key = "shop",         text = "the shop: spend virtual kills on upgrades (" .. SLASH .. " shop)", title = "Timbermaw Great WoodBender", color = "0070dd" },
+    { kills = 10000,     title = "Timbermaw Great PathFinder", color = "0070dd" },
+    { kills = 20000,     title = "Timbermaw Great Champion", color = "0070dd" },
+    { kills = 50000,     title = "Timbermaw Great Chief", color = "0070dd" },
+    { kills = 100000,    title = "Timbermaw Mystic Den Watcher", color = "a335ee" },
+    { kills = 200000,    title = "Timbermaw Mystic Warder", color = "a335ee" },
+    { kills = 500000,    title = "Timbermaw Mystic WoodBender", color = "a335ee" },
+    { kills = 1000000,   title = "Timbermaw Mystic PathFinder", color = "a335ee" },
+    { kills = 2000000,   title = "Timbermaw Mystic Champion", color = "a335ee" },
+    { kills = 5000000,   title = "Timbermaw Mystic Chief", color = "a335ee" },
+    { kills = 10000000,  title = "Timbermaw Legendary Den Watcher", color = "ff8000" },
+    { kills = 20000000,  title = "Timbermaw Legendary Warder", color = "ff8000" },
+    { kills = 50000000,  title = "Timbermaw Legendary WoodBender", color = "ff8000" },
+    { kills = 100000000, title = "Timbermaw Legendary PathFinder", color = "ff8000" },
+    { kills = 200000000, title = "Timbermaw Legendary Champion", color = "ff8000" },
+    { kills = 500000000, title = "Timbermaw Legendary Chief", color = "ff8000" },
     -- Secret: not listed by /grume rewards nor announced as the next reward until reached.
-    { kills = 5000, key = "secret",       text = "a new furbolg cry", title = "Timbermaw Secret God", color = "e6cc80", secret = true },
+    { kills = 1000000000, key = "secret", text = "a new furbolg cry", title = "Timbermaw Secret God", color = "e6cc80", secret = true },
 }
 -- fall: what drifts down over the window. size in pixels, colors picked at random per particle,
 -- spin in radians per second (random sign).
@@ -211,7 +269,9 @@ local THEMES = {
 local PARTICLES = 12
 
 -- hidden: reward visuals (TOGGLES keys) and "fall" (theme particles) turned off in the options.
-local DEFAULTS = { cap = "revered", diplo = 0, shown = true, virtualKills = 0, pop = true, hidden = {} }
+-- spent, shop: virtual kills spent and item levels bought in the shop (see SHOP).
+local DEFAULTS = { cap = "revered", diplo = 0, shown = true, virtualKills = 0, pop = true, hidden = {},
+                   spent = 0, shop = {} }
 
 local GetCount = (C_Item and C_Item.GetItemCount) or GetItemCount
 local GetIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
@@ -224,17 +284,75 @@ local function Format(n)
     return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
 end
 
+-- Virtual kills (and shop prices), short from 10,000 on, as the user asked: at most two decimals,
+-- rounded up, no trailing zeros. 12568 -> "12.57k", 12500 -> "12.5k", 999999 -> "1M" (a rounding
+-- that reaches 1000 moves to the next unit), then B and T.
+local function FormatKills(n)
+    if n < 10000 then
+        return Format(n)
+    end
+    local units, unit, size = { "k", "M", "B", "T" }, 1, 1000
+    while unit < #units and n >= size * 1000 do
+        unit, size = unit + 1, size * 1000
+    end
+    local hundredths = math.ceil(n * 100 / size)
+    if hundredths >= 100000 and unit < #units then
+        unit, size = unit + 1, size * 1000
+        hundredths = math.ceil(n * 100 / size)
+    end
+    local whole, cents = math.floor(hundredths / 100), hundredths % 100
+    if cents == 0 then
+        return whole .. units[unit]
+    elseif cents % 10 == 0 then
+        return whole .. "." .. cents / 10 .. units[unit]
+    end
+    return string.format("%d.%02d%s", whole, cents, units[unit])
+end
+
 local function Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cffffd100Timbermaw Tracker" .. (DEV_SUFFIX ~= "" and " " .. DEV_SUFFIX or "") .. ":|r " .. msg)
 end
 
 local REWARD_AT = {}
 for _, reward in ipairs(REWARDS) do
-    REWARD_AT[reward.key] = reward.kills
+    if reward.key then
+        REWARD_AT[reward.key] = reward.kills
+    end
 end
 
 local function Unlocked(key)
     return db.virtualKills >= REWARD_AT[key]
+end
+
+-- An item's value at the level bought: SHOP.Value("eye") is 6 before any purchase.
+function SHOP.Value(key)
+    local item = SHOP.items[key]
+    return item.values[(db.shop[key] or 0) + 1]
+end
+
+-- Virtual kills left to spend.
+function SHOP.Balance()
+    return math.max(db.virtualKills - db.spent, 0)
+end
+
+-- The combo multiplier of the current row (1 when none applies).
+function SHOP.Combo()
+    local stacks = math.min(math.floor(SHOP.streak / SHOP.combo.from), SHOP.Value("stack"))
+    return SHOP.Value("combo") ^ stacks
+end
+
+-- A catch or a giant hit worth `base`: counts in the row and returns the gain with the combo and
+-- Well Fed multipliers. SHOP.ShowCombo (the shimmering "Combo: xN" line) is set with the window.
+function SHOP.Gain(base)
+    SHOP.streak = SHOP.streak + 1
+    SHOP.ShowCombo()
+    return base * SHOP.Combo() * SHOP.Value("fed")
+end
+
+-- A normal furbolg got away: the row starts again.
+function SHOP.Miss()
+    SHOP.streak = 0
+    SHOP.ShowCombo()
 end
 
 -- Reward visuals the options window can hide (db.hidden[key] = true), each with the reward that
@@ -242,10 +360,9 @@ end
 local TOGGLES = {
     { key = "paws",      reward = "paws",      text = "Paw prints behind running furbolgs" },
     { key = "head",      reward = "spotter",   text = "Furbolg head before the virtual kills line" },
-    { key = "title",     reward = "spotter",   text = "Title before the virtual kills line" },
+    { key = "title",     reward = "paws",      text = "Title before the virtual kills line" },
     { key = "companion", reward = "companion", text = "Furbolg companion on the window" },
     { key = "giant",     reward = "giant",     text = "Giant furbolgs in front of the window" },
-    { key = "crowns",    reward = "legend",    text = "Crown on the companion" },
     { key = "statue",    reward = "legend",    text = "Golden statuette by the standing dial" },
 }
 for _, toggle in ipairs(TOGGLES) do
@@ -260,15 +377,16 @@ end
 -- Options window, filled in near the end of the file (window, Toggle, Sync, SetPop, SetTheme).
 local options = {}
 
--- "a furbolg head and the title Furbolg Spotter"
+-- "a furbolg head and the title Timbermaw WoodBender", or "the title Timbermaw Warder" alone
 local function RewardText(reward)
-    if reward.title then
-        return reward.text .. " and the title |cff" .. reward.color .. reward.title .. "|r"
+    if not reward.title then
+        return reward.text
     end
-    return reward.text
+    local title = "the title |cff" .. reward.color .. reward.title .. "|r"
+    return reward.text and (reward.text .. " and " .. title) or title
 end
 
--- "Furbolg Spotter  Virtual kills: 37 (next reward at 50)"
+-- "Timbermaw WoodBender  Virtual kills: 37 (next reward at 50)"
 local function VirtualLine()
     local nextReward
     for _, reward in ipairs(REWARDS) do
@@ -279,12 +397,12 @@ local function VirtualLine()
     end
     local title = ""
     for _, reward in ipairs(REWARDS) do
-        if reward.title and Unlocked(reward.key) and not db.hidden.title then
+        if reward.title and reward.kills <= db.virtualKills and not db.hidden.title then
             title = "|cff" .. reward.color .. reward.title .. "|r  "
         end
     end
-    local goal = nextReward and ("next reward at " .. Format(nextReward)) or "all rewards unlocked"
-    return string.format("%sVirtual kills: %s (%s)", title, Format(db.virtualKills), goal)
+    local goal = nextReward and ("next reward at " .. FormatKills(nextReward)) or "all rewards unlocked"
+    return string.format("%sVirtual kills: %s (%s)", title, FormatKills(db.virtualKills), goal)
 end
 
 local function StandingName(id)
@@ -642,8 +760,7 @@ end
 
 -- A runner: a furbolg model above the laurels, with its golden effects (a spinning sparkle on a
 -- child frame drawn above the model, a larger pulsing glow on a child frame of a lower level, drawn
--- under it), and the "+1" rising when it is caught, with a sparkle burst for a golden one. No crown:
--- only the companion wears one (user's wish). Runners are made when needed and reused, so a swarm can show many at once.
+-- under it), and the "+1" rising when it is caught, with a sparkle burst for a golden one. Runners are made when needed and reused, so a swarm can show many at once.
 local function NewRunnerModel()
     local model = NewModel(frame, RUN.size)
     model:SetFrameLevel(decor:GetFrameLevel() + 2)
@@ -731,7 +848,7 @@ companion.walkX = 0 -- offset of the walk scene, added to the saved position
 -- Room for its animations: in a COMPANION.size square, an arm, the flag or a swim was cut off
 -- (user, 2026-11-28). The model frame is COMPANION.room times larger and the camera pulled back as
 -- much, so the furbolg keeps its size with room around it. companion.box is the old square,
--- centered: the crown and props hang on it, clicks and screen clamping keep to it, and db.companion
+-- centered: the props hang on it, clicks and screen clamping keep to it, and db.companion
 -- stays its corner (companion.margin apart from the frame's). Only where the client can move the
 -- camera; otherwise the frame stays the square.
 companion.box = CreateFrame("Frame", nil, companion)
@@ -747,20 +864,6 @@ if companion.SetCamDistanceScale then
     companion:SetClampRectInsets(margin, -margin, -margin, margin)
 end
 Pose(companion, COMPANION.facing, ANIM.sit)
--- Its crown, on a child frame so it is drawn above the model; companion.crown.texture is placed by
--- companion.crown.Place from COMPANION.crown.
-companion.crown = CreateFrame("Frame", nil, companion)
-companion.crown:SetAllPoints(companion.box)
-companion.crown:SetFrameLevel(companion:GetFrameLevel() + 2)
-companion.crown.texture = companion.crown:CreateTexture(nil, "OVERLAY")
-companion.crown.texture:SetTexture(TEXTURES.crown)
-function companion.crown.Place()
-    local crown = COMPANION.crown
-    companion.crown.texture:SetSize(crown.size, crown.size)
-    companion.crown.texture:ClearAllPoints()
-    companion.crown.texture:SetPoint("TOP", companion.crown, "TOP", crown.x, crown.y)
-end
-companion.crown.Place()
 
 -- Saved offset from the window's top left corner (db.companion, set by dragging), so the companion
 -- moves with the window.
@@ -956,7 +1059,6 @@ local function StopIdle()
     companion.flag:Hide()
     PlaceCompanion()
     Pose(companion, COMPANION.facing, ANIM.sit)
-    companion.crown:SetShown(db ~= nil and Shows("crowns")) -- back on its head once seated
 end
 
 local function After(scene, seconds, step)
@@ -1040,7 +1142,6 @@ local function StartIdle(kind)
     companion.lastIdle = kind
     local scene = {}
     companion.scene = scene
-    companion.crown:Hide() -- the head is elsewhere during a scene
     IDLE_SCENES[kind](scene)
 end
 
@@ -1058,7 +1159,6 @@ local function Cheer()
     StopIdle()
     local scene = {}
     companion.scene = scene
-    companion.crown:Hide() -- the head is elsewhere during a scene
     Pose(companion, COMPANION.facing, ANIM.roar)
     After(scene, 2, StopIdle)
 end
@@ -1178,12 +1278,11 @@ local function ApplyTheme(style)
     SetFall(theme and not db.hidden.fall and theme.fall or nil)
 end
 
--- Reward visuals that do not depend on a run: companion, statuette, crown, head, line.
+-- Reward visuals that do not depend on a run: companion, statuette, head, line.
 local function ApplyRewards()
     ShowModel(companion, Shows("companion"))
     ShowModel(statue, Shows("statue"))
     statue.glow:SetShown(Shows("statue"))
-    companion.crown:SetShown(Shows("crowns") and not companion.scene)
     -- The Hell Bovine takes the head's place, so hiding the head hides it too.
     local showBovine = bovine.loaded and Unlocked("secret") and not db.hidden.head
     bovine:SetShown(showBovine)
@@ -1264,6 +1363,7 @@ Refresh = function()
     end
     lastRep = rep
     options.Sync() -- a reward may have unlocked while the options window is open
+    SHOP.Sync()    -- the shop button, and the balance while the shop is open
     if not frame:IsShown() then
         return
     end
@@ -1328,7 +1428,7 @@ local function ScheduleRun()
     if not db.pop then
         return
     end
-    runTimer = C_Timer.NewTimer(math.random(RUN.delay[1], RUN.delay[2]), function()
+    runTimer = C_Timer.NewTimer(math.random(RUN.delay[1], RUN.delay[2]) * SHOP.Value("bait"), function()
         runTimer = nil
         StartPop()
     end)
@@ -1402,6 +1502,9 @@ local function RunnerUpdate(runner, elapsed)
     end
     run.x = run.x + run.speed * elapsed
     if (run.speed > 0 and run.x >= run.to) or (run.speed < 0 and run.x <= run.to) then
+        if not run.event then
+            SHOP.Miss()
+        end
         EndRun(runner)
         return
     end
@@ -1419,7 +1522,7 @@ local function AddVirtualKills(amount)
     for _, reward in ipairs(REWARDS) do
         if before < reward.kills and reward.kills <= db.virtualKills then
             Print((reward.secret and "|cffff8000secret|r reward" or "reward") .. " unlocked at "
-                .. Format(reward.kills) .. " virtual kills: " .. RewardText(reward) .. "!")
+                .. FormatKills(reward.kills) .. " virtual kills: " .. RewardText(reward) .. "!")
             Flash(false)
             if reward.key == "secret" then
                 PlaySoundFile(SECRET.unlock, "SFX")
@@ -1453,8 +1556,8 @@ local function CatchRunner(runner, button)
     local catchText = runner.catchText
     catchText:ClearAllPoints()
     catchText:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", centerX, top - 12)
-    local amount = caught.golden and GOLDEN.kills or 1
-    catchText:SetText("+" .. amount)
+    local amount = SHOP.Gain(caught.golden and SHOP.Value("gold") or 1)
+    catchText:SetText("+" .. FormatKills(amount))
     if caught.golden then
         catchText:SetTextColor(1, 0.82, 0)
         runner.burst:ClearAllPoints()
@@ -1490,9 +1593,10 @@ local function GetRunner()
 end
 
 -- One furbolg runs a stretch that stays on the screen, at a random height, for a random time in
--- `time` ({ min, max } seconds). golden: true forces a golden furbolg (dev command), otherwise it
--- is golden 1 in `odds` once golden furbolgs are unlocked.
-local function StartRun(time, odds, golden)
+-- `time` ({ min, max } seconds, longer with Heavy Paws). golden: true forces a golden furbolg (dev
+-- command), otherwise it is golden 1 in `odds` once golden furbolgs are unlocked. event: part of a
+-- swarm, so getting away does not break the combo.
+local function StartRun(time, odds, golden, event)
     if not frame:IsShown() then
         return
     end
@@ -1503,10 +1607,10 @@ local function StartRun(time, odds, golden)
     if math.random(2) == 1 then
         from, to = to, from
     end
-    local duration = time[1] + math.random() * (time[2] - time[1])
+    local duration = (time[1] + math.random() * (time[2] - time[1])) * SHOP.Value("heavy")
     local runner = GetRunner()
     local run = {
-        x = from, to = to, lastPaw = from,
+        x = from, to = to, lastPaw = from, event = event,
         y = math.random() * math.max(UIParent:GetHeight() - RUN.size, 0),
         speed = (to - from) / duration,
         golden = golden or (Unlocked("golden") and math.random(odds) == 1),
@@ -1667,7 +1771,9 @@ do
             return
         end
         giant.combo = giant.combo + 1
-        local amount = math.min(giant.combo, GIANT.maxHit)
+        local maxHit = SHOP.Value("giant")
+        local hit = math.min(giant.combo, maxHit)
+        local amount = SHOP.Gain(hit)
         -- Through Stand first, so a hit during a hit starts again.
         Pose(model, 0, ANIM.stand)
         Pose(model, 0, PickAnim(model, GIANT.anims.hit))
@@ -1682,11 +1788,11 @@ do
         local scale = text:GetEffectiveScale()
         text:ClearAllPoints()
         text:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x / scale, y / scale)
-        text:SetText("+" .. amount)
-        if amount >= GIANT.maxHit then
+        text:SetText("+" .. FormatKills(amount))
+        if hit >= maxHit then
             text:SetTextColor(1, 0.82, 0)
         else
-            text:SetTextColor(0.4 + 0.6 * amount / GIANT.maxHit, 1 - 0.4 * amount / GIANT.maxHit, 0.4)
+            text:SetTextColor(0.4 + 0.6 * hit / maxHit, 1 - 0.4 * hit / maxHit, 0.4)
         end
         text:Show()
         text.anim:Stop()
@@ -1754,7 +1860,7 @@ local function StartSwarm(golden)
             if this.pending == 0 then
                 swarm = nil
             end
-            StartRun(SWARM.runTime, SWARM.goldenOdds, this.golden)
+            StartRun(SWARM.runTime, SWARM.goldenOdds, this.golden, true)
         end)
     end
 end
@@ -1774,7 +1880,7 @@ StartPop = function(kind)
             or (not kind and Unlocked("swarm") and math.random(SWARM.odds) == 1) then
         StartSwarm(kind == "goldswarm")
     else
-        StartRun(RUN.time, GOLDEN.odds, kind == "golden")
+        StartRun(RUN.time, SHOP.Value("eye"), kind == "golden")
     end
 end
 
@@ -1880,11 +1986,11 @@ function options.SetTheme(key)
     options.Sync()
 end
 
-do
-    local WIDTH = 400
-    local window = CreateFrame("Frame", ADDON_NAME .. "Options", UIParent, BackdropTemplateMixin and "BackdropTemplate")
-    options.window = window
-    window:SetWidth(WIDTH)
+-- A movable dialog with a gold border, a close button and a heading, closed by Escape; hidden at
+-- first. Used by the options window and the shop.
+function options.NewWindow(name, width, title)
+    local window = CreateFrame("Frame", ADDON_NAME .. name, UIParent, BackdropTemplateMixin and "BackdropTemplate")
+    window:SetWidth(width)
     window:SetPoint("CENTER")
     window:SetFrameStrata("DIALOG")
     window:SetClampedToScreen(true)
@@ -1909,7 +2015,13 @@ do
 
     local heading = window:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     heading:SetPoint("TOP", 0, -16)
-    heading:SetText("Timbermaw Tracker")
+    heading:SetText(title)
+    return window
+end
+
+do
+    local window = options.NewWindow("Options", 400, "Timbermaw Tracker")
+    options.window = window
 
     local controls = {} -- each has Sync(), called by options.Sync
     local y = -44
@@ -1937,7 +2049,7 @@ do
         button.Sync = function()
             local enabled, lockedBy = sync(button)
             button:SetEnabled(enabled)
-            local hint = lockedBy and ("  |cff808080(unlocks at " .. Format(REWARD_AT[lockedBy]) .. " virtual kills)|r") or ""
+            local hint = lockedBy and ("  |cff808080(unlocks at " .. FormatKills(REWARD_AT[lockedBy]) .. " virtual kills)|r") or ""
             button.label:SetText(text .. hint)
             button.label:SetFontObject(enabled and GameFontHighlightSmall or GameFontDisableSmall)
         end
@@ -2009,6 +2121,7 @@ do
     -- Gear in the main window's top right corner (user's choice). From Revered the dragon badge
     -- covers that corner, so the gear moves left of it (options.PlaceGear, called by ApplyStyle).
     local gear = CreateFrame("Button", nil, decor)
+    options.gear = gear -- the shop button sits left of it
     gear:SetSize(16, 16)
     gear:SetFrameLevel(decor:GetFrameLevel() + 5)
     options.PlaceGear = function(style)
@@ -2028,15 +2141,238 @@ do
     gear:SetScript("OnLeave", GameTooltip_Hide)
 end
 
+-- Shop window ---------------------------------------------------------------
+-- Opened by /grume shop or the coin button left of the gear, both from the shop reward on. One row
+-- per SHOP item: name and level, what it does now and at the next level, and a Buy button with the
+-- price, disabled when the balance is short or the item is at its last level. An item bought to
+-- its last level leaves the list unless "Show owned items" is checked (user's wish, 2026-12-03);
+-- the window keeps its size and the list scrolls (mouse wheel or the bar on the right).
+
+-- An item's next level: its price (nil at the last level), and whether it can be bought now (shop
+-- unlocked, the item it requires bought, the balance covering the price).
+function SHOP.Next(item)
+    local level = db.shop[item.key] or 0
+    local price = item.prices[level + 1]
+    local ready = not item.requires or (db.shop[item.requires] or 0) > 0
+    return price, price ~= nil and ready and Unlocked("shop") and SHOP.Balance() >= price
+end
+
+-- Buys the next level of an item, if it can be bought now.
+function SHOP.Buy(key)
+    local item = SHOP.items[key]
+    local level = db.shop[key] or 0
+    local price, canBuy = SHOP.Next(item)
+    if not canBuy then
+        return
+    end
+    db.spent = db.spent + price
+    db.shop[key] = level + 1
+    PlaySound(SOUNDS.catch)
+    Print(item.name .. " level " .. (level + 1) .. " bought for " .. FormatKills(price) .. " virtual kills: "
+        .. item.Describe(SHOP.Value(key)) .. ".")
+    Refresh()
+end
+
+do
+    -- Fixed size: 5 rows in view (the assistant's choice), the list scrolls under the checkbox.
+    -- TOP: where the list starts; the bar takes the window's right edge.
+    local ROW, SHOWN, TOP, BOTTOM, WIDTH = 46, 5, 88, 14, 440
+    local window = options.NewWindow("Shop", WIDTH, "Timbermaw Shop")
+    window:SetHeight(TOP + SHOWN * ROW + BOTTOM)
+
+    local balance = window:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    balance:SetPoint("TOP", 0, -40)
+
+    -- db.showOwned: items at their last level stay listed (unchecked by default).
+    local owned = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+    owned:SetSize(24, 24)
+    owned:SetPoint("TOPLEFT", 14, -58)
+    owned.label = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    owned.label:SetPoint("LEFT", owned, "RIGHT", 2, 0)
+    owned.label:SetText("Show owned items")
+
+    -- The list: a scroll frame (it clips its child) moved by a plain slider, so no scroll template
+    -- of the client is needed. Rows are laid out again on every sync, owned ones left out.
+    local scroll = CreateFrame("ScrollFrame", nil, window)
+    scroll:SetPoint("TOPLEFT", 12, -TOP)
+    scroll:SetPoint("BOTTOMRIGHT", -30, BOTTOM)
+    local list = CreateFrame("Frame", nil, scroll)
+    list:SetSize(WIDTH - 42, 1)
+    scroll:SetScrollChild(list)
+
+    local bar = CreateFrame("Slider", nil, window, BackdropTemplateMixin and "BackdropTemplate")
+    bar:SetPoint("TOPRIGHT", -12, -TOP)
+    bar:SetPoint("BOTTOMRIGHT", -12, BOTTOM)
+    bar:SetWidth(16)
+    bar:SetOrientation("VERTICAL")
+    bar:SetBackdrop({
+        bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
+        edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+        tile = true, tileSize = 8, edgeSize = 8,
+        insets = { left = 3, right = 3, top = 6, bottom = 6 },
+    })
+    bar:SetThumbTexture("Interface\\Buttons\\UI-ScrollBar-Knob")
+    bar:GetThumbTexture():SetSize(16, 24)
+    bar:GetThumbTexture():SetTexCoord(0.2, 0.8, 0.125, 0.875)
+    bar:SetMinMaxValues(0, 0)
+    bar:SetValueStep(1)
+    bar:SetValue(0)
+    bar:SetScript("OnValueChanged", function(_, value)
+        scroll:SetVerticalScroll(value)
+    end)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(_, delta)
+        bar:SetValue(bar:GetValue() - delta * ROW)
+    end)
+
+    local empty = list:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    empty:SetPoint("TOP", 0, -20)
+    empty:SetText("Everything is bought.")
+
+    local rows = {}
+    for i, item in ipairs(SHOP.items) do
+        local row = CreateFrame("Frame", nil, list)
+        row:SetSize(WIDTH - 42, ROW)
+        row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        row.name:SetPoint("TOPLEFT", 6, -2)
+        row.info = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.info:SetPoint("TOPLEFT", 6, -18)
+        row.info:SetWidth(270) -- up to the Buy button
+        row.info:SetJustifyH("LEFT")
+        row.buy = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+        row.buy:SetSize(110, 22)
+        row.buy:SetPoint("TOPRIGHT", -4, -6)
+        row.buy:SetScript("OnClick", function() SHOP.Buy(item.key) end)
+        row.buy:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(item.name)
+            GameTooltip:AddLine(item.text, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        row.buy:SetScript("OnLeave", GameTooltip_Hide)
+        row.item = item
+        rows[i] = row
+    end
+
+    local function SyncWindow()
+        balance:SetText("Balance: |cffffd100" .. FormatKills(SHOP.Balance()) .. "|r virtual kills")
+        owned:SetChecked(db.showOwned and true or false)
+        local shown = 0
+        for _, row in ipairs(rows) do
+            local item = row.item
+            local level = db.shop[item.key] or 0
+            local price, canBuy = SHOP.Next(item)
+            local listed = price ~= nil or db.showOwned == true
+            row:SetShown(listed)
+            if listed then
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", 0, -shown * ROW)
+                shown = shown + 1
+            end
+            local needs = item.requires and (db.shop[item.requires] or 0) == 0
+                and ("  |cffff2020(needs " .. SHOP.items[item.requires].name .. ")|r") or ""
+            row.name:SetText(item.name .. "  |cff808080level " .. level .. "/" .. #item.prices .. "|r" .. needs)
+            local now = item.Describe(SHOP.Value(item.key))
+            if price then
+                row.info:SetText(now .. "  |cff808080->|r  |cff1eff00" .. item.Describe(item.values[level + 2]) .. "|r")
+                row.buy:SetText(FormatKills(price))
+                row.buy:SetEnabled(canBuy)
+            else
+                row.info:SetText(now)
+                row.buy:SetText("Max")
+                row.buy:SetEnabled(false)
+            end
+        end
+        empty:SetShown(shown == 0)
+        list:SetHeight(math.max(shown, 1) * ROW)
+        -- Setting the range keeps the position inside it; the bar shows only when rows are hidden.
+        local range = math.max(shown - SHOWN, 0) * ROW
+        bar:SetMinMaxValues(0, range)
+        bar:SetShown(range > 0)
+        scroll:SetVerticalScroll(math.min(bar:GetValue(), range))
+    end
+    window:SetScript("OnShow", SyncWindow)
+
+    owned:SetScript("OnClick", function(self)
+        db.showOwned = self:GetChecked() and true or nil
+        SyncWindow()
+    end)
+
+    -- Coin button left of the gear, shown from the shop reward on.
+    local button = CreateFrame("Button", nil, decor)
+    button:SetSize(16, 16)
+    button:SetFrameLevel(decor:GetFrameLevel() + 5)
+    button:SetPoint("RIGHT", options.gear, "LEFT", -4, 0)
+    button:SetNormalTexture("Interface\\Icons\\INV_Misc_Coin_01")
+    button:GetNormalTexture():SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    button:Hide()
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Shop")
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", GameTooltip_Hide)
+
+    SHOP.Toggle = function()
+        window:SetShown(Unlocked("shop") and not window:IsShown())
+    end
+    button:SetScript("OnClick", SHOP.Toggle)
+
+    -- "Combo: xN" centered under the window while a combo multiplier applies (the user's wish,
+    -- 2026-12-03), shimmering: its color sways between gold and pale yellow, its alpha breathes, and
+    -- a sparkle turns behind it. Placement and look are the assistant's choice.
+    local combo = CreateFrame("Frame", nil, decor)
+    combo:SetSize(1, 1)
+    combo:SetPoint("TOP", frame, "BOTTOM", 0, -6)
+    combo.text = combo:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    combo.text:SetPoint("TOP")
+    combo.glint = combo:CreateTexture(nil, "ARTWORK")
+    combo.glint:SetTexture(TEXTURES.sparkle)
+    combo.glint:SetBlendMode("ADD")
+    combo.glint:SetVertexColor(1, 0.8, 0.2)
+    combo.glint:SetSize(48, 48)
+    combo.glint:SetPoint("CENTER", combo.text, "CENTER")
+    combo.t = 0
+    combo:Hide()
+    combo:SetScript("OnUpdate", function(self, elapsed)
+        self.t = self.t + elapsed
+        local wave = 0.5 + 0.5 * math.sin(self.t * 6)
+        self.text:SetTextColor(1, 0.82 + 0.18 * wave, 0.2 + 0.7 * wave)
+        self.text:SetAlpha(0.7 + 0.3 * wave)
+        self.glint:SetAlpha(0.3 + 0.5 * wave)
+        self.glint:SetRotation(self.t * 1.5)
+    end)
+    function SHOP.ShowCombo()
+        local multiplier = SHOP.Combo()
+        combo.text:SetText("Combo: x" .. multiplier)
+        combo:SetShown(multiplier > 1)
+    end
+
+    SHOP.Sync = function()
+        if not db then
+            return
+        end
+        SHOP.ShowCombo() -- the levels may have changed (dev shop reset)
+        local unlocked = Unlocked("shop")
+        button:SetShown(unlocked)
+        if not unlocked then
+            window:Hide()
+        elseif window:IsShown() then
+            SyncWindow()
+        end
+    end
+end
+
 -- Slash commands ------------------------------------------------------------
 
 local function PrintRewards()
-    Print("virtual kills: " .. Format(db.virtualKills) .. ". Rewards:")
+    Print("virtual kills: " .. FormatKills(db.virtualKills) .. ". Rewards:")
     for _, reward in ipairs(REWARDS) do
-        local unlocked = Unlocked(reward.key)
+        local unlocked = reward.kills <= db.virtualKills
         if unlocked or not reward.secret then
             local mark = unlocked and "|cff00ff00[x]|r " or "|cff999999[ ]|r "
-            DEFAULT_CHAT_FRAME:AddMessage(mark .. Format(reward.kills) .. ": " .. RewardText(reward))
+            DEFAULT_CHAT_FRAME:AddMessage(mark .. FormatKills(reward.kills) .. ": " .. RewardText(reward))
         end
     end
 end
@@ -2066,6 +2402,17 @@ SlashCmdList[SLASH_KEY] = function(input)
         PrintRewards()
     elseif cmd == "options" then
         options.Toggle()
+    elseif DEV_MODE and cmd == "shop" and arg == "reset" then
+        -- Gives back every virtual kill spent and clears the levels bought, to test the shop again.
+        db.spent, db.shop = 0, {}
+        Print("shop reset: nothing bought, " .. FormatKills(SHOP.Balance()) .. " to spend.")
+        Refresh()
+    elseif cmd == "shop" then
+        if Unlocked("shop") then
+            SHOP.Toggle()
+        else
+            Print("the shop unlocks at " .. FormatKills(REWARD_AT.shop) .. " virtual kills.")
+        end
     elseif cmd == "pop" and (arg == "" or arg == "on" or arg == "off") then
         if arg == "" then
             options.SetPop(not db.pop)
@@ -2081,7 +2428,7 @@ SlashCmdList[SLASH_KEY] = function(input)
             options.SetTheme(arg)
             Print(arg .. " theme on.")
         else
-            Print("the " .. arg .. " theme unlocks at " .. Format(REWARD_AT[arg]) .. " virtual kills.")
+            Print("the " .. arg .. " theme unlocks at " .. FormatKills(REWARD_AT[arg]) .. " virtual kills.")
         end
     elseif DEV_MODE and cmd == "preview" and (STANDING_KEYS[arg] or arg == "off") then
         previewStanding = STANDING_KEYS[arg]
@@ -2097,12 +2444,6 @@ SlashCmdList[SLASH_KEY] = function(input)
         if companion:IsShown() then
             StartIdle(arg)
         end
-    elseif DEV_MODE and cmd == "crown" and tonumber(arg:match("^(%S+)%s") or "")
-            and tonumber(arg:match("%s(%S+)$") or "") then
-        -- Session only: report the values that sit on its head so they become COMPANION.crown's.
-        COMPANION.crown.x, COMPANION.crown.y = tonumber(arg:match("^(%S+)%s")), tonumber(arg:match("%s(%S+)$"))
-        companion.crown.Place()
-        Print("companion crown at x " .. COMPANION.crown.x .. ", y " .. COMPANION.crown.y .. ".")
     elseif DEV_MODE and cmd == "flag" and arg:match("^%S+%s+%S+%s+%S+$") then
         -- Session only: the pole's foot (x, y from the model's center) and when it shows (seconds),
         -- then the flag scene plays; report the values that put it in its hand.
@@ -2126,7 +2467,6 @@ SlashCmdList[SLASH_KEY] = function(input)
             StopIdle()
             local scene = {}
             companion.scene = scene
-            companion.crown:Hide()
             Pose(companion, COMPANION.facing, id)
             local ok, has = pcall(companion.HasAnimation, companion, id)
             Print("companion animation " .. id .. ": "
@@ -2143,16 +2483,17 @@ SlashCmdList[SLASH_KEY] = function(input)
         StartPop("golden")
     elseif DEV_MODE and cmd == "vkills" and tonumber(arg) and tonumber(arg) >= 0 then
         db.virtualKills = math.floor(tonumber(arg))
-        Print("virtual kills set to " .. Format(db.virtualKills) .. ".")
+        Print("virtual kills set to " .. FormatKills(db.virtualKills) .. ".")
         Refresh()
     else
-        -- The dev commands (preview, furbolg, idle, fog, vkills) are left out on purpose: the user wants
+        -- The dev commands (preview, furbolg, idle, fog, vkills, shop reset) are left out on purpose: the user wants
         -- only the player commands listed, even on the development machine.
         Print(SLASH .. " - show or hide the window")
         Print(SLASH .. " options - theme, furbolgs and which rewards show")
         Print(SLASH .. " cap honored|revered - standing where kills stop giving rep")
         Print(SLASH .. " diplo 0-5 - your Diplomat legacy perk rank")
         Print(SLASH .. " rewards - your virtual kills and the rewards unlocked")
+        Print(SLASH .. " shop - spend virtual kills on upgrades (from " .. FormatKills(REWARD_AT.shop) .. " virtual kills)")
         Print(SLASH .. " pop [on|off] - furbolgs popping up on the screen (virtual kills)")
         Print(SLASH .. " theme felwood|winterspring|off - window theme, once unlocked")
         Print(SLASH .. " reset - move the window back to the center, default size, companion in its place")

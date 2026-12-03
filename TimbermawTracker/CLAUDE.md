@@ -62,7 +62,7 @@ it is here.
   untested in game) to 135: `dial.text`, `dial.bar`, `dial.bar.bg`, `badge.portrait`,
   `badge.dragon`, `flash.anim`, `glow.anim`, `themeLight.anim` (`NewLight` returns the texture
   with its `anim`), `killsText.anim`, `textFont.path/.size/.flags`, `statue.glow`,
-  `companion.crown`, `companion.scene` / `.lastIdle` (the playing scene, the last idle kind),
+  `companion.scene` / `.lastIdle` (the playing scene, the last idle kind),
   `COMPANION.facing`, `fall.particles` / `.style`, `paws.index`, `grip.sizing`, `bovine.loaded`
   (the flipbook's other locals sit in a `do ... end` block, which frees them for the rest of the
   file). Rules: a new constant goes in its theme's table, a new widget or state on its parent
@@ -91,7 +91,7 @@ it is here.
   `shown`, `point` (window position), `width` (text width, nil = default; a `height` from an
   earlier build is ignored),
   `virtualKills`, `pop` (furbolgs pop up, default true), `theme` (nil or a `THEMES` key),
-  `companion` (companion offset { x, y }, nil = default), `hidden` (set of `TOGGLES` keys and
+  `companion` (companion offset { x, y }, nil = default), `spent`, `shop` and `showOwned` (see the shop), `hidden` (set of `TOGGLES` keys and
   `fall`, turned off in the options window). `TimbermawTrackerCharDB` (per character): `kills`.
 - Options window (2026-11-28, the user's request: a window of its own, not the game's options
   panel; untested in game): `/grume options` or the gear in the window's top right corner
@@ -100,8 +100,7 @@ it is here.
   Sections: Furbolgs (pops, `db.pop`), Window theme (radio None/Felwood/Winterspring, locked ones
   disabled with "unlocks at N"; "Falling leaves or snow", `db.hidden.fall`), Rewards shown (one
   box per `TOGGLES` entry: paws, head (the Hell Bovine too), title, companion, giant (2026-11-28,
-  user's request: unchecked, no giant pops; the dev command still forces one), crown (key
-  `crowns`, now the companion's only), statuette;
+  user's request: unchecked, no giant pops; the dev command still forces one), statuette;
   locked until their reward). Hiding a reward never locks it. Visual checks use `Shows(key)`
   (unlocked and not hidden); `Unlocked` stays for what is not a visual. `options` is one table
   (`SetPop`, `SetTheme`, `Sync`, `Toggle`, `window`): the slash commands `pop` and `theme` go
@@ -148,7 +147,7 @@ it is here.
   larger on 2026-11-28; the model frame is `COMPANION.room` (1.6) times that, with
   `SetCamDistanceScale` pulling the camera back as much (`camScale`, applied by `ApplyPose`),
   since animations were cut off in the square (user, 2026-11-28; untested since): `companion.box`
-  is the old square, centered, holding the crown and props, and clicks (`SetHitRectInsets`),
+  is the old square, centered, holding the props, and clicks (`SetHitRectInsets`),
   screen clamping and `db.companion` keep to it (`companion.margin`); sits top left, roars on rep gains; since
   2026-11-28, user's wish, untested in game: a left drag moves it, saved in `db.companion` as an
   offset from the window's top left corner so it follows the window, cleared by `reset`; from
@@ -199,14 +198,56 @@ it is here.
   reading); each click plays a hit animation (`PickAnim` of `GIANT.anims.hit`), `PlayCatchSound`
   (shared with the runners) and a "+N" rising from the cursor. Everything lives in the `giant`
   table (`Start`, `Stop`, `active`, `token`); `Busy()` counts it and `StopRuns` stops it;
-  2000 a crown on the companion (runners had one too until the user removed it, 2026-11-28;
-  `COMPANION.crown`: its top at x 2, y -29 from the model top center while seated (size 18), set by the user
-  in game with the dev command `crown <x> <y>` (y -4 at first was a head too high); hidden
-  during scenes and the roar, the head being elsewhere) + golden statuette. From 50, each reward also has a `title` (user's wish: titles
-  closer to "legend" each time), shown before the virtual kills line in item quality colors:
-  Furbolg Spotter, Furbolg Tracker, Deadwood Hunter, Winterfall Bane, Timbermaw Champion,
-  Timbermaw Legend. Titles proposed by the assistant, not reviewed by the user yet.
-  Secret reward at 5000 (`secret = true`): title Timbermaw Secret God (artifact color), and
+  2000 golden statuette (+ the companion scenes above). The companion's crown (and its `crowns`
+  toggle and dev command `crown`) was removed on 2026-12-03 at the user's request: the
+  companion part of 2000 keeps only the scenes; a `db.hidden.crowns` left in saved variables is
+  ignored. Titles (the user's list, 2026-12-03, replacing the assistant's first ones): every
+  milestone but 25 has a `title` and a `color`, the last one reached shows before the virtual
+  kills line (the `title` toggle unlocks at 10). Six ranks (Den Watcher, Warder, WoodBender,
+  PathFinder, Champion, Chief, the user's spelling) at 10/20/50/100/200/500, each tier x100:
+  "Timbermaw <rank>" green, "Timbermaw Great <rank>" blue from 1000, "Mystic" purple from 100k,
+  "Legendary" orange from 10M, and "Timbermaw Secret God" at 1B (the secret). The user asked
+  for the milestones with no content to be created anyway: `REWARDS` entries with a title and
+  no `key` nor `text` (20, 10000, 20000, 50000 and up), announced and listed like the others
+  ("the title X"); code that looks rewards up by key skips them (`REWARD_AT`), and the title
+  and the listing test `reward.kills` against `db.virtualKills`. Virtual kills numbers (counter,
+  milestones, "+N", shop prices and balance) go through `FormatKills`: unchanged below 10,000,
+  then k/M/B/T with at most two decimals rounded up and no trailing zero (12568 → 12.57k,
+  999999 → 1M; the user's rule, "." as separator); reputation, items and real kills keep `Format`.
+  Shop at 5000 (key `shop`; 2026-12-03, the user's design, items, levels and prices;
+  untested in game): `SHOP` holds the items (`key`, `name`, `text`, `prices`, `values`,
+  `Describe`) and its functions (`Value`, `Balance`, `Combo`, `Gain`, `Miss`, `Next`, `Buy`, `ShowCombo`, `Sync`, `Toggle`; an item may have `requires`, another item that must be bought first).
+  Currency (assistant's proposal, not objected to): `db.virtualKills` stays the lifetime total
+  that unlocks rewards, `db.spent` counts what was spent, balance = their difference, so buying
+  never relocks a reward; levels in `db.shop[key]`. Items: Bait (pop delay x0.9/0.8/0.7, applied
+  in `ScheduleRun`), Golden Eye (single pops golden 1 in 6/5/4; swarms keep `SWARM.goldenOdds`),
+  Pure Gold (golden worth 10/15/20, swarms too), Heavy Paws (run time x1/1.5/2, swarms too; 1.25/1.5 at first, the user changed it),
+  Combo (x2/x3/x4 from the 5th catch in a row; `SHOP.streak`, session only; every catch and giant
+  hit counts in the row, only a normal pop getting away breaks it, `run.event` marks swarm runners:
+  the user's "events do not break the combo", the rest is the assistant's reading),
+  Heavy Combo (key `stack`, 50000, needs Combo: the combo multiplier applies once more every 5
+  catches in a row, up to 3 times, so x2 gives x2/x4/x8 from 5/10/15 in a row; the user's numbers,
+  one stack per 5 catches the assistant's reading). While the combo multiplier is above 1, a
+  shimmering "Combo: xN" shows centered under the window (`SHOP.ShowCombo`, user's wish; place,
+  color sway, breathing alpha and turning sparkle are the assistant's; the "+N" texts no longer
+  carry the combo), Giant Blow
+  (giant `maxHit` 10/15/20), Well Fed (all gains x2/x5/x15). The user dropped the assistant's
+  "companion hunter" (the companion catches some escaping furbolgs) to make it the reward at
+  20000, not done yet; the cosmetics proposed were not picked. The shop window
+  (`options.NewWindow`, shared with the options window) has one row per item and a Buy button
+  with the price. An item bought to its last level leaves the list unless the "Show owned items"
+  checkbox at the top is checked (`db.showOwned`), and the window keeps a fixed size with 5 rows
+  in view: the rows sit in a `ScrollFrame` moved by the mouse wheel and a plain `Slider` on the
+  right, shown only when rows are out of view (user's wish, 2026-12-03; 5 rows, the hand-made
+  slider instead of a client scroll template, and "Everything is bought." are the assistant's).
+  The coin button (`INV_Misc_Coin_01`) sits left of the gear (`options.gear`),
+  shown once unlocked (`SHOP.Sync`, called by `Refresh`; the user asked for a "shop" button, the
+  icon is the assistant's choice). Dev command `shop reset` refunds everything. The README only
+  says an upgrade shop comes at 5000, with no item list (user's rule, 2026-12-03).
+  Secret reward at 1,000,000,000 (`secret = true`; 5000 until 2026-12-03, when the user moved it
+  to 20000 to make room for the shop, then to 100000, then to 1B with its title the same day; a
+  player past 5000 loses it, the user accepted that): title Timbermaw Secret God (artifact color
+  e6cc80, the user's "pale yellow gold"), and
   Diablo assets the user supplied (2026-11-27, from their Downloads), all in `Secret\`:
   `Tristram.mp3` plays once when the reward is reached (`SECRET.unlock`), each catch from
   then on plays one of `CowDeath1-3.mp3` at random (`SECRET.sounds`), and an animated Hell
@@ -227,11 +268,11 @@ it is here.
   standing styles stay the default (`ApplyTheme` runs after `ApplyStyle` on every refresh).
   `ApplyRewards` shows the reward visuals and the virtual kills line (`virtualText`).
 - Slash commands `/grume` and `/timbermaw`: no argument toggles the window; `cap`, `diplo`,
-  `rewards`, `options`, `pop [on|off]`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
+  `rewards`, `options`, `shop`, `pop [on|off]`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
   (shows a standing's style and flashes), `furbolg [golden|swarm|goldswarm|giant]` (a run, a swarm or a giant now, even before it is unlocked), `idle walk|float|swim|emote|sleep|flag` (that
   companion scene now, once the companion shows, even before the scenes are unlocked), `fog <near> <far>`
-  (golden run with that gold fog), `crown <x> <y>` (moves the companion's crown, session only), `flag <x> <y> <delay>` (places and times the flag, plays the scene, session only),
-  `anim <id>` (plays that
+  (golden run with that gold fog), `flag <x> <y> <delay>` (places and times the flag, plays the scene, session only),
+  `shop reset` (refunds the shop), `anim <id>` (plays that
   animation on the companion for 10 s and says whether the model has it), `vkills <n>`.
 
 ## Calculation
@@ -285,3 +326,4 @@ it is here.
 ## Ideas not done yet
 - Track Legashi Horns and Blackmaw Pouches once their item IDs are known.
 - Make the logo look more like a furbolg (longer snout, mane), if the user asks.
+- Reward at 20000 (user, 2026-12-03): the companion catches some furbolgs that get away (25%, then 50% were the assistant's first numbers, as a shop item).

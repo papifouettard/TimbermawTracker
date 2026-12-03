@@ -43,14 +43,16 @@ across all your characters. Virtual kills unlock cosmetic rewards:
 |---|---|
 | 10 | Paw prints behind the running furbolg |
 | 25 | Golden furbolgs (1 in 6, with a sound when one pops up), worth 10 virtual kills |
-| 50 | A furbolg head and the title *Furbolg Spotter* |
-| 100 | A furbolg companion on the window, roaring on every Timbermaw gain (drag it to move it), and the title *Furbolg Tracker* |
-| 200 | The Felwood theme with falling leaves, the title *Deadwood Hunter*, and furbolg swarms: now and then, about sixty furbolgs rush across the whole screen for 10 seconds |
-| 500 | Furbolg sounds and the title *Winterfall Bane* |
-| 1000 | The Winterspring theme with falling snow, the title *Timbermaw Champion*, and giant furbolgs: a furbolg as big as the window rises in front of it, and each click hits harder than the last |
-| 2000 | A crown for the companion, a golden statuette and the title *Timbermaw Legend*. The companion comes to life: it walks around, takes naps and waves a Timbermaw flag |
+| 50 | A furbolg head |
+| 100 | A furbolg companion on the window, roaring on every Timbermaw gain (drag it to move it) |
+| 200 | The Felwood theme with falling leaves and furbolg swarms: now and then, about sixty furbolgs rush across the whole screen for 10 seconds |
+| 500 | Furbolg sounds |
+| 1000 | The Winterspring theme with falling snow and giant furbolgs: a furbolg as big as the window rises in front of it, and each click hits harder than the last |
+| 2000 | A golden statuette. The companion comes to life: it walks around, takes naps and waves a Timbermaw flag |
+| 5000 | An upgrade shop, where virtual kills are spent |
 
-Every reward can be hidden in the options window, and the pops can be turned off.
+Each milestone also gives a title, shown before the virtual kills line. Every reward can be
+hidden in the options window, and the pops can be turned off.
 
 ## Commands
 
@@ -59,6 +61,7 @@ Every reward can be hidden in the options window, and the pops can be turned off
 | `/grume` or `/timbermaw` | Show or hide the window (drag it to move it, drag its bottom right corner to resize it) |
 | `/grume options` | Options window (also the gear in the window's top right corner): furbolg pops, window theme, which rewards show |
 | `/grume rewards` | Your virtual kills and the rewards unlocked |
+| `/grume shop` | The shop, from 5000 virtual kills (also the coin button next to the gear) |
 | `/grume pop`, `/grume pop on`, `/grume pop off` | Toggle, turn on or turn off the furbolg pops |
 | `/grume theme felwood`, `winterspring` or `off` | Window theme, once unlocked |
 | `/grume cap honored` or `/grume cap revered` | Standing at which kills stop giving reputation (default: Revered) |

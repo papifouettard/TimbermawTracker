@@ -1,6 +1,6 @@
 ---
 name: feature-worktree
-description: Start any change to this repository (an addon's feature or fix, a refactor, tooling) on its own branch, in its own git worktree under .claude/worktrees/, so that parallel sessions never touch each other's files and main is never committed on. Use at the start of every session whose request changes files, right after the session-start update, before editing any file. Not for questions, reviews, release builds or publishing.
+description: Start any change to this repository (an addon's feature or fix, a refactor, tooling) on its own branch, in its own git worktree under .claude/worktrees/, so that parallel sessions never touch each other's files and main is never committed on. It also picks the version level the branch will be released with. Use at the start of every session whose request changes files, right after the session-start update, before editing any file. Not for questions, reviews, release builds or publishing.
 argument-hint: "[short description, e.g. kill-sound]"
 ---
 
@@ -36,21 +36,31 @@ Paths below are written in full. The repository is
    cd "/c/Users/Pépé/OneDrive/Documents/WowAddons" && git branch --list "*/<desc>" && git worktree list
    ```
    If a branch with that description already has a worktree, it is work in progress: say so and
-   ask whether to continue it (enter that worktree, step 4) or start another.
-3. Create the worktree from `timbermaw/main` (the public `main`, so the branch reaches GitHub by a
-   plain fast-forward, root `CLAUDE.md`, Publishing), without tracking it, and copy the addon's
-   `Dev.lua` into it (the file is ignored by git, so a new worktree has none, and without it the dev
-   commands do not exist; skip the copy for tooling-only work):
+   ask whether to continue it (enter that worktree, step 5) or start another.
+3. Pick the version level from the request, by the rules of root `CLAUDE.md` (Versions): a fix →
+   `patch`, added content or a new feature → `minor`, tooling only → `none`, `major` only when the
+   user says so. When the request could be read two ways (a fix that adds an option, a "small"
+   feature, a change that alters saved data or a command players use), ask before going on, with
+   the levels in question and the number each gives.
+4. Create the worktree from `timbermaw/main` (the public `main`, so the branch reaches GitHub by a
+   plain fast-forward, root `CLAUDE.md`, Publishing), without tracking it, write the level to
+   its `.version-bump` file (ignored by git), and copy the addon's `Dev.lua` into it (the file is ignored by git, so a new worktree has
+   none, and without it the dev commands do not exist; skip the copy for tooling-only work). The
+   last command prints the version `main` has now:
    ```bash
-   cd "/c/Users/Pépé/OneDrive/Documents/WowAddons" && git worktree add --no-track -b "<type>/<desc>" ".claude/worktrees/<desc>" timbermaw/main && cp "/c/Users/Pépé/OneDrive/Documents/WowAddons/<Name>/Dev.lua" "/c/Users/Pépé/OneDrive/Documents/WowAddons/.claude/worktrees/<desc>/<Name>/Dev.lua"
+   cd "/c/Users/Pépé/OneDrive/Documents/WowAddons" && git worktree add --no-track -b "<type>/<desc>" ".claude/worktrees/<desc>" timbermaw/main && echo <level> > ".claude/worktrees/<desc>/.version-bump" && cp "/c/Users/Pépé/OneDrive/Documents/WowAddons/<Name>/Dev.lua" "/c/Users/Pépé/OneDrive/Documents/WowAddons/.claude/worktrees/<desc>/<Name>/Dev.lua" && git show "timbermaw/main:<Name>/<Name>.toc" | sed -n 's/^## Version: *//p'
    ```
    Never edit, commit in or switch the branch of the main folder: other sessions start there.
-4. Switch the session into it with the `EnterWorktree` tool, `path` set to
+   The `.toc` version is not changed here: only the release commit does it.
+5. Switch the session into it with the `EnterWorktree` tool, `path` set to
    `C:\Users\Pépé\OneDrive\Documents\WowAddons\.claude\worktrees\<desc>`. From then on every read,
    edit and commit happens there. Read the addon's `CLAUDE.md` in the worktree (it is the one of the
    base branch).
-5. Tell the user, in French, in one line: the branch, the worktree folder, and that
-   `deploy-addon` installs this branch as `<Name>Dev` for testing.
+6. Tell the user, in French, in two lines: the branch and the worktree folder; the level and the
+   number it will get if it is published first (the level applied to the version printed above),
+   saying that a branch published before it moves it to the next number. Mention that
+   `deploy-addon` installs this branch as `<Name>Dev` for testing, and that their "c'est testé"
+   for this branch publishes and releases it.
 
 ## Testing
 
@@ -59,10 +69,11 @@ Paths below are written in full. The repository is
 
 ## Committing and finishing
 
-- Commit on the feature branch, in the worktree, only when the user asks (Conventional Commits,
-  English).
-- Publishing, on the user's ask, follows root `CLAUDE.md` (Publishing): rebase on
-  `timbermaw/main` if it moved, `git push timbermaw <type>/<desc>:main`, pull in the main folder.
+- Commit on the feature branch, in the worktree, when the user asks or as the first step of its
+  release (Conventional Commits, English).
+- When the user says the branch is tested, release it with the `release-addon` skill. A level
+  that turns out wrong while working (the fix grew into a feature): say so and write the new one
+  to the worktree's `.version-bump`.
 - Once the branch is published, or abandoned, offer to remove the worktree and the branch:
   `git worktree remove ".claude/worktrees/<desc>"` then `git branch -d "<type>/<desc>"`. Do it on the
   user's yes only, and if the worktree holds uncommitted changes or unmerged commits, list them and

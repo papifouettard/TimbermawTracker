@@ -43,16 +43,17 @@ or the two copies clash when both are enabled.
      Uncommitted changes are included.
    - A branch named (the user may give it loosely, "the kill-sound one": match it against
      `git branch --list`, and ask if several match): look for its worktree with
-     `git -C "/c/Users/Pépé/OneDrive/Documents/WowAddons" worktree list`. If it has one, that is
-     `<Src>`, uncommitted changes included. If it has none, export its last commit (with the main
-     folder's `Dev.lua`, which no commit holds):
+     `git worktree list`. If it has one, that is `<Src>`, uncommitted changes included. If it has
+     none, export its last commit (with the main folder's `Dev.lua`, which no commit holds):
      ```bash
-     rm -rf "/c/Users/Pépé/AppData/Local/Temp/WowAddonsExport" && mkdir -p "/c/Users/Pépé/AppData/Local/Temp/WowAddonsExport" && git -C "/c/Users/Pépé/OneDrive/Documents/WowAddons" archive "<branch>" <Name> | tar -x -C "/c/Users/Pépé/AppData/Local/Temp/WowAddonsExport" && cp "/c/Users/Pépé/OneDrive/Documents/WowAddons/<Name>/Dev.lua" "/c/Users/Pépé/AppData/Local/Temp/WowAddonsExport/<Name>/"
+     rm -rf "/c/Users/Pépé/AppData/Local/Temp/WowAddonsExport" && mkdir -p "/c/Users/Pépé/AppData/Local/Temp/WowAddonsExport" && git archive "<branch>" <Name> | tar -x -C "/c/Users/Pépé/AppData/Local/Temp/WowAddonsExport" && cp "/c/Users/Pépé/OneDrive/Documents/WowAddons/<Name>/Dev.lua" "/c/Users/Pépé/AppData/Local/Temp/WowAddonsExport/<Name>/"
      ```
      and `<Src>` is `/c/Users/Pépé/AppData/Local/Temp/WowAddonsExport`.
 
-   `<Label>` is the branch name (`git -C "<Src>" rev-parse --abbrev-ref HEAD` for a worktree),
-   followed by `*` if `git -C "<Src>" status --porcelain -- <Name>` prints anything. A worktree
+   Git commands here are plain ones run from the session's folder: a session isolated in a
+   worktree is refused `git -C` aimed at another folder. `<Label>` is the branch name (from
+   `git worktree list`), followed by `*` when `<Src>` is the session's own folder and
+   `git status --porcelain -- <Name>` prints anything. A worktree
    without `<Name>/Dev.lua` (made before the `feature-worktree` skill copied it): copy it from the
    main folder first, or the dev commands are missing in game.
 3. Check that the installed dev folder is not a junction or link to the repository (deleting it

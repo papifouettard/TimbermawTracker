@@ -10,6 +10,9 @@ dist/
 # Feature worktrees (feature-worktree skill), each on its own branch
 .claude/worktrees/
 
+# Version level of a worktree's branch (feature-worktree skill)
+.version-bump
+
 # Source picture of the TimbermawTracker icon: third-party artwork, kept on this machine only
 tools/icon-source.jpg
 

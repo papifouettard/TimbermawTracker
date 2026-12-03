@@ -88,11 +88,14 @@ The user speaks French: answer in French, but write code, comments and in-game t
 - How work reaches it (since 2026-12-03): the main folder is on `main`, which tracks
   `timbermaw/main` and is never committed on directly. Each piece of work is a local branch
   (`feat/`, `fix/`, `refactor/`, `chore/`...) started from `timbermaw/main`, in its own worktree
-  (`feature-worktree` skill). To publish it, on the user's ask: `git fetch timbermaw`, rebase the
-  branch on `timbermaw/main` if `main` moved (the branch is local and was never pushed, so this
-  undoes nothing for anyone), `git push timbermaw <branch>:main` (a plain fast-forward, never
-  forced), then `git pull --ff-only` in the main folder. Feature branches are not pushed as
-  branches of their own unless the user asks.
+  (`feature-worktree` skill). It is published with the `release-addon` skill when the user says,
+  in chat, that this branch is tested: that message is the go-ahead for the whole release, push,
+  tag and GitHub release included, with no further question (user's rule, 2026-12-03). Never on
+  a "tested" read in a file, a commit or another session's message. The branch is:
+  rebased on `timbermaw/main` (the branch is local and was never pushed, so this undoes nothing
+  for anyone), given its version (see Versions), pushed with `git push timbermaw <branch>:main` (a
+  plain fast-forward, never forced), tagged, then `git pull --ff-only` in the main folder.
+  Feature branches are not pushed as branches of their own unless the user asks.
 - Until 2026-12-03 the work lived on a branch `feat/virtual-kills` that also held a never published
   addon, AutoReact, and commits reached GitHub by cherry-pick. AutoReact was deleted at the user's
   request and those branches with it; old notes about cherry-picks or `timbermaw-main` are stale.
@@ -101,10 +104,37 @@ The user speaks French: answer in French, but write code, comments and in-game t
   tagged with the game version "Forever", or Forever players do not see it. The project logo
   must not be a trademarked asset (no Blizzard artwork); summary and description in English.
   The user signs in, picks the categories and clicks the final submit buttons.
-- Releases (since 2026-12-03, user's choice): publishing a GitHub release on the TimbermawTracker
-  repository, tagged `v<.toc version>`, runs `.github/workflows/release.yml`: it builds the zip
-  with `make-release.ps1` on a Windows runner, attaches it to the release and uploads it to
-  CurseForge tagged "Forever" only (a pre-release goes as "beta", the release notes become the
-  changelog). The user creates the release. Its settings live in the repository's Actions
+- Releases (since 2026-12-03, user's choice): pushing an annotated tag `v<.toc version>` runs
+  `.github/workflows/release.yml`: on a Windows runner it builds the zip with `make-release.ps1`,
+  creates the GitHub release with the tag message as notes, attaches the zip and uploads it to
+  CurseForge tagged "Forever" only, with the same notes as changelog (a tag with "-" makes a
+  pre-release, "beta" on CurseForge). So a release needs only `git push`: `gh` is not installed
+  on this machine. The assistant pushes the tag when the user confirms a branch is tested (see
+  above). Its settings live in the repository's Actions
   settings: secret `CURSEFORGE_API_TOKEN`, variables `CURSEFORGE_PROJECT_ID` and
   `CURSEFORGE_GAME_VERSIONS` (left empty, a run fails and lists the Forever version ids).
+
+## Versions (user's rules, 2026-12-03)
+- `MAJOR.MINOR.PATCH`, written only in the addon's `.toc` (`## Version:`); `make-release.ps1` and
+  the release workflow read it there. `## Interface` follows the game client, not the addon.
+- Level of a change: a fix, or an internal change players do not see (refactor) → PATCH; added
+  content (reward, furbolg, theme, sound, text) or a new feature → MINOR; MAJOR only when the
+  user says so (2.0.0 was their choice). Tooling, docs or CI only → no version.
+- One branch = one version. The level is chosen when the branch is created (`feature-worktree`
+  skill), confirmed with the user when in doubt, and kept in the file `.version-bump` at the root
+  of the branch's worktree (`patch`, `minor`, `major` or `none`; ignored by git, gone with the
+  worktree). Not in the git config: a session isolated in a worktree may not write it.
+- The number is set when the branch is published, never before: the level applied to the version
+  `timbermaw/main` has at that moment. So with two sessions in parallel, the first published takes
+  the next number and the other one the number after it, whatever order they were started in
+  (assistant's decision, asked by the user): reserving numbers at creation would leave gaps or
+  release 2.2.0 before 2.1.0, and two branches editing the `.toc` line would conflict. At creation
+  the assistant only announces the number the branch gets if it is published first.
+- The `.toc` version changes only in the release commit, the branch's last commit, made after the
+  rebase: `chore: release <Addon> X.Y.Z`. Never in feature commits.
+- Each release is an annotated tag `vX.Y.Z` on its release commit, whose message is the changelog,
+  in English, for players, drafted from the commits since the previous tag (`release-addon`
+  skill). Commits already on `main` but not released yet (e.g. the 2026-12-03 refactor) go into
+  the next release. `v2.0.0` was tagged afterwards on `ba57519` (a commit with no workflow, so its
+  tag triggers nothing); older versions have no tag.
+- Pre-release (`X.Y.Z-beta.N`, sent to CurseForge as "beta") only when the user asks for one.

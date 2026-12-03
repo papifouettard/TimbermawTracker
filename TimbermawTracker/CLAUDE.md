@@ -7,7 +7,10 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Version 2.0.0 (2026-11-28, the user's numbering): options window, all-golden swarms, giant
+- Version 2.0.1 (2026-12-03, tested in game by the user): internal refactor only, constants and
+  UI state grouped in tables (188 to 135 top-level locals), no change players see; README and
+  LICENSE now ship in the zip.
+  2.0.0 (2026-11-28, the user's numbering): options window, all-golden swarms, giant
   furbolgs (1000), companion drag, idle scenes (2000) and talk sound (5000), crown on the
   companion only, the development copy as `TimbermawTrackerDev`, model load retries at login.
   1.7.0: furbolg swarms from 200 virtual kills. 1.6.0: furbolgs pop anywhere on the

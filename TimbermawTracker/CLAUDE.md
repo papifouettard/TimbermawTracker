@@ -7,6 +7,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.3.0 (2026-12-04, released at the user's request with no in-game test reported; not
+  uploaded to CurseForge, the user does it later): the companion rushes at furbolgs running within
+  400 px and catches them from 50000 virtual kills (dev command `rush [speed]`, speed to tune).
 - Version 2.2.0 (2026-12-03, tested in game by the user: "on est tout bon"): the companion
   wanders to a new spot every 1 to 3 minutes from 10000 virtual kills (dev command `wander`), and
   it is no longer tied to the window (own place on the screen, shown while the window is hidden).

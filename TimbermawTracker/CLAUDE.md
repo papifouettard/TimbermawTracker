@@ -95,7 +95,8 @@ it is here.
   `shown`, `point` (window position), `width` (text width, nil = default; a `height` from an
   earlier build is ignored),
   `virtualKills`, `pop` (furbolgs pop up, default true), `theme` (nil or a `THEMES` key),
-  `companion` (companion offset { x, y }, nil = default), `spent`, `shop` and `showOwned` (see the shop), `hidden` (set of `TOGGLES` keys and
+  `companionAt` (companion place on the screen { x, y }, nil = computed from the window; an old
+  `companion` key, the offset from the window used until 2026-12-03, is converted once then cleared), `spent`, `shop` and `showOwned` (see the shop), `hidden` (set of `TOGGLES` keys and
   `fall`, turned off in the options window). `TimbermawTrackerCharDB` (per character): `kills`.
 - Options window (2026-11-28, the user's request: a window of its own, not the game's options
   panel; untested in game): `/grume options` or the gear in the window's top right corner
@@ -152,9 +153,15 @@ it is here.
   `SetCamDistanceScale` pulling the camera back as much (`camScale`, applied by `ApplyPose`),
   since animations were cut off in the square (user, 2026-11-28; untested since): `companion.box`
   is the old square, centered, holding the props, and clicks (`SetHitRectInsets`),
-  screen clamping and `db.companion` keep to it (`companion.margin`); sits top left, roars on rep gains; since
-  2026-11-28, user's wish, untested in game: a left drag moves it, saved in `db.companion` as an
-  offset from the window's top left corner so it follows the window, cleared by `reset`; from
+  screen clamping and `db.companionAt` keep to it (`companion.margin`); roars on rep gains; since
+  2026-11-28, user's wish, untested in game: a left drag moves it. Since 2026-12-03 (user's wish,
+  untested in game) it is NOT TIED TO THE WINDOW: a child of UIParent (window's strata, level
+  above `decor`), placed at `db.companionAt` (box's bottom left corner from the screen's bottom
+  left), shown by `Refresh` before its early return, so it stays while the window is hidden, and
+  its idle scenes and wander go on then. With no `companionAt` (first time, after `reset`, old
+  saved variables), `PlaceCompanion` computes it once from the window (old `db.companion` offset or
+  `COMPANION.point`, top left of the window), anchored to the window until the window has a place;
+  `reset` thus puts it back by the window; from
   2000 virtual kills only (user's choice, 2026-11-28: its own `REWARDS` entry `scenes`, no title,
   beside `legend`; the drag comes with the companion at 100), every
   `COMPANION.idleDelay` (20 s) it plays an idle scene from `IDLE_SCENES`, never the same twice in
@@ -212,7 +219,7 @@ it is here.
   "Timbermaw <rank>" green, "Timbermaw Great <rank>" blue from 1000, "Mystic" purple from 100k,
   "Legendary" orange from 10M, and "Timbermaw Secret God" at 1B (the secret). The user asked
   for the milestones with no content to be created anyway: `REWARDS` entries with a title and
-  no `key` nor `text` (20, 10000, 20000, 50000 and up), announced and listed like the others
+  no `key` nor `text` (20, 20000, 50000 and up; 10000 until it got the wander), announced and listed like the others
   ("the title X"); code that looks rewards up by key skips them (`REWARD_AT`), and the title
   and the listing test `reward.kills` against `db.virtualKills`. Virtual kills numbers (counter,
   milestones, "+N", shop prices and balance) go through `FormatKills`: unchanged below 10,000,
@@ -248,6 +255,17 @@ it is here.
   shown once unlocked (`SHOP.Sync`, called by `Refresh`; the user asked for a "shop" button, the
   icon is the assistant's choice). Dev command `shop reset` refunds everything. The README only
   says an upgrade shop comes at 5000, with no item list (user's rule, 2026-12-03).
+  Wander at 10000 (key `wander`, with the title Timbermaw Great PathFinder; 2026-12-03, the
+  user's design, untested in game): every `COMPANION.wander.delay` (60-180 s, the user's "1 to 3
+  minutes"; timer chained with `C_Timer.After`, checked again after `retry` 5 s while another scene
+  plays or a drag is on) the companion walks to a random spot `min` 80 to `distance` 300 pixels
+  away (300 the user's, 80 the assistant's), any angle, so diagonals too, but facing left or right
+  only (user's rule), at `speed` 40 px/s with the walk animations; the spot must keep its
+  `COMPANION.size` square on the screen (10 random tries, else no move). It is a scene
+  (`companion.scene`), and `db.companionAt` is updated on every frame, so where it stops is its new
+  place, even when a roar or a drag cuts the walk short (the user's "the position reached becomes
+  its new position"). `companion.Wander()` lives in a `do` block; dev command `wander` starts one
+  now, even before the reward. No options toggle of its own (hiding the companion stops it).
   Secret reward at 1,000,000,000 (`secret = true`; 5000 until 2026-12-03, when the user moved it
   to 20000 to make room for the shop, then to 100000, then to 1B with its title the same day; a
   player past 5000 loses it, the user accepted that): title Timbermaw Secret God (artifact color
@@ -276,7 +294,7 @@ it is here.
   (shows a standing's style and flashes), `furbolg [golden|swarm|goldswarm|giant]` (a run, a swarm or a giant now, even before it is unlocked), `idle walk|float|swim|emote|sleep|flag` (that
   companion scene now, once the companion shows, even before the scenes are unlocked), `fog <near> <far>`
   (golden run with that gold fog), `flag <x> <y> <delay>` (places and times the flag, plays the scene, session only),
-  `shop reset` (refunds the shop), `anim <id>` (plays that
+  `shop reset` (refunds the shop), `wander` (the companion walks to a new spot now), `anim <id>` (plays that
   animation on the companion for 10 s and says whether the model has it), `vkills <n>`.
 
 ## Calculation

@@ -113,6 +113,11 @@ local COMPANION = {
     -- right after. x, y: the pole's foot (the hand) from the model's center. x 32, y -1, delay 0.7
     -- set by the user in game with the dev command `flag <x> <y> <delay>` (2026-11-28).
     flag = { anims = { 84, 53, 0 }, delay = 0.7, hold = 3, x = 32, y = -1 },
+    -- Wander (reward at 10000, the user's design, 2026-12-03): every `delay` seconds (1 to 3
+    -- minutes, the user's numbers) it walks to a new spot up to `distance` pixels away (the user's
+    -- number), in any direction. `min` (so the move shows), `speed` (pixels per second) and
+    -- `retry` (seconds to wait while another scene plays) are the assistant's.
+    wander = { delay = { 60, 180 }, distance = 300, min = 80, speed = 40, retry = 5, anims = { 4, 5 } },
 }
 local GOLDEN = {
     odds = 6,     -- one run in `odds` is golden, at random (user's choice)
@@ -229,7 +234,7 @@ local REWARDS = {
     { kills = 20,   title = "Timbermaw Warder", color = "1eff00" },
     { kills = 25,   key = "golden",       text = "golden furbolgs (1 in " .. GOLDEN.odds .. ", worth " .. GOLDEN.kills .. ")" },
     { kills = 50,   key = "spotter",      text = "a furbolg head", title = "Timbermaw WoodBender", color = "1eff00" },
-    { kills = 100,  key = "companion",    text = "a furbolg companion on the window (drag it to move it)", title = "Timbermaw PathFinder", color = "1eff00" },
+    { kills = 100,  key = "companion",    text = "a furbolg companion on your screen (drag it anywhere)", title = "Timbermaw PathFinder", color = "1eff00" },
     { kills = 200,  key = "felwood",      text = "the Felwood theme (" .. SLASH .. " theme felwood)", title = "Timbermaw Champion", color = "1eff00" },
     { kills = 200,  key = "swarm",        text = "furbolg swarms (about 1 pop in " .. SWARM.odds .. ", 1 swarm in " .. SWARM.allGoldenOdds .. " all golden)" },
     { kills = 500,  key = "sounds",       text = "furbolg sounds", title = "Timbermaw Chief", color = "1eff00" },
@@ -238,7 +243,7 @@ local REWARDS = {
     { kills = 2000, key = "legend",       text = "a golden statuette", title = "Timbermaw Great Warder", color = "0070dd" },
     { kills = 2000, key = "scenes",       text = "companion scenes every " .. COMPANION.idleDelay .. " seconds (walks, moves around, naps, waves a flag)" },
     { kills = 5000, key = "shop",         text = "the shop: spend virtual kills on upgrades (" .. SLASH .. " shop)", title = "Timbermaw Great WoodBender", color = "0070dd" },
-    { kills = 10000,     title = "Timbermaw Great PathFinder", color = "0070dd" },
+    { kills = 10000, key = "wander",      text = "the companion wanders to a new spot every " .. COMPANION.wander.delay[1] / 60 .. " to " .. COMPANION.wander.delay[2] / 60 .. " minutes", title = "Timbermaw Great PathFinder", color = "0070dd" },
     { kills = 20000,     title = "Timbermaw Great Champion", color = "0070dd" },
     { kills = 50000,     title = "Timbermaw Great Chief", color = "0070dd" },
     { kills = 100000,    title = "Timbermaw Mystic Den Watcher", color = "a335ee" },
@@ -361,7 +366,7 @@ local TOGGLES = {
     { key = "paws",      reward = "paws",      text = "Paw prints behind running furbolgs" },
     { key = "head",      reward = "spotter",   text = "Furbolg head before the virtual kills line" },
     { key = "title",     reward = "paws",      text = "Title before the virtual kills line" },
-    { key = "companion", reward = "companion", text = "Furbolg companion on the window" },
+    { key = "companion", reward = "companion", text = "Furbolg companion" },
     { key = "giant",     reward = "giant",     text = "Giant furbolgs in front of the window" },
     { key = "statue",    reward = "legend",    text = "Golden statuette by the standing dial" },
 }
@@ -843,13 +848,18 @@ end
 local paws = { index = 0 } -- the pool, and the last print placed
 
 -- Companion sitting on the top left edge (reward), golden statuette right of the dial (reward).
-local companion = NewModel(decor, COMPANION.size)
+-- The companion is not tied to the window (user, 2026-12-03): a child of UIParent, with its own
+-- place on the screen and shown even while the window is hidden. Drawn in the window's strata,
+-- above its decorations, as when it sat on it.
+local companion = NewModel(UIParent, COMPANION.size)
+companion:SetFrameStrata(frame:GetFrameStrata())
+companion:SetFrameLevel(decor:GetFrameLevel() + 1)
 companion.walkX = 0 -- offset of the walk scene, added to the saved position
 -- Room for its animations: in a COMPANION.size square, an arm, the flag or a swim was cut off
 -- (user, 2026-11-28). The model frame is COMPANION.room times larger and the camera pulled back as
 -- much, so the furbolg keeps its size with room around it. companion.box is the old square,
--- centered: the props hang on it, clicks and screen clamping keep to it, and db.companion
--- stays its corner (companion.margin apart from the frame's). Only where the client can move the
+-- centered: the props hang on it, clicks and screen clamping keep to it, and db.companionAt
+-- is its corner (companion.margin apart from the frame's). Only where the client can move the
 -- camera; otherwise the frame stays the square.
 companion.box = CreateFrame("Frame", nil, companion)
 companion.box:SetSize(COMPANION.size, COMPANION.size)
@@ -865,13 +875,25 @@ if companion.SetCamDistanceScale then
 end
 Pose(companion, COMPANION.facing, ANIM.sit)
 
--- Saved offset from the window's top left corner (db.companion, set by dragging), so the companion
--- moves with the window.
+-- Its place on the screen: db.companionAt, the box's bottom left corner from the screen's bottom
+-- left corner (set by a drag or a wander). With none yet (first time, after a reset, or saved
+-- variables from before 2026-12-03 holding db.companion, an offset from the window's top left
+-- corner), it is computed once from the window: the old offset or COMPANION.point. Until the window
+-- has a place on the screen (before ADDON_LOADED), it waits anchored to the window.
 local function PlaceCompanion()
-    local point = db and db.companion or COMPANION.point
     companion:ClearAllPoints()
-    companion:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", point[1] + companion.walkX - companion.margin,
-        point[2] - companion.margin)
+    local offset = db and db.companion or COMPANION.point
+    if db and not db.companionAt and frame:GetLeft() and frame:GetTop() then
+        db.companionAt = { math.floor(frame:GetLeft() + offset[1] + 0.5), math.floor(frame:GetTop() + offset[2] + 0.5) }
+        db.companion = nil
+    end
+    if db and db.companionAt then
+        companion:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", db.companionAt[1] + companion.walkX - companion.margin,
+            db.companionAt[2] - companion.margin)
+    else
+        companion:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", offset[1] + companion.walkX - companion.margin,
+            offset[2] - companion.margin)
+    end
 end
 PlaceCompanion()
 
@@ -1163,7 +1185,7 @@ local function Cheer()
     After(scene, 2, StopIdle)
 end
 
--- A left drag moves the companion; it keeps its place relative to the window.
+-- A left drag moves the companion anywhere on the screen.
 companion:SetMovable(true)
 companion:SetClampedToScreen(true)
 companion:EnableMouse(true)
@@ -1192,10 +1214,80 @@ end)
 companion:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     self.dragging = false
-    db.companion = { math.floor(self:GetLeft() + self.margin - frame:GetLeft() + 0.5),
-                     math.floor(self:GetBottom() + self.margin - frame:GetTop() + 0.5) }
+    db.companionAt = { math.floor(self:GetLeft() + self.margin + 0.5), math.floor(self:GetBottom() + self.margin + 0.5) }
+    db.companion = nil
     PlaceCompanion()
 end)
+
+-- Wander (reward at 10000): every COMPANION.wander.delay seconds the companion walks to a new spot,
+-- in any direction (diagonals too) but facing left or right only, as in the other scenes, kept on
+-- the screen. Its saved place (db.companionAt) follows it step by step, so wherever it stops is its
+-- new place, even when the walk is cut short (a roar, a drag). It is a scene, so no idle scene
+-- starts meanwhile; a scene already playing delays it by `retry` seconds. In a block: Lua's limit
+-- of 200 local variables (see the addon's CLAUDE.md).
+do
+    local set = COMPANION.wander
+
+    -- A random spot `min` to `distance` pixels from `point` (db.companionAt) whose COMPANION.size
+    -- square is on the screen, or nil after 10 misses.
+    local function Target(point)
+        local width, height = UIParent:GetWidth(), UIParent:GetHeight()
+        for _ = 1, 10 do
+            local angle = math.random() * 2 * math.pi
+            local length = set.min + math.random() * (set.distance - set.min)
+            local x, y = point[1] + math.cos(angle) * length, point[2] + math.sin(angle) * length
+            if x >= 0 and x + COMPANION.size <= width and y >= 0 and y + COMPANION.size <= height then
+                return x, y
+            end
+        end
+    end
+
+    -- Starts the walk now (also the dev command `wander`); false when no spot was found.
+    function companion.Wander()
+        PlaceCompanion() -- makes db.companionAt if there is none yet
+        local start = db.companionAt
+        local goalX, goalY
+        if start then
+            goalX, goalY = Target(start)
+        end
+        if not goalX then
+            return false
+        end
+        StopIdle()
+        companion.scene = {}
+        local fromX, fromY = start[1], start[2]
+        local dx, dy = goalX - fromX, goalY - fromY
+        local length, done = math.sqrt(dx * dx + dy * dy), 0
+        local point = { fromX, fromY }
+        db.companionAt = point
+        Pose(companion, dx > 0 and RUN.facingRight or -RUN.facingRight, PickAnim(companion, set.anims))
+        companion:SetScript("OnUpdate", function(self, elapsed)
+            done = math.min(done + set.speed * elapsed, length)
+            if done >= length then
+                point[1], point[2] = math.floor(goalX + 0.5), math.floor(goalY + 0.5)
+                StopIdle()
+                return
+            end
+            point[1], point[2] = fromX + dx * done / length, fromY + dy * done / length
+            PlaceCompanion()
+        end)
+        return true
+    end
+
+    local function Schedule(seconds)
+        C_Timer.After(seconds or math.random(set.delay[1], set.delay[2]), function()
+            if not (db and companion:IsVisible() and Unlocked("wander")) then
+                Schedule()
+            elseif companion.scene or companion.dragging then
+                Schedule(set.retry)
+            else
+                companion.Wander()
+                Schedule()
+            end
+        end)
+    end
+    Schedule()
+end
 
 local function Flash(blinkKills)
     flash.anim:Stop()
@@ -1278,9 +1370,9 @@ local function ApplyTheme(style)
     SetFall(theme and not db.hidden.fall and theme.fall or nil)
 end
 
--- Reward visuals that do not depend on a run: companion, statuette, head, line.
+-- Reward visuals on the window that do not depend on a run: statuette, head, line. The companion
+-- is not on the window: Refresh shows it even while the window is hidden.
 local function ApplyRewards()
-    ShowModel(companion, Shows("companion"))
     ShowModel(statue, Shows("statue"))
     statue.glow:SetShown(Shows("statue"))
     -- The Hell Bovine takes the head's place, so hiding the head hides it too.
@@ -1364,6 +1456,10 @@ Refresh = function()
     lastRep = rep
     options.Sync() -- a reward may have unlocked while the options window is open
     SHOP.Sync()    -- the shop button, and the balance while the shop is open
+    if not db.companionAt then
+        PlaceCompanion() -- gives it its own place once the window has one
+    end
+    ShowModel(companion, Shows("companion"))
     if not frame:IsShown() then
         return
     end
@@ -2394,7 +2490,7 @@ SlashCmdList[SLASH_KEY] = function(input)
         Print("Diplomat rank set to " .. db.diplo .. " (+" .. db.diplo * 2 .. "% rep).")
         Refresh()
     elseif cmd == "reset" then
-        db.point, db.width, db.companion = nil, nil, nil
+        db.point, db.width, db.companion, db.companionAt = nil, nil, nil, nil
         PlaceFrame()
         PlaceCompanion()
         SetShown(true)
@@ -2443,6 +2539,12 @@ SlashCmdList[SLASH_KEY] = function(input)
         SetShown(true)
         if companion:IsShown() then
             StartIdle(arg)
+        end
+    elseif DEV_MODE and cmd == "wander" then
+        -- The companion walks to a new spot now, even before the wander is unlocked.
+        SetShown(true)
+        if companion:IsShown() and not companion.Wander() then
+            Print("no spot on the screen for the companion to wander to.")
         end
     elseif DEV_MODE and cmd == "flag" and arg:match("^%S+%s+%S+%s+%S+$") then
         -- Session only: the pole's foot (x, y from the model's center) and when it shows (seconds),

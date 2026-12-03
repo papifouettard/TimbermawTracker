@@ -44,12 +44,13 @@ across all your characters. Virtual kills unlock cosmetic rewards:
 | 10 | Paw prints behind the running furbolg |
 | 25 | Golden furbolgs (1 in 6, with a sound when one pops up), worth 10 virtual kills |
 | 50 | A furbolg head |
-| 100 | A furbolg companion on the window, roaring on every Timbermaw gain (drag it to move it) |
+| 100 | A furbolg companion that lives on your screen, even with the window hidden, roaring on every Timbermaw gain (drag it anywhere) |
 | 200 | The Felwood theme with falling leaves and furbolg swarms: now and then, about sixty furbolgs rush across the whole screen for 10 seconds |
 | 500 | Furbolg sounds |
 | 1000 | The Winterspring theme with falling snow and giant furbolgs: a furbolg as big as the window rises in front of it, and each click hits harder than the last |
 | 2000 | A golden statuette. The companion comes to life: it walks around, takes naps and waves a Timbermaw flag |
 | 5000 | An upgrade shop, where virtual kills are spent |
+| 10000 | The companion goes exploring: every 1 to 3 minutes it walks off to a new spot nearby, and stays there |
 
 Each milestone also gives a title, shown before the virtual kills line. Every reward can be
 hidden in the options window, and the pops can be turned off.

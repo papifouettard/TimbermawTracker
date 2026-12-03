@@ -7,6 +7,10 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.1.0 (2026-12-03, released at the user's request; no in-game test was reported): the
+  companion's crown removed, the upgrade shop at 5000 (combo counter, owned items hidden, scroll
+  list), a title at every milestone (title-only milestones up to 500M), short virtual kills
+  numbers (12.57k, 1M, 1B, 1T), the secret moved to 1B.
 - Version 2.0.1 (2026-12-03, tested in game by the user): internal refactor only, constants and
   UI state grouped in tables (188 to 135 top-level locals), no change players see; README and
   LICENSE now ship in the zip.

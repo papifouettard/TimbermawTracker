@@ -431,6 +431,19 @@ it is here.
   Themes (`THEMES`, `db.theme`) are optional and replace only the background color, so the
   standing styles stay the default (`ApplyTheme` runs after `ApplyStyle` on every refresh).
   `ApplyRewards` shows the reward visuals and the virtual kills line (`virtualText`).
+- Quartermasters window (2026-12-04, the user's request, untested in game): a "Quartermasters"
+  button (`UIPanelButtonTemplate`, `options.quartermasters`) centered under the window, below the
+  sprig (user's pick over an icon; the combo line moved under it), toggles a window listing every
+  item of `QUARTERMASTERS` (constants at the top: faction, vendor, items with `at` the standing and
+  `id`) under its faction: unlocked by the player's standing in white with the standing in green,
+  the rest greyed (user's pick over unlocked only); hover shows the item tooltip. A fixed list
+  (user's pick over reading the vendor's stock in game). Timbermaw: Meilosh's 14 recipes (zockify,
+  IDs from foreverdb.net); Gorn One Eye's Furbolg Medicine Pouch and Totem (zockify only, not in
+  client data) and Defender of the Timbermaw (a quest reward) are left out. Barkskin Burrow ("Peau
+  d'écorce", the user's second faction; the user first said Blackmaw, which gives Timbermaw
+  reputation): Dala Fairmaw's 10 items from three guides, no item IDs (names in English, a question
+  mark icon), faction ID 2747 (read in game by the user, 2026-12-04). `GetCurrentRep(factionId)` takes the faction since then. The
+  shop's scroll list became `options.NewScrollList`, shared by both windows.
 - Slash commands `/grume` and `/timbermaw`: no argument toggles the window; `cap`, `diplo`,
   `rewards`, `options`, `shop`, `pop [on|off]`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
   (shows a standing's style and flashes), `furbolg [golden|swarm|goldswarm|giant]` (a run, a swarm or a giant now, even before it is unlocked), `idle walk|float|swim|emote|sleep|flag` (that

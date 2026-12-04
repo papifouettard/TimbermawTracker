@@ -33,6 +33,50 @@ local CAPS = { honored = 6, revered = 7 }
 local STANDING_KEYS = { neutral = 4, friendly = 5, honored = 6, revered = 7, exalted = 8 }
 local STANDING_FALLBACK = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
 
+-- What the furbolg quartermasters sell, with the standing each item needs (`at`: 5 Friendly ...
+-- 8 Exalted), listed by the quartermasters window (user's request, 2026-12-04). Unconfirmed in
+-- game. Timbermaw Hold: Meilosh's stock per zockify.com, item IDs from foreverdb.net (client data,
+-- build 71139). Barkskin Burrow (new in WoW Forever): Dala Fairmaw's stock per zockify.com,
+-- wow-pro.com and wowhandbook.com, which give no item IDs (foreverdb.net lists no item needing that
+-- standing at all); faction ID 2747 read in game by the user. A nil `faction` shows the standing
+-- as unknown.
+local QUARTERMASTERS = {
+    {
+        faction = FACTION_ID, name = "Timbermaw Hold", vendor = "Meilosh, Felwood",
+        items = {
+            { at = 5, id = 13484, name = "Recipe: Transmute Earth to Water" },
+            { at = 5, id = 22392, name = "Formula: Enchant 2H Weapon - Agility" },
+            { at = 5, id = 20253, name = "Pattern: Warbear Harness" },
+            { at = 5, id = 20254, name = "Pattern: Warbear Woolies" },
+            { at = 6, id = 19445, name = "Formula: Enchant Weapon - Agility" },
+            { at = 6, id = 19202, name = "Pattern: Heavy Timbermaw Belt" },
+            { at = 6, id = 19326, name = "Pattern: Might of the Timbermaw" },
+            { at = 6, id = 19215, name = "Pattern: Wisdom of the Timbermaw" },
+            { at = 7, id = 228982, name = "Formula: Enchant Shield - Law of Nature" },
+            { at = 7, id = 19218, name = "Pattern: Mantle of the Timbermaw" },
+            { at = 7, id = 251470, name = "Plans: Bagh Nakh" },
+            { at = 7, id = 251469, name = "Plans: Stormcarver" },
+            { at = 7, id = 19204, name = "Pattern: Heavy Timbermaw Boots" },
+            { at = 7, id = 19327, name = "Pattern: Timbermaw Brawlers" },
+        },
+    },
+    {
+        faction = 2747, name = "Barkskin Burrow", vendor = "Dala Fairmaw, Mount Hyjal",
+        items = {
+            { at = 5, name = "Recipe: Sweetpaw Jam" },
+            { at = 6, name = "Barkskin Satchel" },
+            { at = 6, name = "Pattern: Mooncloth Reagent Bag" },
+            { at = 6, name = "Formula: Enchant Gloves - Lotus Claw" },
+            { at = 7, name = "Barkskin Baubles" },
+            { at = 7, name = "Burrow Barricade" },
+            { at = 7, name = "Bear Poking Stick" },
+            { at = 7, name = "Wisepaw Totem" },
+            { at = 8, name = "Defender of the Barkskin" },
+            { at = 8, name = "Recipe: Alchemist's Stone" },
+        },
+    },
+}
+
 -- Window style per standing: anything below Friendly uses the Neutral one.
 local TOOLTIP_BORDER = "Interface\\Tooltips\\UI-Tooltip-Border"
 local DIALOG_BORDER = "Interface\\DialogFrame\\UI-DialogBox-Border"
@@ -702,15 +746,19 @@ local function DescribeRep(rep)
     return string.format("%s %s / %s", StandingName(id), Format(earned), Format(size))
 end
 
-local function GetCurrentRep()
+-- Absolute reputation with a faction, nil when the client does not know it (or no ID is given).
+local function GetCurrentRep(factionId)
+    if not factionId then
+        return nil
+    end
     if C_Reputation and C_Reputation.GetFactionDataByID then
-        local data = C_Reputation.GetFactionDataByID(FACTION_ID)
+        local data = C_Reputation.GetFactionDataByID(factionId)
         if data and data.name then
             return data.currentStanding
         end
     end
     if GetFactionInfoByID then
-        local name, _, _, _, _, barValue = GetFactionInfoByID(FACTION_ID)
+        local name, _, _, _, _, barValue = GetFactionInfoByID(factionId)
         if name then
             return barValue
         end
@@ -718,8 +766,9 @@ local function GetCurrentRep()
     return nil
 end
 
+-- An item's icon in a text; a question mark when the item or its ID is not known.
 local function IconTag(itemId)
-    return "|T" .. (GetIcon(itemId) or "Interface\\Icons\\INV_Misc_QuestionMark") .. ":14:14|t"
+    return "|T" .. (itemId and GetIcon(itemId) or "Interface\\Icons\\INV_Misc_QuestionMark") .. ":14:14|t"
 end
 
 local function Title(style)
@@ -1742,7 +1791,7 @@ Refresh = function()
     if not db then
         return
     end
-    local rep = GetCurrentRep()
+    local rep = GetCurrentRep(FACTION_ID)
     if rep and lastRep and rep > lastRep then
         Flash(lastRep < THRESHOLDS[CAPS[db.cap]])
         Cheer()
@@ -3209,6 +3258,55 @@ function options.NewWindow(name, width, title)
     return window
 end
 
+-- A scrolling list filling a dialog between `top` and `bottom` (pixels from its edges), with the
+-- dialog's height already set. Rows go on the returned frame; list.Fit(height) gives it the height
+-- of its rows. A scroll frame (it clips its child) moved by the mouse wheel (`step` pixels a
+-- notch) and a plain slider on the right, shown only when rows are out of view, so no scroll
+-- template of the client is needed. Used by the shop and the quartermasters window.
+function options.NewScrollList(window, top, bottom, step)
+    local scroll = CreateFrame("ScrollFrame", nil, window)
+    scroll:SetPoint("TOPLEFT", 12, -top)
+    scroll:SetPoint("BOTTOMRIGHT", -30, bottom)
+    local list = CreateFrame("Frame", nil, scroll)
+    list:SetSize(window:GetWidth() - 42, 1)
+    scroll:SetScrollChild(list)
+
+    local bar = CreateFrame("Slider", nil, window, BackdropTemplateMixin and "BackdropTemplate")
+    bar:SetPoint("TOPRIGHT", -12, -top)
+    bar:SetPoint("BOTTOMRIGHT", -12, bottom)
+    bar:SetWidth(16)
+    bar:SetOrientation("VERTICAL")
+    bar:SetBackdrop({
+        bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
+        edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+        tile = true, tileSize = 8, edgeSize = 8,
+        insets = { left = 3, right = 3, top = 6, bottom = 6 },
+    })
+    bar:SetThumbTexture("Interface\\Buttons\\UI-ScrollBar-Knob")
+    bar:GetThumbTexture():SetSize(16, 24)
+    bar:GetThumbTexture():SetTexCoord(0.2, 0.8, 0.125, 0.875)
+    bar:SetMinMaxValues(0, 0)
+    bar:SetValueStep(1)
+    bar:SetValue(0)
+    bar:SetScript("OnValueChanged", function(_, value)
+        scroll:SetVerticalScroll(value)
+    end)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(_, delta)
+        bar:SetValue(bar:GetValue() - delta * step)
+    end)
+
+    function list.Fit(height)
+        list:SetHeight(height)
+        -- Setting the range keeps the position inside it.
+        local range = math.max(height - (window:GetHeight() - top - bottom), 0)
+        bar:SetMinMaxValues(0, range)
+        bar:SetShown(range > 0)
+        scroll:SetVerticalScroll(math.min(bar:GetValue(), range))
+    end
+    return list
+end
+
 do
     local window = options.NewWindow("Options", 400, "Timbermaw Tracker")
     options.window = window
@@ -3402,6 +3500,101 @@ do
     gear:SetScript("OnLeave", GameTooltip_Hide)
 end
 
+-- Quartermasters window -----------------------------------------------------
+-- Opened by the "Quartermasters" button centered under the main window (user's request,
+-- 2026-12-04): every item of QUARTERMASTERS under its faction, with the standing it needs; the
+-- ones the player's standing already unlocks in white, the others greyed (user's choice). Hovering
+-- an item shows its tooltip. Rows, sizes and colors are the assistant's choice.
+do
+    local ROW, HEADER, GAP, SHOWN, TOP, BOTTOM, WIDTH = 18, 22, 10, 16, 44, 14, 400
+    local window = options.NewWindow("Quartermasters", WIDTH, "Furbolg Quartermasters")
+    window:SetHeight(TOP + SHOWN * ROW + BOTTOM)
+    local list = options.NewScrollList(window, TOP, BOTTOM, ROW)
+    local GetName = C_Item and C_Item.GetItemNameByID or function(id) return (GetItemInfo(id)) end
+
+    -- Rows are laid out once (the lists do not change); SyncWindow sets their texts and colors.
+    local headers, rows, y = {}, {}, 0
+    local function NewRow(height)
+        local row = CreateFrame("Frame", nil, list)
+        row:SetSize(WIDTH - 42, height)
+        row:SetPoint("TOPLEFT", 0, -y)
+        row.left = row:CreateFontString(nil, "OVERLAY", height == HEADER and "GameFontNormal" or "GameFontHighlightSmall")
+        row.left:SetPoint("LEFT", 6, 0)
+        row.right = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.right:SetPoint("RIGHT", -4, 0)
+        y = y + height
+        return row
+    end
+    for i, quartermaster in ipairs(QUARTERMASTERS) do
+        if i > 1 then
+            y = y + GAP
+        end
+        local header = NewRow(HEADER)
+        header.quartermaster = quartermaster
+        headers[#headers + 1] = header
+        for _, item in ipairs(quartermaster.items) do
+            local row = NewRow(ROW)
+            row.quartermaster, row.item = quartermaster, item
+            row:EnableMouse(true)
+            row:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                if item.id then
+                    GameTooltip:SetItemByID(item.id)
+                else
+                    GameTooltip:SetText(item.name)
+                end
+                GameTooltip:AddLine("Sold by " .. quartermaster.vendor .. " from " .. StandingName(item.at) .. ".", 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            row:SetScript("OnLeave", GameTooltip_Hide)
+            rows[#rows + 1] = row
+        end
+    end
+
+    -- The standing with a quartermaster's faction, nil when unknown.
+    local function Standing(quartermaster)
+        local rep = GetCurrentRep(quartermaster.faction)
+        return rep and StandingOf(rep)
+    end
+
+    local function SyncWindow()
+        for _, header in ipairs(headers) do
+            local standing = Standing(header.quartermaster)
+            header.left:SetText(header.quartermaster.name .. "  |cff808080" .. header.quartermaster.vendor .. "|r")
+            header.right:SetText(standing and StandingName(standing) or "|cff808080standing unknown|r")
+        end
+        for _, row in ipairs(rows) do
+            local standing = Standing(row.quartermaster)
+            local unlocked = standing ~= nil and standing >= row.item.at
+            -- The client's (localized) item name once it has it, else the English one.
+            local name = row.item.id and GetName(row.item.id) or row.item.name
+            row.left:SetText(IconTag(row.item.id) .. " " .. name)
+            row.right:SetText(StandingName(row.item.at))
+            row.left:SetFontObject(unlocked and GameFontHighlightSmall or GameFontDisableSmall)
+            row.right:SetTextColor(unlocked and 0.12 or 0.5, unlocked and 1 or 0.5, unlocked and 0 or 0.5)
+        end
+        list.Fit(y)
+    end
+    window:SetScript("OnShow", SyncWindow)
+    -- Item names and icons come from the server the first time: show them once they arrive.
+    window:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+    window:SetScript("OnEvent", function(self)
+        if self:IsShown() then
+            SyncWindow()
+        end
+    end)
+
+    local button = CreateFrame("Button", nil, decor, "UIPanelButtonTemplate")
+    options.quartermasters = button -- the combo line sits under it
+    button:SetSize(120, 20)
+    button:SetFrameLevel(decor:GetFrameLevel() + 5)
+    button:SetPoint("TOP", frame, "BOTTOM", 0, -18) -- under the sprig
+    button:SetText("Quartermasters")
+    button:SetScript("OnClick", function()
+        window:SetShown(not window:IsShown())
+    end)
+end
+
 -- Shop window ---------------------------------------------------------------
 -- Opened by /grume shop or the coin button left of the gear, both from the shop reward on. One row
 -- per SHOP item: name and level, what it does now and at the next level, and a Buy button with the
@@ -3481,39 +3674,8 @@ do
     owned.label:SetPoint("LEFT", owned, "RIGHT", 2, 0)
     owned.label:SetText("Show owned items")
 
-    -- The list: a scroll frame (it clips its child) moved by a plain slider, so no scroll template
-    -- of the client is needed. Rows are laid out again on every sync, owned ones left out.
-    local scroll = CreateFrame("ScrollFrame", nil, window)
-    scroll:SetPoint("TOPLEFT", 12, -TOP)
-    scroll:SetPoint("BOTTOMRIGHT", -30, BOTTOM)
-    local list = CreateFrame("Frame", nil, scroll)
-    list:SetSize(WIDTH - 42, 1)
-    scroll:SetScrollChild(list)
-
-    local bar = CreateFrame("Slider", nil, window, BackdropTemplateMixin and "BackdropTemplate")
-    bar:SetPoint("TOPRIGHT", -12, -TOP)
-    bar:SetPoint("BOTTOMRIGHT", -12, BOTTOM)
-    bar:SetWidth(16)
-    bar:SetOrientation("VERTICAL")
-    bar:SetBackdrop({
-        bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
-        edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
-        tile = true, tileSize = 8, edgeSize = 8,
-        insets = { left = 3, right = 3, top = 6, bottom = 6 },
-    })
-    bar:SetThumbTexture("Interface\\Buttons\\UI-ScrollBar-Knob")
-    bar:GetThumbTexture():SetSize(16, 24)
-    bar:GetThumbTexture():SetTexCoord(0.2, 0.8, 0.125, 0.875)
-    bar:SetMinMaxValues(0, 0)
-    bar:SetValueStep(1)
-    bar:SetValue(0)
-    bar:SetScript("OnValueChanged", function(_, value)
-        scroll:SetVerticalScroll(value)
-    end)
-    scroll:EnableMouseWheel(true)
-    scroll:SetScript("OnMouseWheel", function(_, delta)
-        bar:SetValue(bar:GetValue() - delta * ROW)
-    end)
+    -- Rows are laid out again on every sync, owned ones left out.
+    local list = options.NewScrollList(window, TOP, BOTTOM, ROW)
 
     local empty = list:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     empty:SetPoint("TOP", 0, -20)
@@ -3611,12 +3773,7 @@ do
             end
         end
         empty:SetShown(shown == 0)
-        list:SetHeight(math.max(top, ROW))
-        -- Setting the range keeps the position inside it; the bar shows only when rows are hidden.
-        local range = math.max(top - SHOWN * ROW, 0)
-        bar:SetMinMaxValues(0, range)
-        bar:SetShown(range > 0)
-        scroll:SetVerticalScroll(math.min(bar:GetValue(), range))
+        list.Fit(math.max(top, ROW))
     end
     window:SetScript("OnShow", SyncWindow)
 
@@ -3647,11 +3804,12 @@ do
     button:SetScript("OnClick", SHOP.Toggle)
 
     -- "Combo: xN" centered under the window while a combo multiplier applies (the user's wish,
-    -- 2026-12-03), shimmering: its color sways between gold and pale yellow, its alpha breathes, and
-    -- a sparkle turns behind it. Placement and look are the assistant's choice.
+    -- 2026-12-03), below the Quartermasters button since 2026-12-04, shimmering: its color sways
+    -- between gold and pale yellow, its alpha breathes, and a sparkle turns behind it. Placement
+    -- and look are the assistant's choice.
     local combo = CreateFrame("Frame", nil, decor)
     combo:SetSize(1, 1)
-    combo:SetPoint("TOP", frame, "BOTTOM", 0, -6)
+    combo:SetPoint("TOP", options.quartermasters, "BOTTOM", 0, -6)
     combo.text = combo:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     combo.text:SetPoint("TOP")
     combo.glint = combo:CreateTexture(nil, "ARTWORK")

@@ -26,6 +26,10 @@ A small window, movable and resizable, with:
   reputation cap included.
 - **Feathers or beads still needed** for Exalted.
 
+The **Quartermasters** button under the window lists what the furbolg quartermasters sell, Meilosh
+for Timbermaw Hold and Dala Fairmaw for Barkskin Burrow, with the standing each item needs: what
+your standing already unlocks in white, the rest greyed. Hover an item for its tooltip.
+
 The window shimmers on every Timbermaw gain, and the kills line blinks when it goes down. It gets
 more ornate as you climb: a green border at Friendly, laurels at Honored, a silver dragon at
 Revered and a gold one at Exalted.

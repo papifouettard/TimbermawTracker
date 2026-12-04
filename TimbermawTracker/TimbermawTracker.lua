@@ -57,6 +57,9 @@ local TEXTURES = {
     laurel = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Laurel",
     sprig = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Sprig",
     leaf = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Leaf", -- tools/make-sprites.ps1
+    feather = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Feather", -- tools/make-sprites.ps1
+    bead = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Bead", -- tools/make-sprites.ps1
+    coin = "Interface\\MoneyFrame\\UI-GoldIcon",
     sparkle = "Interface\\Cooldown\\star4",
 }
 -- Dragon taken from the game's own target frame (silver = rare, gold = elite). The crop keeps the
@@ -300,10 +303,63 @@ local SHOP = {
           prices = { 10000000 }, values = { 0, 1 }, unlocks = { "upgrades" } },
         { key = "best", name = "Best Friend", text = "The companion rushes at furbolgs 1.5 times as far away again, 1.75 times as fast again.",
           prices = { 10000000000 }, values = { 1, 2 }, requires = "associate", unlocks = { "secret" } },
+
+        -- Cosmetics (the user's list, names and prices, 2026-12-04): bought once, then used or not
+        -- from their own row (Use / In use), one per `look` at a time; `theme` ones are THEMES keys
+        -- and set db.theme. Tiers are the milestones: none (from the shop on), `upgrades` (1M),
+        -- `secret` (1B). The rest of each entry is what SHOP.Look gives the code that draws it.
+        -- Paw prints (`color`, or `rainbow`: each print the next hue), behind golden runners too.
+        { key = "pawEmber", look = "paws", name = "Ember Paws", text = "Paw prints glow like embers.",
+          prices = { 50000 }, color = { 1, 0.4, 0.08 } },
+        { key = "pawFrost", look = "paws", name = "Frost Paws", text = "Icy blue paw prints.",
+          prices = { 150000 }, color = { 0.55, 0.85, 1 } },
+        { key = "pawShadow", look = "paws", name = "Shadow Paws", text = "Paw prints dark as shadow.",
+          prices = { 20000000 }, unlocks = { "upgrades" }, color = { 0.3, 0.1, 0.45 } },
+        { key = "pawRainbow", look = "paws", name = "Rainbow Paws", text = "Every paw print a new color.",
+          prices = { 5000000000 }, unlocks = { "secret" }, rainbow = true },
+        -- Catch bursts: `count` bits of `texture`, tinted with one of `colors`, `size` pixels,
+        -- flying out of every furbolg caught (each a 100k item: the user's choice).
+        { key = "burstFeathers", look = "burst", name = "Feather Burst", text = "A catch scatters Deadwood feathers.",
+          prices = { 100000 }, texture = TEXTURES.feather, count = 8, size = { 12, 18 },
+          colors = { { 0.95, 0.93, 0.85 }, { 0.75, 0.22, 0.12 }, { 0.25, 0.22, 0.2 } } },
+        { key = "burstBeads", look = "burst", name = "Bead Burst", text = "A catch scatters Winterfall spirit beads.",
+          prices = { 100000 }, texture = TEXTURES.bead, count = 10, size = { 6, 9 },
+          colors = { { 0.35, 0.6, 1 }, { 0.4, 0.95, 0.85 }, { 0.85, 0.95, 1 } } },
+        { key = "burstCoins", look = "burst", name = "Coin Burst", text = "A catch scatters gold coins.",
+          prices = { 100000 }, texture = TEXTURES.coin, count = 8, size = { 9, 12 }, colors = { { 1, 1, 1 } } },
+        -- "Combo: xN" styles: its color sways between `colors` (or runs through the hues with
+        -- `rainbow`); `wavy`: its letters ride a wave.
+        { key = "comboFire", look = "combo", name = "Fire Combo", text = "The combo counter burns.",
+          prices = { 100000 }, colors = { { 1, 0.2, 0 }, { 1, 0.8, 0.15 } } },
+        { key = "comboFrost", look = "combo", name = "Frost Combo", text = "The combo counter turns to ice.",
+          prices = { 40000000 }, unlocks = { "upgrades" }, colors = { { 0.35, 0.65, 1 }, { 0.9, 0.97, 1 } } },
+        { key = "comboGold", look = "combo", name = "Wavy Gold Combo", text = "The combo counter's golden letters ride a wave.",
+          prices = { 150000000 }, unlocks = { "upgrades" }, colors = { { 1, 0.7, 0.05 }, { 1, 0.95, 0.55 } }, wavy = true },
+        { key = "comboRainbow", look = "combo", name = "Wavy Rainbow Combo", text = "The combo counter's letters ride a wave in every color.",
+          prices = { 20000000000 }, unlocks = { "secret" }, rainbow = true, wavy = true },
+        -- Companion furs: another furbolg NPC as the companion (`npc`). Neither ID is checked in
+        -- game yet: the dev command `fur <npc>` tries one on the companion.
+        { key = "furWinterfall", look = "fur", name = "Winterfall Fur", text = "Your companion in a white Winterfall fur.",
+          prices = { 500000 }, npc = 7440 },     -- Winterfall Den Watcher
+        { key = "furDeadwood", look = "fur", name = "Dark Deadwood Fur", text = "Your companion in a dark Deadwood fur.",
+          prices = { 500000000 }, unlocks = { "upgrades" }, npc = 7158 }, -- Deadwood Shaman
+        -- Gold body over whichever fur is on (the user's rule).
+        { key = "goldenCompanion", look = "golden", name = "Golden Companion", text = "Your companion turns to gold, whatever its fur.",
+          prices = { 50000000000 }, unlocks = { "secret" } },
+        { key = "azshara", look = "theme", name = "Azshara Theme", text = "A window theme with falling autumn leaves.",
+          prices = { 5000000 }, unlocks = { "upgrades" } },
+        { key = "moonglade", look = "theme", name = "Moonglade Theme", text = "A night window theme with fireflies.",
+          prices = { 10000000000 }, unlocks = { "secret" } },
     },
+    -- The combo counter's colors without a combo style.
+    comboColors = { { 1, 0.82, 0.2 }, { 1, 1, 0.9 } },
 }
 for _, item in ipairs(SHOP.items) do
     SHOP.items[item.key] = item
+    if item.look then
+        item.values = { 0, 1 }
+        item.Describe = function(v) return v == 1 and "owned" or "not owned" end
+    end
 end
 -- Sound kit IDs (Wowhead's "Sounds" tab of an NPC lists them; check with /run PlaySound(id)).
 local SOUNDS = {
@@ -370,13 +426,23 @@ local THEMES = {
     winterspring = { bg = { 0.06, 0.09, 0.16 },
                      fall = { texture = TEXTURES.sparkle, blend = "ADD", alpha = 0.5, size = { 6, 12 }, spin = 0,
                               sway = 4, colors = { { 0.8, 0.9, 1 } } } },
+    -- Shop themes (cosmetics, see SHOP). Moonglade's fireflies `rise` slowly (`speed` times the
+    -- usual) and `blink`.
+    azshara = { bg = { 0.12, 0.04, 0.05 }, light = { 1, 0.45, 0.2 },
+                fall = { texture = TEXTURES.leaf, blend = "BLEND", alpha = 0.85, size = { 9, 15 }, spin = 1.5,
+                         sway = 10, colors = { { 0.85, 0.25, 0.1 }, { 0.95, 0.5, 0.12 }, { 0.9, 0.72, 0.2 } } } },
+    moonglade = { bg = { 0.02, 0.03, 0.1 }, light = { 0.55, 0.65, 1 },
+                  fall = { texture = TEXTURES.sparkle, blend = "ADD", alpha = 0.8, size = { 5, 9 }, spin = 0,
+                           sway = 14, rise = true, blink = true, speed = 0.5,
+                           colors = { { 0.75, 1, 0.4 }, { 0.5, 1, 0.75 }, { 0.9, 1, 0.6 } } } },
 }
 local PARTICLES = 12
 
 -- hidden: reward visuals (TOGGLES keys) and "fall" (theme particles) turned off in the options.
 -- spent, shop: virtual kills spent and item levels bought in the shop (see SHOP).
+-- looks: the cosmetic in use per `look` (an item key), but for themes, which use `theme`.
 local DEFAULTS = { cap = "revered", diplo = 0, shown = true, virtualKills = 0, pop = true, hidden = {},
-                   spent = 0, shop = {} }
+                   spent = 0, shop = {}, looks = {} }
 
 local GetCount = (C_Item and C_Item.GetItemCount) or GetItemCount
 local GetIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
@@ -501,6 +567,63 @@ end
 function SHOP.Miss()
     SHOP.streak = 0
     SHOP.ShowCombo()
+end
+
+-- The cosmetic item in use for a `look` (paws, burst, combo, fur, golden), or nil. One that is
+-- not owned (any more, after the dev shop reset) does not count.
+function SHOP.Look(look)
+    local key = db.looks[look]
+    return key and (db.shop[key] or 0) > 0 and SHOP.items[key] or nil
+end
+
+function SHOP.Owns(key)
+    return (db.shop[key] or 0) > 0
+end
+
+-- At least one cosmetic item of that look is owned.
+function SHOP.OwnsLook(look)
+    for _, item in ipairs(SHOP.items) do
+        if item.look == look and SHOP.Owns(item.key) then
+            return true
+        end
+    end
+    return false
+end
+
+function SHOP.InUse(item)
+    if item.look == "theme" then
+        return db.theme == item.key
+    end
+    return db.looks[item.look] == item.key
+end
+
+-- A THEMES key the player may use: its reward reached, or bought in the shop.
+function SHOP.ThemeOwned(key)
+    if not THEMES[key] then
+        return false
+    end
+    if REWARD_AT[key] then
+        return Unlocked(key)
+    end
+    return (db.shop[key] or 0) > 0
+end
+
+-- Full color of a hue (0 to 1, wrapping): red, yellow, green, cyan, blue, magenta.
+function SHOP.Hue(h)
+    h = (h % 1) * 6
+    local x = 1 - math.abs(h % 2 - 1)
+    if h < 1 then
+        return 1, x, 0
+    elseif h < 2 then
+        return x, 1, 0
+    elseif h < 3 then
+        return 0, 1, x
+    elseif h < 4 then
+        return 0, x, 1
+    elseif h < 5 then
+        return x, 0, 1
+    end
+    return 1, 0, x
 end
 
 -- Reward visuals the options window can hide (db.hidden[key] = true), each with the reward that
@@ -1040,6 +1163,26 @@ local function PlaceCompanion()
 end
 PlaceCompanion()
 
+-- Shop cosmetics on the companion, called by Refresh before it is shown: the fur in use (another
+-- furbolg NPC; companion.furTest, set by the dev command `fur`, wins for the session) and the gold
+-- body over it (SetGoldFog, as on golden runners).
+function SHOP.DressCompanion()
+    local fur = SHOP.Look("fur")
+    local npc = companion.furTest or (fur and fur.npc) or nil
+    if npc ~= companion.npc then
+        companion.npc = npc
+        if companion:IsShown() then
+            companion:SetCreature(npc or RUN.npc)
+            ApplyPose(companion)
+        end
+    end
+    local gold = SHOP.Look("golden") ~= nil
+    if gold or companion.gold then
+        SetGoldFog(companion, gold)
+    end
+    companion.gold = gold
+end
+
 -- Idle scene props, on a child frame drawn above the model: "z" letters drifting up from its head
 -- while it sleeps (three staggered loops, companion.snores), and a small Timbermaw flag held out on
 -- its right (companion.flag, waved by companion.flagWave). Kept in a block, stored on the model.
@@ -1179,12 +1322,19 @@ end
 
 fall:SetScript("OnUpdate", function(self, elapsed)
     local width, height = self:GetWidth(), self:GetHeight()
+    local style = fall.style
+    local speed = (style.speed or 1) * (style.rise and -1 or 1)
     for _, particle in ipairs(fall.particles) do
-        particle.y = particle.y + particle.speed * elapsed
+        particle.y = particle.y + particle.speed * speed * elapsed
         if particle.y > 1 then
             particle.x, particle.y = math.random(), 0
+        elseif particle.y < 0 then
+            particle.x, particle.y = math.random(), 1
         end
         particle.phase = particle.phase + elapsed
+        if style.blink then
+            particle:SetAlpha(style.alpha * (0.55 + 0.45 * math.sin(particle.phase * 2.5)))
+        end
         if particle.spin ~= 0 then
             particle.angle = particle.angle + particle.spin * elapsed
             particle:SetRotation(particle.angle)
@@ -1500,7 +1650,7 @@ end
 -- A theme (reward) replaces the standing's background only: border and ornaments stay.
 -- Runs on every refresh, after ApplyStyle, since a new backdrop resets its color.
 local function ApplyTheme(style)
-    local theme = db.theme and Unlocked(db.theme) and THEMES[db.theme]
+    local theme = db.theme and SHOP.ThemeOwned(db.theme) and THEMES[db.theme]
     local bg = theme and theme.bg or style.bg
     frame:SetBackdropColor(bg[1], bg[2], bg[3], 0.85)
     if theme and theme.light then
@@ -1603,6 +1753,7 @@ Refresh = function()
     if not db.companionAt then
         PlaceCompanion() -- gives it its own place once the window has one
     end
+    SHOP.DressCompanion()
     ShowModel(companion, Shows("companion"))
     if not frame:IsShown() then
         return
@@ -1727,8 +1878,14 @@ local function DropPaw(run)
         paw.fade:SetScript("OnFinished", function() paw:Hide() end)
         paws[paws.index] = paw
     end
-    -- Brown prints, gold behind a golden furbolg.
-    if run.golden then
+    -- The shop's paw colors behind every furbolg, golden ones too (the user's wish, 2026-12-04);
+    -- without them, gold behind a golden furbolg and brown behind the others.
+    local look = SHOP.Look("paws")
+    if look and look.rainbow then
+        paw:SetVertexColor(SHOP.Hue(paws.index * 0.06))
+    elseif look then
+        paw:SetVertexColor(unpack(look.color))
+    elseif run.golden then
         paw:SetVertexColor(1, 0.8, 0.2)
     else
         paw:SetVertexColor(0.55, 0.4, 0.25)
@@ -1744,6 +1901,54 @@ local function DropPaw(run)
     paw:Show()
     paw.fade:Stop()
     paw.fade:Play()
+end
+
+-- Catch burst (shop cosmetic): the bits of the burst in use fly out of a caught furbolg's center
+-- (x, y from the screen's bottom left, like the "+1"), turning and fading. A pool of textures on a
+-- layer above the runners, reused oldest first. In a block: Lua's limit of 200 local variables.
+do
+    local layer = CreateFrame("Frame", nil, frame)
+    layer:SetAllPoints()
+    layer:SetFrameLevel(decor:GetFrameLevel() + 6)
+    local pool, index, POOL, TIME = {}, 0, 80, 0.9
+
+    function SHOP.Burst(x, y)
+        local look = SHOP.Look("burst")
+        if not look then
+            return
+        end
+        for n = 1, look.count do
+            index = index % POOL + 1
+            local bit = pool[index]
+            if not bit then
+                bit = layer:CreateTexture(nil, "OVERLAY")
+                bit.anim = bit:CreateAnimationGroup()
+                bit.move = bit.anim:CreateAnimation("Translation")
+                bit.move:SetDuration(TIME)
+                bit.move:SetOrder(1)
+                bit.move:SetSmoothing("OUT")
+                bit.turn = bit.anim:CreateAnimation("Rotation")
+                bit.turn:SetDuration(TIME)
+                bit.turn:SetOrder(1)
+                AddFade(bit.anim, 1, 0, TIME, 1)
+                bit.anim:SetScript("OnFinished", function() bit:Hide() end)
+                pool[index] = bit
+            end
+            bit:SetTexture(look.texture)
+            bit:SetVertexColor(unpack(look.colors[math.random(#look.colors)]))
+            local size = math.random(look.size[1], look.size[2])
+            bit:SetSize(size, size)
+            -- Spread evenly around the circle, with some randomness, 28 to 54 pixels away.
+            local angle, distance = (n + math.random()) / look.count * 2 * math.pi, 28 + math.random() * 26
+            bit.move:SetOffset(math.cos(angle) * distance, math.sin(angle) * distance)
+            bit.turn:SetDegrees((math.random() - 0.5) * 360)
+            bit:ClearAllPoints()
+            bit:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+            bit.anim:Stop()
+            bit:Show()
+            bit.anim:Play()
+        end
+    end
 end
 
 local function RunnerUpdate(runner, elapsed)
@@ -1828,6 +2033,7 @@ local function CatchRunner(runner, button, byCompanion)
     catchText:Show()
     runner.catchAnim:Stop()
     runner.catchAnim:Play()
+    SHOP.Burst(centerX, caught.y + RUN.size / 2)
     AddVirtualKills(amount)
     if caught.onCatch then
         caught.onCatch()
@@ -3008,23 +3214,54 @@ do
     options.window = window
 
     local controls = {} -- each has Sync(), called by options.Sync
-    local y = -44
+    -- Everything in the window, in order: { region, x, dy, height, visible }. Layout (called by
+    -- options.Sync) places what is visible one under the other and fits the window's height to it,
+    -- so rows that show only once something is bought (shop themes, cosmetics) leave no gap.
+    -- visible: nil for always; region: nil for a gap.
+    local entries = {}
 
-    local function Section(text)
-        local label = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        label:SetPoint("TOPLEFT", 18, y)
+    local function Add(region, x, dy, height, visible)
+        entries[#entries + 1] = { region = region, x = x, dy = dy, height = height, visible = visible }
+    end
+
+    local function Layout()
+        local y = -44
+        for _, entry in ipairs(entries) do
+            local shown = not entry.visible or entry.visible()
+            if entry.region then
+                entry.region:SetShown(shown)
+                if shown then
+                    entry.region:ClearAllPoints()
+                    entry.region:SetPoint("TOPLEFT", entry.x, y + entry.dy)
+                end
+            end
+            if shown then
+                y = y - entry.height
+            end
+        end
+        window:SetHeight(-y + 16)
+    end
+
+    -- A heading; small: the heading of a group inside a section.
+    local function Section(text, visible, small)
+        local label = window:CreateFontString(nil, "OVERLAY", small and "GameFontHighlightSmall" or "GameFontNormal")
         label:SetText(text)
-        y = y - 22
+        Add(label, small and 26 or 18, 0, small and 18 or 22, visible)
+    end
+
+    local function Gap(visible)
+        Add(nil, 0, 0, 6, visible)
     end
 
     -- A check or radio button with its own label (the templates' label key differs between
     -- clients). sync(button) sets its state; locked: the reward key that unlocks it, if any.
-    local function Control(template, text, onClick, sync)
+    -- visible: shown only while it returns true (nil: always).
+    local function Control(template, text, onClick, sync, visible)
         local radio = template == "UIRadioButtonTemplate"
         local button = CreateFrame("CheckButton", nil, window, template)
         button:SetSize(radio and 16 or 24, radio and 16 or 24)
-        button:SetPoint("TOPLEFT", radio and 30 or 26, y + (radio and -2 or 2))
-        button.label = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        Add(button, radio and 30 or 26, radio and -2 or 2, radio and 20 or 24, visible)
+        button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         button.label:SetPoint("LEFT", button, "RIGHT", radio and 6 or 2, 0)
         button:SetScript("OnClick", function(self)
             onClick(self:GetChecked() and true or false)
@@ -3038,7 +3275,6 @@ do
             button.label:SetFontObject(enabled and GameFontHighlightSmall or GameFontDisableSmall)
         end
         controls[#controls + 1] = button
-        y = y - (radio and 20 or 24)
     end
 
     -- A control locked until `reward` is unlocked: returns enabled, lockedBy.
@@ -3055,27 +3291,30 @@ do
         return true
     end)
 
-    y = y - 6
+    Gap()
     Section("Window theme")
+    -- The shop themes show only once bought (so the 1B one stays the secret's).
     for _, theme in ipairs({ { text = "None" }, { key = "felwood", text = "Felwood" },
-                             { key = "winterspring", text = "Winterspring" } }) do
+                             { key = "winterspring", text = "Winterspring" },
+                             { key = "azshara", text = "Azshara", shop = true },
+                             { key = "moonglade", text = "Moonglade", shop = true } }) do
         Control("UIRadioButtonTemplate", theme.text, function()
             options.SetTheme(theme.key)
         end, function(button)
-            local current = db.theme and Unlocked(db.theme) and db.theme or nil
+            local current = db.theme and SHOP.ThemeOwned(db.theme) and db.theme or nil
             button:SetChecked(current == theme.key)
-            return Lock(theme.key)
-        end)
+            return Lock(not theme.shop and theme.key or nil)
+        end, theme.shop and function() return SHOP.Owns(theme.key) end or nil)
     end
-    Control("UICheckButtonTemplate", "Falling leaves or snow", function(on)
+    Control("UICheckButtonTemplate", "Falling leaves, snow or fireflies", function(on)
         db.hidden.fall = not on or nil
         Refresh()
     end, function(button)
         button:SetChecked(not db.hidden.fall)
-        return db.theme ~= nil and Unlocked(db.theme) -- only with a theme on
+        return db.theme ~= nil and SHOP.ThemeOwned(db.theme) -- only with a theme on
     end)
 
-    y = y - 6
+    Gap()
     Section("Rewards shown")
     for _, toggle in ipairs(TOGGLES) do
         Control("UICheckButtonTemplate", toggle.text, function(on)
@@ -3087,10 +3326,48 @@ do
         end)
     end
 
-    window:SetHeight(-y + 16)
+    -- Cosmetics bought in the shop (the user's wish, 2026-12-04): per look, "None" and the items
+    -- owned; a look shows once one of its items is owned, the section once any is. Themes are in
+    -- "Window theme" above. The shop's Use buttons do the same.
+    local LOOKS = { { look = "paws", text = "Paw prints" }, { look = "burst", text = "Catch burst" },
+                    { look = "combo", text = "Combo counter" }, { look = "fur", text = "Companion fur" } }
+    local function AnyCosmetic()
+        return SHOP.OwnsLook("paws") or SHOP.OwnsLook("burst") or SHOP.OwnsLook("combo")
+            or SHOP.OwnsLook("fur") or SHOP.OwnsLook("golden")
+    end
+    Gap(AnyCosmetic)
+    Section("Cosmetics", AnyCosmetic)
+    for _, group in ipairs(LOOKS) do
+        local function Owned()
+            return SHOP.OwnsLook(group.look)
+        end
+        Section(group.text, Owned, true)
+        local choices = { { text = "None" } }
+        for _, item in ipairs(SHOP.items) do
+            if item.look == group.look then
+                choices[#choices + 1] = { key = item.key, text = item.name }
+            end
+        end
+        for _, choice in ipairs(choices) do
+            Control("UIRadioButtonTemplate", choice.text, function()
+                SHOP.SetLook(group.look, choice.key)
+            end, function(button)
+                local inUse = SHOP.Look(group.look)
+                button:SetChecked((inUse and inUse.key) == choice.key)
+                return true
+            end, choice.key and function() return SHOP.Owns(choice.key) end or Owned)
+        end
+    end
+    Control("UICheckButtonTemplate", SHOP.items.goldenCompanion.name, function(on)
+        SHOP.SetLook("golden", on and "goldenCompanion" or nil)
+    end, function(button)
+        button:SetChecked(SHOP.Look("golden") ~= nil)
+        return true
+    end, function() return SHOP.Owns("goldenCompanion") end)
 
     options.Sync = function()
         if db and window:IsShown() then
+            Layout()
             for _, control in ipairs(controls) do
                 control.Sync()
             end
@@ -3152,9 +3429,38 @@ function SHOP.Buy(key)
     db.spent = db.spent + price
     db.shop[key] = level + 1
     PlaySound(SOUNDS.catch)
-    Print(item.name .. " level " .. (level + 1) .. " bought for " .. FormatKills(price) .. " virtual kills: "
-        .. item.Describe(SHOP.Value(key)) .. ".")
+    if item.look then
+        -- A cosmetic is put on as soon as it is bought (the assistant's choice).
+        Print(item.name .. " bought for " .. FormatKills(price) .. " virtual kills, and in use.")
+        if not SHOP.InUse(item) then
+            SHOP.Use(key)
+            return
+        end
+    else
+        Print(item.name .. " level " .. (level + 1) .. " bought for " .. FormatKills(price) .. " virtual kills: "
+            .. item.Describe(SHOP.Value(key)) .. ".")
+    end
     Refresh()
+end
+
+-- Puts on the cosmetic `key` for its look (not a theme: see options.SetTheme), nil: none.
+function SHOP.SetLook(look, key)
+    db.looks[look] = key
+    Refresh()
+end
+
+-- Puts an owned cosmetic on, in place of the one of its look, or takes it off when it is on.
+function SHOP.Use(key)
+    local item = SHOP.items[key]
+    if not item.look or (db.shop[key] or 0) == 0 then
+        return
+    end
+    local on = not SHOP.InUse(item)
+    if item.look == "theme" then
+        options.SetTheme(on and key or nil) -- refreshes
+        return
+    end
+    SHOP.SetLook(item.look, on and key or nil)
 end
 
 do
@@ -3213,6 +3519,12 @@ do
     empty:SetPoint("TOP", 0, -20)
     empty:SetText("Everything is bought.")
 
+    -- Cosmetics come after the upgrades, under their own heading. Owned ones stay listed, since
+    -- their row is where they are put on and taken off.
+    local HEADER = 26
+    local header = list:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    header:SetText("Cosmetics")
+
     local rows = {}
     for i, item in ipairs(SHOP.items) do
         local row = CreateFrame("Frame", nil, list)
@@ -3226,11 +3538,20 @@ do
         row.buy = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
         row.buy:SetSize(110, 22)
         row.buy:SetPoint("TOPRIGHT", -4, -6)
-        row.buy:SetScript("OnClick", function() SHOP.Buy(item.key) end)
+        row.buy:SetScript("OnClick", function()
+            if item.look and (db.shop[item.key] or 0) > 0 then
+                SHOP.Use(item.key)
+            else
+                SHOP.Buy(item.key)
+            end
+        end)
         row.buy:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(item.name)
             GameTooltip:AddLine(item.text, 1, 1, 1, true)
+            if item.look and SHOP.InUse(item) then
+                GameTooltip:AddLine("Click to stop using it.", 0.5, 0.5, 0.5, true)
+            end
             GameTooltip:Show()
         end)
         row.buy:SetScript("OnLeave", GameTooltip_Hide)
@@ -3241,38 +3562,58 @@ do
     local function SyncWindow()
         balance:SetText("Balance: |cffffd100" .. FormatKills(SHOP.Balance()) .. "|r virtual kills")
         owned:SetChecked(db.showOwned and true or false)
-        local shown = 0
+        local shown, top = 0, 0 -- rows listed, and where the next one goes
+        header:Hide()
         for _, row in ipairs(rows) do
             local item = row.item
             local level = db.shop[item.key] or 0
             local price, canBuy = SHOP.Next(item)
             local levels = SHOP.Levels(item)
             -- Items of a milestone not reached yet stay out of the list (the 1B ones are the secret's).
-            local listed = levels > 0 and (price ~= nil or db.showOwned == true)
+            local listed = levels > 0 and (price ~= nil or db.showOwned == true or item.look ~= nil)
             row:SetShown(listed)
             if listed then
+                if item.look and not header:IsShown() then
+                    header:ClearAllPoints()
+                    header:SetPoint("TOPLEFT", 6, -top - 6)
+                    header:Show()
+                    top = top + HEADER
+                end
                 row:ClearAllPoints()
-                row:SetPoint("TOPLEFT", 0, -shown * ROW)
-                shown = shown + 1
+                row:SetPoint("TOPLEFT", 0, -top)
+                shown, top = shown + 1, top + ROW
             end
-            local needs = item.requires and (db.shop[item.requires] or 0) == 0
-                and ("  |cffff2020(needs " .. SHOP.items[item.requires].name .. ")|r") or ""
-            row.name:SetText(item.name .. "  |cff808080level " .. level .. "/" .. levels .. "|r" .. needs)
-            local now = item.Describe(SHOP.Value(item.key))
-            if price then
-                row.info:SetText(now .. "  |cff808080->|r  |cff1eff00" .. item.Describe(item.values[level + 2]) .. "|r")
-                row.buy:SetText(FormatKills(price))
-                row.buy:SetEnabled(canBuy)
+            if item.look then
+                local inUse = level > 0 and SHOP.InUse(item)
+                row.name:SetText(item.name .. (inUse and "  |cff1eff00(in use)|r" or ""))
+                row.info:SetText(item.text)
+                if level > 0 then
+                    row.buy:SetText(inUse and "In use" or "Use")
+                    row.buy:SetEnabled(true)
+                else
+                    row.buy:SetText(FormatKills(price))
+                    row.buy:SetEnabled(canBuy)
+                end
             else
-                row.info:SetText(now)
-                row.buy:SetText("Max")
-                row.buy:SetEnabled(false)
+                local needs = item.requires and (db.shop[item.requires] or 0) == 0
+                    and ("  |cffff2020(needs " .. SHOP.items[item.requires].name .. ")|r") or ""
+                row.name:SetText(item.name .. "  |cff808080level " .. level .. "/" .. levels .. "|r" .. needs)
+                local now = item.Describe(SHOP.Value(item.key))
+                if price then
+                    row.info:SetText(now .. "  |cff808080->|r  |cff1eff00" .. item.Describe(item.values[level + 2]) .. "|r")
+                    row.buy:SetText(FormatKills(price))
+                    row.buy:SetEnabled(canBuy)
+                else
+                    row.info:SetText(now)
+                    row.buy:SetText("Max")
+                    row.buy:SetEnabled(false)
+                end
             end
         end
         empty:SetShown(shown == 0)
-        list:SetHeight(math.max(shown, 1) * ROW)
+        list:SetHeight(math.max(top, ROW))
         -- Setting the range keeps the position inside it; the bar shows only when rows are hidden.
-        local range = math.max(shown - SHOWN, 0) * ROW
+        local range = math.max(top - SHOWN * ROW, 0)
         bar:SetMinMaxValues(0, range)
         bar:SetShown(range > 0)
         scroll:SetVerticalScroll(math.min(bar:GetValue(), range))
@@ -3320,19 +3661,78 @@ do
     combo.glint:SetSize(48, 48)
     combo.glint:SetPoint("CENTER", combo.text, "CENTER")
     combo.t = 0
+    -- Wavy styles (shop cosmetics): one FontString per letter, laid along the text (combo.letters,
+    -- each with its x), the text itself kept but transparent so the glint stays centered on it.
+    combo.letters = {}
     combo:Hide()
+
+    -- The color `wave` (0 to 1) of the way between the style's two colors, or of the hue `hue`
+    -- for a rainbow style.
+    local function Color(look, wave, hue)
+        if look and look.rainbow then
+            return SHOP.Hue(hue)
+        end
+        local colors = look and look.colors or SHOP.comboColors
+        local from, to = colors[1], colors[2]
+        return from[1] + (to[1] - from[1]) * wave, from[2] + (to[2] - from[2]) * wave, from[3] + (to[3] - from[3]) * wave
+    end
+
     combo:SetScript("OnUpdate", function(self, elapsed)
         self.t = self.t + elapsed
+        local look = SHOP.Look("combo")
         local wave = 0.5 + 0.5 * math.sin(self.t * 6)
-        self.text:SetTextColor(1, 0.82 + 0.18 * wave, 0.2 + 0.7 * wave)
-        self.text:SetAlpha(0.7 + 0.3 * wave)
+        local hue = self.t * 0.25
+        self.text:SetTextColor(Color(look, wave, hue))
+        self.text:SetAlpha(look and look.wavy and 0 or (0.7 + 0.3 * wave))
+        self.glint:SetVertexColor(Color(look, 0, hue))
         self.glint:SetAlpha(0.3 + 0.5 * wave)
         self.glint:SetRotation(self.t * 1.5)
+        for i, letter in ipairs(self.letters) do
+            letter:SetShown(look and look.wavy and letter.x ~= nil)
+            if letter:IsShown() then
+                local letterWave = 0.5 + 0.5 * math.sin(self.t * 6 - i * 0.5)
+                letter:SetTextColor(Color(look, letterWave, hue + i * 0.07))
+                letter:SetPoint("BOTTOMLEFT", self.text, "BOTTOMLEFT", letter.x, 3 * math.sin(self.t * 5 - i * 0.7))
+            end
+        end
     end)
     function SHOP.ShowCombo()
         local multiplier = SHOP.Combo()
-        combo.text:SetText("Combo: x" .. multiplier)
+        local text = "Combo: x" .. multiplier
+        combo.text:SetText(text)
         combo:SetShown(multiplier > 1)
+        -- The letters, for the wavy styles. A space has no width of its own as a FontString: it
+        -- gets what the whole text is wider than its letters.
+        local x, spaces = 0, 0
+        for i = 1, math.max(#text, #combo.letters) do
+            local char = text:sub(i, i)
+            local letter = combo.letters[i]
+            if not letter and char ~= "" then
+                letter = combo:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+                combo.letters[i] = letter
+            end
+            if char == "" or char == " " then
+                letter:SetText("")
+                letter.x = nil
+                spaces = spaces + (char == " " and 1 or 0)
+            else
+                letter:SetText(char)
+                letter.x = x
+                x = x + letter:GetStringWidth()
+            end
+            letter.space = char == " "
+        end
+        local gap = spaces > 0 and math.max(combo.text:GetStringWidth() - x, 0) / spaces or 0
+        x = 0
+        for i = 1, #text do
+            local letter = combo.letters[i]
+            if letter.space then
+                x = x + gap
+            elseif letter.x then
+                letter.x = x
+                x = x + letter:GetStringWidth()
+            end
+        end
     end
 
     SHOP.Sync = function()
@@ -3406,16 +3806,25 @@ SlashCmdList[SLASH_KEY] = function(input)
             options.SetPop(arg == "on")
         end
         Print("furbolgs " .. (db.pop and "pop up on the screen again." or "no longer pop up."))
-    elseif cmd == "theme" and (THEMES[arg] or arg == "off") then
+    elseif cmd == "theme" and (arg == "off"
+            or THEMES[arg] and (REWARD_AT[arg] or SHOP.Levels(SHOP.items[arg]) > 0)) then
+        -- A shop theme of a milestone not reached yet is not named (the 1B one is the secret's).
         if arg == "off" then
             options.SetTheme(nil)
             Print("theme off.")
-        elseif Unlocked(arg) then
+        elseif SHOP.ThemeOwned(arg) then
             options.SetTheme(arg)
             Print(arg .. " theme on.")
-        else
+        elseif REWARD_AT[arg] then
             Print("the " .. arg .. " theme unlocks at " .. FormatKills(REWARD_AT[arg]) .. " virtual kills.")
+        else
+            Print("the " .. arg .. " theme is in the shop.")
         end
+    elseif DEV_MODE and cmd == "fur" and (tonumber(arg) or arg == "off") then
+        -- Session only: tries another furbolg NPC on the companion, to pick the shop's furs.
+        companion.furTest = tonumber(arg)
+        Refresh()
+        Print("companion " .. (companion.furTest and ("as NPC " .. companion.furTest) or "fur back to the shop's") .. ".")
     elseif DEV_MODE and cmd == "preview" and (STANDING_KEYS[arg] or arg == "off") then
         previewStanding = STANDING_KEYS[arg]
         SetShown(true)
@@ -3511,9 +3920,9 @@ SlashCmdList[SLASH_KEY] = function(input)
         Print(SLASH .. " cap honored|revered - standing where kills stop giving rep")
         Print(SLASH .. " diplo 0-5 - your Diplomat legacy perk rank")
         Print(SLASH .. " rewards - your virtual kills and the rewards unlocked")
-        Print(SLASH .. " shop - spend virtual kills on upgrades (from " .. FormatKills(REWARD_AT.shop) .. " virtual kills)")
+        Print(SLASH .. " shop - spend virtual kills on upgrades and cosmetics (from " .. FormatKills(REWARD_AT.shop) .. " virtual kills)")
         Print(SLASH .. " pop [on|off] - furbolgs popping up on the screen (virtual kills)")
-        Print(SLASH .. " theme felwood|winterspring|off - window theme, once unlocked")
+        Print(SLASH .. " theme felwood|winterspring|off - window theme, once unlocked (more in the shop)")
         Print(SLASH .. " reset - move the window back to the center, default size, companion in its place")
     end
 end

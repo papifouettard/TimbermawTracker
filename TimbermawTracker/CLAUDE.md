@@ -7,6 +7,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Unreleased, branch `feat/shop-cosmetics` (2026-12-04, untested in game): cosmetics in the shop
+  (see "Shop cosmetics" below).
 - Version 2.5.0 (2026-12-04, released at the user's request): shop items unlocked at 1M and 1B,
   new prices for Bait, Golden Eye and Combo (see the shop below), tested in game by the user. Then,
   untested in game: the companion's rush stopped catching golden furbolgs, the Associate / Best
@@ -116,17 +118,23 @@ it is here.
   earlier build is ignored),
   `virtualKills`, `pop` (furbolgs pop up, default true), `theme` (nil or a `THEMES` key),
   `companionAt` (companion place on the screen { x, y }, nil = computed from the window; an old
-  `companion` key, the offset from the window used until 2026-12-03, is converted once then cleared), `spent`, `shop` and `showOwned` (see the shop), `hidden` (set of `TOGGLES` keys and
+  `companion` key, the offset from the window used until 2026-12-03, is converted once then cleared), `spent`, `shop`, `showOwned` and `looks` (see the shop), `hidden` (set of `TOGGLES` keys and
   `fall`, turned off in the options window). `TimbermawTrackerCharDB` (per character): `kills`.
 - Options window (2026-11-28, the user's request: a window of its own, not the game's options
   panel; untested in game): `/grume options` or the gear in the window's top right corner
   (`INV_Misc_Gear_01`; user's choice, it was bottom left first; from Revered it sits left of the
   dragon badge, `options.PlaceGear` called by `ApplyStyle`; unverified placement) toggles it, Escape closes it (`UISpecialFrames`).
   Sections: Furbolgs (pops, `db.pop`), Window theme (radio None/Felwood/Winterspring, locked ones
-  disabled with "unlocks at N"; "Falling leaves or snow", `db.hidden.fall`), Rewards shown (one
+  disabled with "unlocks at N"; the shop themes Azshara and Moonglade listed only once bought;
+  "Falling leaves, snow or fireflies", `db.hidden.fall`), Rewards shown (one
   box per `TOGGLES` entry: paws, head (the Hell Bovine too), title, companion, giant (2026-11-28,
   user's request: unchecked, no giant pops; the dev command still forces one), statuette;
-  locked until their reward). Hiding a reward never locks it. Visual checks use `Shows(key)`
+  locked until their reward), Cosmetics (2026-12-04, the user's wish: per look a small heading,
+  "None" and a radio per item owned, then the Golden Companion checkbox; a look shows once one
+  of its items is owned, the section once any is, so nothing unbought is named; same effect as
+  the shop's Use buttons, through `SHOP.SetLook`). Since then the window's rows are laid out on
+  every `options.Sync` (`entries`, `Layout`: `Section`, `Gap` and `Control` take a `visible`
+  function) and its height fits what shows. Hiding a reward never locks it. Visual checks use `Shows(key)`
   (unlocked and not hidden); `Unlocked` stays for what is not a visual. `options` is one table
   (`SetPop`, `SetTheme`, `Sync`, `Toggle`, `window`): the slash commands `pop` and `theme` go
   through the same setters, and `Sync` (also called by `Refresh`) keeps the controls in line.
@@ -297,7 +305,38 @@ it is here.
   The coin button (`INV_Misc_Coin_01`) sits left of the gear (`options.gear`),
   shown once unlocked (`SHOP.Sync`, called by `Refresh`; the user asked for a "shop" button, the
   icon is the assistant's choice). Dev command `shop reset` refunds everything. The README only
-  says an upgrade shop comes at 5000, with no item list (user's rule, 2026-12-03).
+  says a shop comes at 5000, with no item list (user's rule, 2026-12-03), naming only the kinds
+  of cosmetics, and the Azshara theme at 1M.
+  Shop cosmetics (2026-12-04, the user's list, names and prices; untested in game): SHOP items
+  with a `look` (`paws`, `burst`, `combo`, `fur`, `golden`, `theme`), bought once (`values` and
+  `Describe` set by the loop after `SHOP.items`), listed after the upgrades under a "Cosmetics"
+  heading and always listed once their tier is reached, owned or not, since their row is where
+  they are used: the button shows the price, then "Use", then "In use" (a click takes it off);
+  the options window's Cosmetics section does the same.
+  One per look at a time, in `db.looks[look]` (an item key); themes set `db.theme` instead
+  (`SHOP.InUse`, `SHOP.Use`; `SHOP.Look(look)` gives the item in use and owned, so the dev shop
+  reset takes them all off). Buying one puts it on (the assistant's choice). Tiers are the user's
+  "paliers", read by the assistant as the milestones: 1 = from the shop on, 2 = `upgrades` (1M),
+  3 = `secret` (1B). Items: paw prints (`DropPaw`; golden runners too, the user's wish: gold
+  only without a paw color) Ember 50k, Frost 150k, Shadow 20M (2), Rainbow 5B (3, each print the next hue,
+  `SHOP.Hue`); catch bursts (`SHOP.Burst`, called by `CatchRunner`, so every runner caught, the
+  companion's catches too, not giant hits nor raiders: 8 to 10 bits flying 28-54 px out, turning
+  and fading in 0.9 s, a pool of 80 on a layer above the runners) Feathers, Beads, Coins, 100k
+  each (the user's choice over one item for all three), textures `Feather.tga`, `Bead.tga` and
+  the game's `UI-GoldIcon`; combo counter styles (the "Combo: xN" `OnUpdate`: color swaying
+  between the style's two `colors`, or through the hues with `rainbow`; `wavy`: one FontString
+  per letter riding a sine wave, the text kept transparent under them, a space getting the width
+  the whole text has over its letters) Fire 100k, Frost 40M (2), Wavy Gold 150M (2), Wavy Rainbow
+  20B (3); companion furs (`SHOP.DressCompanion`, called by `Refresh`: `companion.npc`, set again
+  at once when shown) Winterfall 500k (NPC 7440 Winterfall Den Watcher) and Dark Deadwood 500M
+  (2; the user asked for another Deadwood NPC than the companion's 7153, placeholder 7158 Deadwood
+  Shaman): NEITHER ID IS CHECKED, the dev command `fur <npc>|off` tries one for the session;
+  Golden Companion 50B (3): the gold fog of golden runners (`SetGoldFog`) over whichever fur is
+  on (the user's rule), applied again on every refresh; themes Azshara 5M (2: dark red, falling
+  autumn leaves) and Moonglade 10B (3: night blue, fireflies rising slowly and blinking: theme
+  `fall` keys `rise`, `blink`, `speed`); `SHOP.ThemeOwned` tells a theme reached or bought. Colors,
+  NPC picks, burst and wave motion are the assistant's. `/grume theme azshara|moonglade` works
+  once bought, and a shop theme whose tier is not reached is not named.
   Wander at 10000 (key `wander`, with the title Timbermaw Great PathFinder; 2026-12-03, the
   user's design, untested in game): every `COMPANION.wander.delay` (60-180 s, the user's "1 to 3
   minutes"; timer chained with `C_Timer.After`, checked again after `retry` 5 s while another scene
@@ -396,7 +435,8 @@ it is here.
   (golden run with that gold fog), `flag <x> <y> <delay>` (places and times the flag, plays the scene, session only),
   `shop reset` (refunds the shop), `wander` (the companion walks to a new spot now), `event chain|raid|bonus|boss`
   (that golden event now), `bosssound attack|blow|wound|come|block|bleed|miss <id>` (boss fight sound, session only), `rush [speed]`
-  (the companion rushes at furbolgs from now on, session only, at that speed), `anim <id>` (plays that
+  (the companion rushes at furbolgs from now on, session only, at that speed), `fur <npc>|off`
+  (the companion as that NPC for the session, to pick the shop's furs), `anim <id>` (plays that
   animation on the companion for 10 s and says whether the model has it), `vkills <n>`.
 
 ## Calculation
@@ -422,7 +462,9 @@ it is here.
 - `Paw.tga` (32x32, toes up, rotated in game, tinted brown) and `Leaf.tga` (32x32, diagonal,
   Felwood falling leaves, tinted per leaf): drawn by `tools/make-sprites.ps1`, as is `Smoke.tga`
   (128x128, a soft puff of summed gaussian blobs under a radial window, no hard edge; tinted dark
-  for the giant furbolg's shadow; the Lua falls back to `star4` without it).
+  for the giant furbolg's shadow; the Lua falls back to `star4` without it), `Feather.tga` (32x32,
+  a notched feather on the diagonal) and `Bead.tga` (32x32, a shaded bead), the catch bursts of the
+  shop (2026-12-04; the script's run from the assistant's shell was refused, the user runs it).
 - `Secret\Bovine.tga` (256x256, not committed): `tools/make-bovine.ps1` cuts the 10 idle frames
   facing the viewer out of the user's Diablo II Hell Bovine sprite sheet (a 4427x5307 GIF in
   their Downloads; frames every 141.2 pixels from (2105, 2835), grey 170 background keyed out),

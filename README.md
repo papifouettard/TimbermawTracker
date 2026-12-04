@@ -49,11 +49,11 @@ across all your characters. Virtual kills unlock cosmetic rewards:
 | 500 | Furbolg sounds |
 | 1000 | The Winterspring theme with falling snow and giant furbolgs: a furbolg as big as the window rises in front of it, and each click hits harder than the last |
 | 2000 | A golden statuette. The companion comes to life: it walks around, takes naps and waves a Timbermaw flag |
-| 5000 | An upgrade shop, where virtual kills are spent |
+| 5000 | A shop, where virtual kills are spent on upgrades and on cosmetics: colored paw prints, catch bursts, combo counter styles, companion furs and more |
 | 10000 | The companion goes exploring: every 1 to 3 minutes it walks off to a new spot nearby, and stays there |
 | 20000 | Golden surprises: each lone golden furbolg you click sets off a random event. A chain of 9 more golden furbolgs, each worth 1.9 times the one before, running any way (the first one that gets away ends it); a raid of furbolgs on your companion for 15 seconds, stealing from your balance on every blow until you beat them (3 clicks each, 350 virtual kills each, and what it stole comes back); a bonus of 5% of your balance; or a boss fight for 20 seconds: click the shield on its left to block its blows, the sword on its right to strike it for 2300. Shop multipliers apply to every gain and every loss, and losses never go below 0 nor take a reward away |
 | 50000 | The companion hunts: it rushes at any furbolg running near it and catches it for you, but the fastest ones get away, and golden ones are left to you |
-| 1M | New upgrades in the shop: a stronger combo, bigger feasts, richer golden furbolgs, better bait, stronger golden events (boss, raids) and a faster, farther-reaching companion |
+| 1M | New upgrades in the shop: a stronger combo, bigger feasts, richer golden furbolgs, better bait, stronger golden events (boss, raids) and a faster, farther-reaching companion; new cosmetics too, among them the Azshara theme |
 
 Each milestone also gives a title, shown before the virtual kills line. Every reward can be
 hidden in the options window, and the pops can be turned off.
@@ -63,11 +63,11 @@ hidden in the options window, and the pops can be turned off.
 | Command | Effect |
 |---|---|
 | `/grume` or `/timbermaw` | Show or hide the window (drag it to move it, drag its bottom right corner to resize it) |
-| `/grume options` | Options window (also the gear in the window's top right corner): furbolg pops, window theme, which rewards show |
+| `/grume options` | Options window (also the gear in the window's top right corner): furbolg pops, window theme, which rewards show, which cosmetics bought in the shop are on |
 | `/grume rewards` | Your virtual kills and the rewards unlocked |
 | `/grume shop` | The shop, from 5000 virtual kills (also the coin button next to the gear) |
 | `/grume pop`, `/grume pop on`, `/grume pop off` | Toggle, turn on or turn off the furbolg pops |
-| `/grume theme felwood`, `winterspring` or `off` | Window theme, once unlocked |
+| `/grume theme felwood`, `winterspring` or `off` | Window theme, once unlocked (themes bought in the shop work too) |
 | `/grume cap honored` or `/grume cap revered` | Standing at which kills stop giving reputation (default: Revered) |
 | `/grume diplo 0-5` | Your Diplomat legacy perk rank (+2% reputation per rank) |
 | `/grume reset` | Window back to the center at its default size, companion back to its place |

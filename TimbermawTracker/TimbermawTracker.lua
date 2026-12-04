@@ -799,9 +799,52 @@ local function IconTag(itemId)
     return "|T" .. (itemId and GetIcon(itemId) or "Interface\\Icons\\INV_Misc_QuestionMark") .. ":14:14|t"
 end
 
--- Diplomat legacy perk: +2% reputation per rank, on every gain.
+-- Diplomat legacy perk (spell 1225485): +2% reputation per rank, on every gain. Its rank is read
+-- from the character's Legacy Tree (trait system 45, the way Questie reads it), on entering the
+-- world and when the tree changes; db.diplo (`/grume diplo 0-5`) stands in while it cannot be read.
+local diplomat = { spell = 1225485, traitSystem = 45 }
+
+-- The Diplomat rank in the Legacy Tree; nil when the tree or its Diplomat node cannot be read.
+function diplomat.Read()
+    if not (C_Traits and C_Traits.GetConfigIDBySystemID) then
+        return nil
+    end
+    local configId = C_Traits.GetConfigIDBySystemID(diplomat.traitSystem)
+    local config = configId and C_Traits.GetConfigInfo(configId)
+    if not (config and config.treeIDs) then
+        return nil
+    end
+    for _, treeId in ipairs(config.treeIDs) do
+        for _, nodeId in ipairs(C_Traits.GetTreeNodes(treeId) or {}) do
+            local node = C_Traits.GetNodeInfo(configId, nodeId)
+            for _, entryId in ipairs(node and node.entryIDs or {}) do
+                local entry = C_Traits.GetEntryInfo(configId, entryId)
+                local definition = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
+                if definition and definition.spellID == diplomat.spell then
+                    return node.currentRank or 0
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- Reads the rank again (in pcall: the trait API may differ on this client) into diplomat.rank.
+function diplomat.Update()
+    local ok, rank = pcall(diplomat.Read)
+    diplomat.rank = ok and rank or nil
+end
+
+-- The rank in use and whether it was read from the Legacy Tree.
+function diplomat.Rank()
+    if diplomat.rank then
+        return diplomat.rank, true
+    end
+    return db.diplo, false
+end
+
 local function Mult()
-    return 1 + 0.02 * db.diplo
+    return 1 + 0.02 * diplomat.Rank()
 end
 
 local function Title(style)
@@ -3410,11 +3453,18 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         SetShown(db.shown)
         return
     end
+    if event == "PLAYER_ENTERING_WORLD" or event:find("^TRAIT_") then
+        diplomat.Update()
+    end
     Refresh()
 end)
 
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+-- The Legacy Tree loaded or changed (Diplomat rank). In pcall: a client without them refuses them.
+for _, event in ipairs({ "TRAIT_CONFIG_LIST_UPDATED", "TRAIT_CONFIG_UPDATED", "TRAIT_NODE_CHANGED" }) do
+    pcall(frame.RegisterEvent, frame, event)
+end
 frame:RegisterEvent("UPDATE_FACTION")
 frame:RegisterEvent("BAG_UPDATE")
 frame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
@@ -4150,9 +4200,19 @@ SlashCmdList[SLASH_KEY] = function(input)
         -- Sets the kill cap seen for the faction shown, to test the window.
         killCap.State(db.faction).seen = STANDING_KEYS[arg]
         Refresh()
-    elseif cmd == "diplo" and tonumber(arg) and tonumber(arg) >= 0 and tonumber(arg) <= 5 then
-        db.diplo = math.floor(tonumber(arg))
-        Print("Diplomat rank set to " .. db.diplo .. " (+" .. db.diplo * 2 .. "% rep).")
+    elseif cmd == "diplo" and (arg == "" or tonumber(arg) and tonumber(arg) >= 0 and tonumber(arg) <= 5) then
+        -- No argument: says the rank in use and where it comes from. A number sets the rank used
+        -- while the Legacy Tree cannot be read.
+        diplomat.Update()
+        if arg ~= "" then
+            db.diplo = math.floor(tonumber(arg))
+        end
+        local rank, read = diplomat.Rank()
+        if read then
+            Print("Diplomat rank " .. rank .. " (+" .. rank * 2 .. "% rep), read from your Legacy Tree.")
+        else
+            Print("Diplomat rank " .. rank .. " (+" .. rank * 2 .. "% rep), set by hand: the Legacy Tree cannot be read.")
+        end
         Refresh()
     elseif cmd == "reset" then
         db.point, db.width, db.companion, db.companionAt = nil, nil, nil, nil
@@ -4293,7 +4353,7 @@ SlashCmdList[SLASH_KEY] = function(input)
         Print(SLASH .. " - show or hide the window")
         Print(SLASH .. " options - theme, furbolgs and which rewards show")
         Print(SLASH .. " cap honored|revered - where kills stop giving rep for the faction shown, until the addon sees it")
-        Print(SLASH .. " diplo 0-5 - your Diplomat legacy perk rank")
+        Print(SLASH .. " diplo [0-5] - your Diplomat legacy perk rank: read from your Legacy Tree, or set here if it cannot be read")
         Print(SLASH .. " rewards - your virtual kills and the rewards unlocked")
         Print(SLASH .. " shop - spend virtual kills on upgrades and cosmetics (from " .. FormatKills(REWARD_AT.shop) .. " virtual kills)")
         Print(SLASH .. " pop [on|off] - furbolgs popping up on the screen (virtual kills)")

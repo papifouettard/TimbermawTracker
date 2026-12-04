@@ -484,7 +484,12 @@ it is here.
   (sets the kill cap seen for the faction shown).
 
 ## Calculation
-- `mult = Mult() = 1 + 0.02 * diplo` (Diplomat legacy perk, applied to every gain).
+- `mult = Mult() = 1 + 0.02 * rank` (Diplomat legacy perk, spell 1225485, applied to every gain).
+  `rank` is read from the character's Legacy Tree (`diplomat.Read`: `C_Traits` config of trait
+  system 45, the node whose definition's spell is the Diplomat, `currentRank`; Questie's own
+  method), cached on PLAYER_ENTERING_WORLD and the TRAIT_* events (registered in pcall), and by
+  `/grume diplo`. While it cannot be read, `db.diplo` (`/grume diplo 0-5`) stands in. Until
+  2.8.0 the rank was only the hand-set, account-wide `db.diplo` (fix of 2026-12-04, untested in game).
 - Per item (`FACTIONS[key].items`: `per` items give `rep`): one line each, the count held (bank
   included) and `floor(floor(count / per) * rep * mult)` ready, or its rate in grey when none.
   "All turn-ins" sums them and gives the standing reached.

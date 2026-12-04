@@ -77,7 +77,8 @@ hidden in the options window, and the pops can be turned off.
 | `/grume pop`, `/grume pop on`, `/grume pop off` | Toggle, turn on or turn off the furbolg pops |
 | `/grume theme felwood`, `winterspring` or `off` | Window theme, once unlocked (themes bought in the shop work too) |
 | `/grume cap honored` or `/grume cap revered` | For the faction shown: standing at which kills are assumed to stop giving reputation until the addon sees it (default: Revered); what it saw is forgotten |
-| `/grume diplo 0-5` | Your Diplomat legacy perk rank (+2% reputation per rank) |
+| `/grume diplo` | Your Diplomat legacy perk rank (+2% reputation per rank), read from your character's Legacy Tree |
+| `/grume diplo 0-5` | Sets that rank by hand, used only when the Legacy Tree cannot be read |
 | `/grume reset` | Window back to the center at its default size, companion back to its place |
 
 ## Good to know

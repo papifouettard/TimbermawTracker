@@ -7,6 +7,7 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Branch feat/golden-events (2026-12-04, not released, untested in game): golden events at 20000.
 - Version 2.3.0 (2026-12-04, released at the user's request with no in-game test reported; not
   uploaded to CurseForge, the user does it later): the companion rushes at furbolgs running within
   400 px and catches them from 50000 virtual kills (dev command `rush [speed]`, speed to tune).
@@ -225,7 +226,7 @@ it is here.
   "Timbermaw <rank>" green, "Timbermaw Great <rank>" blue from 1000, "Mystic" purple from 100k,
   "Legendary" orange from 10M, and "Timbermaw Secret God" at 1B (the secret). The user asked
   for the milestones with no content to be created anyway: `REWARDS` entries with a title and
-  no `key` nor `text` (20, 20000, 100000 and up; 10000 and 50000 until they got the wander and the rush), announced and listed like the others
+  no `key` nor `text` (20, 100000 and up; 10000, 20000 and 50000 until they got the wander, the golden events and the rush), announced and listed like the others
   ("the title X"); code that looks rewards up by key skips them (`REWARD_AT`), and the title
   and the listing test `reward.kills` against `db.virtualKills`. Virtual kills numbers (counter,
   milestones, "+N", shop prices and balance) go through `FormatKills`: unchanged below 10,000,
@@ -250,7 +251,8 @@ it is here.
   carry the combo), Giant Blow
   (giant `maxHit` 10/15/20), Well Fed (all gains x2/x5/x15). The user dropped the assistant's
   "companion hunter" (the companion catches some escaping furbolgs) to make it the reward at
-  20000, not done yet; the cosmetics proposed were not picked. The shop window
+  20000; the rush at 50000 became that, and 20000 got the golden events; the cosmetics proposed
+  were not picked. The shop window
   (`options.NewWindow`, shared with the options window) has one row per item and a Buy button
   with the price. An item bought to its last level leaves the list unless the "Show owned items"
   checkbox at the top is checked (`db.showOwned`), and the window keeps a fixed size with 5 rows
@@ -290,7 +292,44 @@ it is here.
   is a `do` block right after `StartRun` (it needs `runners` and `CatchRunner`). Dev command
   `rush [speed]` turns it on for the session even before the reward (`COMPANION.rush.forced`) and
   sets the speed. Untested assumptions: AnimationData 16/17 (`strike`), that runner and companion
-  coordinates match (the runner is a child of the window, at the window's scale).
+  coordinates match (the runner is a child of the window, at the window's scale). Rush catches
+  pass `byCompanion` to `CatchRunner`, so they never set off a golden event.
+  Golden events at 20000 (key `events`, with the title Timbermaw Great Champion; 2026-12-04, the
+  user's design, untested in game): a LONE golden furbolg the PLAYER clicks (not a swarm or event
+  runner, `run.event`; not one caught by the companion's rush) always sets off one of four events
+  at random (`events.Start`, called by `CatchRunner`), constants in `EVENTS`. User's rules: every
+  gain AND every loss goes through the shop multipliers, combo and Well Fed ("everything, all the
+  time"; `SHOP.Scale` for what is not a catch, `SHOP.Gain` for catches and hits, which count in the
+  row); losses and the bonus are on the shop balance: a loss raises `db.spent` (never past the
+  balance, so the total never goes down and nothing relocks). `events.active` counts in `Busy()`
+  (no pop meanwhile), `events.token` voids delayed steps, `StopRuns` calls `events.Stop`.
+  `chain`: 9 golden runners one after another (`run.value` = Pure Gold value x 2^n, `run.onCatch`
+  pops the next after 0.6 s, `run.onEscape` ends the chain at the first one that gets away, the
+  user's choice), running ANY WAY, vertically too: runs are 2D since then (`run.vy`, `run.t`,
+  `run.duration`; a run ends on time, not on `run.to`; paw prints turn and alternate along the
+  path; `RunFacing(dx, dy)` faces the camera going down, away going up; `StartRun`'s `anyWay`
+  and its returned run); a companion rush can catch chain runners. `raid` (only while the companion
+  shows): for 15 s furbolgs pop up 220-320 px from the companion, at most 8 at once (user), each
+  taking a slot on a 46 px ring around it, striking every second for 5 (user) off the balance, dying
+  after 3 clicks (user) for 250 (user); then no more come and those left run away with what they
+  stole (assistant's reading of "15 seconds"); the companion stands guard (`scene.raid`, which
+  roars, idle scenes, wanders and rushes leave alone; a drag still ends it). `bonus`: 5% of the
+  balance (user), at least 1, then multiplied. `boss`: NPC 247207 (user), the Blackmaw Behemoth,
+  a furbolg (Wowhead Forever), in the middle of the screen, 260 px, a pulsing red glow behind,
+  for 20 s (user); the shield (`INV_Shield_06`) shows left of it every 1-2 s (start to start) for
+  1 s: clicked, blocked and the boss strikes it; missed, the boss strikes and 100 comes off the
+  balance; the sword (`INV_Sword_04`) shows right of it every 1-3 s for 1 s: clicked, a bleeding
+  hit for 2500 and a wound animation; missed, a swing miss (all the user's). Places, sizes,
+  animations and the floating texts are the assistant's. Sounds (`EVENTS.boss.sounds`): in the
+  first in-game test (user, 2026-12-04) none played, since no ID was set; the user asked for the
+  boss to be heard when it strikes and is hit, a shield sound on a block and a strike sound "such
+  as Mortal Strike" on a hit. Now, IDs from Wowhead's WoW Forever sound database (the retail
+  pages and wago.tools gave nothing; Wowhead's lists only render in a browser): the Behemoth's own
+  furbolg sounds, attack 355 (any strike), attack critical 356 (a blow that lands), wound 358 (a
+  sword hit), stand 360 (when it comes); block 163 (m2hAxeHitMetalShield1a), bleed 291314
+  (SPELL_WR_MORTAL_STRIKE_44_01), miss 369829 (MissWhoosh2Handed); untested in game. Dev command
+  `bosssound <key> <id>` changes one for the session. Dev command `event chain|raid|bonus|boss`
+  plays one now.
   Secret reward at 1,000,000,000 (`secret = true`; 5000 until 2026-12-03, when the user moved it
   to 20000 to make room for the shop, then to 100000, then to 1B with its title the same day; a
   player past 5000 loses it, the user accepted that): title Timbermaw Secret God (artifact color
@@ -319,7 +358,8 @@ it is here.
   (shows a standing's style and flashes), `furbolg [golden|swarm|goldswarm|giant]` (a run, a swarm or a giant now, even before it is unlocked), `idle walk|float|swim|emote|sleep|flag` (that
   companion scene now, once the companion shows, even before the scenes are unlocked), `fog <near> <far>`
   (golden run with that gold fog), `flag <x> <y> <delay>` (places and times the flag, plays the scene, session only),
-  `shop reset` (refunds the shop), `wander` (the companion walks to a new spot now), `rush [speed]`
+  `shop reset` (refunds the shop), `wander` (the companion walks to a new spot now), `event chain|raid|bonus|boss`
+  (that golden event now), `bosssound attack|blow|wound|come|block|bleed|miss <id>` (boss fight sound, session only), `rush [speed]`
   (the companion rushes at furbolgs from now on, session only, at that speed), `anim <id>` (plays that
   animation on the companion for 10 s and says whether the model has it), `vkills <n>`.
 
@@ -374,4 +414,3 @@ it is here.
 ## Ideas not done yet
 - Track Legashi Horns and Blackmaw Pouches once their item IDs are known.
 - Make the logo look more like a furbolg (longer snout, mane), if the user asks.
-- Reward at 20000 (user, 2026-12-03): the companion catches some furbolgs that get away (25%, then 50% were the assistant's first numbers, as a shop item). The rush at 50000 (same day) may cover it: ask the user.

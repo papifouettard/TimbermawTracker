@@ -170,6 +170,47 @@ local GIANT = {
     smoke = { texture = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Smoke", puffs = 8, alpha = 0.85, frontAlpha = 0.5 },
     anims = { idle = { 25, 0 }, hit = { 9, 8, 10 }, come = { 55, 0 } },
 }
+-- Golden events (reward at 20000, the user's design, 2026-12-04): a lone golden furbolg the player
+-- clicks (not one of a swarm or an event, not one the companion catches) sets off one of these at
+-- random. Every gain and every loss goes through the shop multipliers, combo and Well Fed (the
+-- user's rule: "everything, all the time"); losses come off the shop balance, never below 0, so no
+-- reward nor title is locked again (the user's choice). Numbers marked "user" are theirs, the rest
+-- the assistant's. Animations by preference, as for the companion. Unverified in game: the
+-- animations, the boss's sounds, places and sizes.
+local EVENTS = {
+    -- 9 more golden furbolgs (user), one after another, each worth twice the one before (user),
+    -- running any way, vertically too (user); the first that gets away ends the chain (user).
+    -- time: seconds a run lasts (longer with Heavy Paws); gap: seconds before the next one pops.
+    chain = { count = 9, factor = 2, time = { 2, 5 }, gap = 0.6 },
+    -- Furbolgs pop up for `time` seconds (user: 15), at most `max` at once (user: 8), every `spawn`
+    -- seconds, and attack the companion: each strikes every `every` seconds and steals `steal` (user:
+    -- 5), dies after `hits` clicks (user: 3) and is worth `worth` (user: 250). They come from `from`
+    -- pixels away at `speed` pixels per second (slower with Heavy Paws) and stand `ring` pixels from
+    -- the companion's center; when the time is over, those left run away for `flee` seconds.
+    raid = { time = 15, max = 8, spawn = { 0.3, 1 }, every = 1, steal = 5, hits = 3, worth = 250,
+             from = { 220, 320 }, speed = 140, ring = 46, flee = 1.2,
+             anims = { run = { 5, 4 }, attack = { 16, 17 }, wound = { 9, 8, 10 }, guard = { 25, 0 } } },
+    -- The player gets `share` of their balance (user: 5%), at least 1 before the multipliers.
+    bonus = { share = 0.05 },
+    -- A boss (user: NPC 247207) faces the player for `time` seconds (user: 20) in the middle of the
+    -- screen, `size` pixels. A shield shows on its left every 1 to 2 seconds for 1 second (user): a
+    -- click blocks the blow, otherwise it hits for `loss` (user: 100). A sword shows on its right
+    -- every 1 to 3 seconds for 1 second (user): a click is a bleeding hit worth `worth` (user: 2500),
+    -- otherwise the swing misses. The boss strikes when the shield is clicked or when its blow lands.
+    boss = { npc = 247207, time = 20, size = 260, button = 48, gap = 40,
+             shield = { every = { 1, 2 }, show = 1, loss = 100, icon = "Interface\\Icons\\INV_Shield_06" },
+             sword = { every = { 1, 3 }, show = 1, worth = 2500, icon = "Interface\\Icons\\INV_Sword_04" },
+             anims = { come = { 55, 0 }, ready = { 26, 25, 0 }, strike = { 17, 16, 18 }, wound = { 9, 8, 10 } },
+             -- Sound kit IDs, all listed in Wowhead's WoW Forever sound database (2026-12-04; the
+             -- user asked for the boss to be heard when it strikes and is hit, a shield sound on a
+             -- block and a strike sound such as Mortal Strike on a hit). The boss is the Blackmaw
+             -- Behemoth, a furbolg: its own sounds (Wowhead's Sounds tab of NPC 247207) are
+             -- mFurbolgAttack1 355 (`attack`, any strike), mFurbolgAttackCritical1 356 (`blow`, a
+             -- blow that lands), mFurbolgWound1 358 (`wound`), mFurbolgStand3 360 (`come`).
+             -- m2hAxeHitMetalShield1a 163 (`block`), SPELL_WR_MORTAL_STRIKE_44_01 291314
+             -- (`bleed`), MissWhoosh2Handed 369829 (`miss`). Tune with the dev command `bosssound`.
+             sounds = { attack = 355, blow = 356, wound = 358, come = 360, block = 163, bleed = 291314, miss = 369829 } },
+}
 -- Shop (reward at 5000; items, levels and prices are the user's, 2026-12-03): virtual kills are
 -- spent on upgrades with levels. db.virtualKills stays the lifetime total that unlocks rewards and
 -- db.spent what was spent, so spending never locks a reward; the balance is their difference.
@@ -238,7 +279,7 @@ local BOVINE = { texture = SECRET.dir .. "Bovine", frames = 10, perRow = 4, cell
 -- Every milestone but 25 gives a title (titles chosen by the user, 2026-12-03), in item quality
 -- colors: green, then blue (Great) from 1000, purple (Mystic) from 100k, orange (Legendary) from
 -- 10M. The window shows the last one reached. Entries with a title and no key or text are
--- milestones that bring only their title (until content is added to them, e.g. 20000).
+-- milestones that bring only their title (until content is added to them, e.g. 100000).
 local REWARDS = {
     { kills = 10,   key = "paws",         text = "paw prints behind the running furbolg", title = "Timbermaw Den Watcher", color = "1eff00" },
     { kills = 20,   title = "Timbermaw Warder", color = "1eff00" },
@@ -254,7 +295,7 @@ local REWARDS = {
     { kills = 2000, key = "scenes",       text = "companion scenes every " .. COMPANION.idleDelay .. " seconds (walks, moves around, naps, waves a flag)" },
     { kills = 5000, key = "shop",         text = "the shop: spend virtual kills on upgrades (" .. SLASH .. " shop)", title = "Timbermaw Great WoodBender", color = "0070dd" },
     { kills = 10000, key = "wander",      text = "the companion wanders to a new spot every " .. COMPANION.wander.delay[1] / 60 .. " to " .. COMPANION.wander.delay[2] / 60 .. " minutes", title = "Timbermaw Great PathFinder", color = "0070dd" },
-    { kills = 20000,     title = "Timbermaw Great Champion", color = "0070dd" },
+    { kills = 20000, key = "events",      text = "a lone golden furbolg you click sets off a surprise: a golden chain, a raid on your companion, a bonus or a boss fight", title = "Timbermaw Great Champion", color = "0070dd" },
     { kills = 50000, key = "rush",        text = "the companion rushes at furbolgs running within " .. COMPANION.rush.radius .. " pixels and catches them (the fastest get away)", title = "Timbermaw Great Chief", color = "0070dd" },
     { kills = 100000,    title = "Timbermaw Mystic Den Watcher", color = "a335ee" },
     { kills = 200000,    title = "Timbermaw Mystic Warder", color = "a335ee" },
@@ -361,6 +402,12 @@ end
 function SHOP.Gain(base)
     SHOP.streak = SHOP.streak + 1
     SHOP.ShowCombo()
+    return SHOP.Scale(base)
+end
+
+-- `base` with the combo and Well Fed multipliers of the moment, without counting in the row: for
+-- the gains that are not a catch and for the losses of the golden events.
+function SHOP.Scale(base)
     return base * SHOP.Combo() * SHOP.Value("fed")
 end
 
@@ -740,7 +787,7 @@ local function ShowModel(model, shown)
         model.retry = (model.retry or 0) + 1
         local chain, tries = model.retry, 0
         local function Load()
-            model:SetCreature(RUN.npc)
+            model:SetCreature(model.npc or RUN.npc)
             ApplyPose(model)
             tries = tries + 1
             C_Timer.After(1, function()
@@ -1183,9 +1230,10 @@ C_Timer.NewTicker(COMPANION.idleDelay, function()
     end
 end)
 
--- The companion stands up and roars for two seconds, cutting short any idle scene, but not a rush.
+-- The companion stands up and roars for two seconds, cutting short any idle scene, but not a rush
+-- nor a raid (golden event).
 local function Cheer()
-    if not companion:IsShown() or companion.dragging or (companion.scene and companion.scene.rush) then
+    if not companion:IsShown() or companion.dragging or (companion.scene and (companion.scene.rush or companion.scene.raid)) then
         return
     end
     StopIdle()
@@ -1511,11 +1559,12 @@ end
 local runners = {}    -- runner models; runner.run is its current run, nil when it is free
 local swarm, runTimer -- the swarm still popping furbolgs, and the timer of the next pop
 local giant = {}      -- giant furbolg (reward): its model, state and functions, filled in below
+local events = {}     -- golden events (reward): `active` while one plays; Start, Stop filled in below
 local StartPop
 
 -- A pop is pending or in progress.
 local function Busy()
-    if runTimer or swarm or giant.active then
+    if runTimer or swarm or giant.active or events.active then
         return true
     end
     for _, runner in ipairs(runners) do
@@ -1564,6 +1613,13 @@ local function StopRuns()
         HideRunner(runner)
     end
     giant.Stop()
+    events.Stop()
+end
+
+-- Model facing for a run toward (dx, dy) on the screen: RUN.facingRight to the right, its opposite
+-- to the left, toward the player (0) going down and away going up.
+local function RunFacing(dx, dy)
+    return math.atan2(dx, -dy) * RUN.facingRight / (math.pi / 2)
 end
 
 -- run.x and run.y are the runner's bottom left corner, from the bottom left of the screen. The
@@ -1591,11 +1647,14 @@ local function DropPaw(run)
     else
         paw:SetVertexColor(0.55, 0.4, 0.25)
     end
-    -- Toes point up in the texture: turn them toward the running direction, alternate the feet.
-    paw:SetRotation(run.speed > 0 and -math.pi / 2 or math.pi / 2)
+    -- Toes point up in the texture: turn them toward the running direction, alternate the feet on
+    -- either side of the path.
+    local angle = math.atan2(run.vy, run.speed)
+    local side = paws.index % 2 == 0 and 3 or -3
+    paw:SetRotation(angle - math.pi / 2)
     paw:ClearAllPoints()
-    paw:SetPoint("CENTER", UIParent, "BOTTOMLEFT", run.x + RUN.size / 2,
-        run.y + 6 + (paws.index % 2 == 0 and 3 or -3))
+    paw:SetPoint("CENTER", UIParent, "BOTTOMLEFT", run.x + RUN.size / 2 - math.sin(angle) * side,
+        run.y + 6 + math.cos(angle) * side)
     paw:Show()
     paw.fade:Stop()
     paw.fade:Play()
@@ -1606,17 +1665,22 @@ local function RunnerUpdate(runner, elapsed)
     if not run or run.caught then
         return
     end
+    run.t = run.t + elapsed
     run.x = run.x + run.speed * elapsed
-    if (run.speed > 0 and run.x >= run.to) or (run.speed < 0 and run.x <= run.to) then
+    run.y = run.y + run.vy * elapsed
+    if run.t >= run.duration then
         if not run.event then
             SHOP.Miss()
+        end
+        if run.onEscape then
+            run.onEscape()
         end
         EndRun(runner)
         return
     end
     PlaceRunner(runner)
-    if Shows("paws") and math.abs(run.x - run.lastPaw) >= PAW.step then
-        run.lastPaw = run.x
+    if Shows("paws") and (run.x - run.pawX) ^ 2 + (run.y - run.pawY) ^ 2 >= PAW.step ^ 2 then
+        run.pawX, run.pawY = run.x, run.y
         DropPaw(run)
     end
 end
@@ -1649,7 +1713,9 @@ end
 
 -- A click kills the furbolg: it plays its death, the "+1" (or "+10") rises, then it vanishes.
 -- The "+1" and the burst are placed on the screen, not on the runner, which may run again soon.
-local function CatchRunner(runner, button)
+-- run.value, when set (golden chain), is its worth. byCompanion: caught by the companion's rush,
+-- which never sets off a golden event; nor does a runner of a swarm or an event.
+local function CatchRunner(runner, button, byCompanion)
     local caught = runner.run
     if button ~= "LeftButton" or not caught or caught.caught then
         return
@@ -1662,7 +1728,7 @@ local function CatchRunner(runner, button)
     local catchText = runner.catchText
     catchText:ClearAllPoints()
     catchText:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", centerX, top - 12)
-    local amount = SHOP.Gain(caught.golden and SHOP.Value("gold") or 1)
+    local amount = SHOP.Gain(caught.value or (caught.golden and SHOP.Value("gold")) or 1)
     catchText:SetText("+" .. FormatKills(amount))
     if caught.golden then
         catchText:SetTextColor(1, 0.82, 0)
@@ -1677,6 +1743,11 @@ local function CatchRunner(runner, button)
     runner.catchAnim:Stop()
     runner.catchAnim:Play()
     AddVirtualKills(amount)
+    if caught.onCatch then
+        caught.onCatch()
+    elseif caught.golden and not caught.event and not byCompanion and Unlocked("events") then
+        events.Start(caught)
+    end
     C_Timer.After(1, function()
         if runner.run == caught then
             EndRun(runner)
@@ -1701,35 +1772,54 @@ end
 -- One furbolg runs a stretch that stays on the screen, at a random height, for a random time in
 -- `time` ({ min, max } seconds, longer with Heavy Paws). golden: true forces a golden furbolg (dev
 -- command), otherwise it is golden 1 in `odds` once golden furbolgs are unlocked. event: part of a
--- swarm, so getting away does not break the combo.
-local function StartRun(time, odds, golden, event)
+-- swarm or of a golden event, so getting away does not break the combo. anyWay: it runs in any
+-- direction, vertically too (golden chain), instead of left or right. Returns the run (nil while
+-- the window is hidden): run.x, run.y its bottom left corner, run.speed and run.vy its speed in
+-- pixels per second, run.duration its length in seconds.
+local function StartRun(time, odds, golden, event, anyWay)
     if not frame:IsShown() then
         return
     end
     local maxX = math.max(UIParent:GetWidth() - RUN.size, 0)
-    local distance = math.min(RUN.distance, maxX)
-    local from = math.random() * (maxX - distance)
-    local to = from + distance
-    if math.random(2) == 1 then
-        from, to = to, from
+    local maxY = math.max(UIParent:GetHeight() - RUN.size, 0)
+    local fromX, fromY, dx, dy
+    -- Any way: a random direction whose whole stretch stays on the screen (10 tries).
+    for _ = 1, anyWay and 10 or 0 do
+        local angle = math.random() * 2 * math.pi
+        local x, y = math.cos(angle) * RUN.distance, math.sin(angle) * RUN.distance
+        local lowX, highX = math.max(0, -x), maxX - math.max(0, x)
+        local lowY, highY = math.max(0, -y), maxY - math.max(0, y)
+        if lowX <= highX and lowY <= highY then
+            fromX, fromY = lowX + math.random() * (highX - lowX), lowY + math.random() * (highY - lowY)
+            dx, dy = x, y
+            break
+        end
+    end
+    if not fromX then
+        local distance = math.min(RUN.distance, maxX)
+        fromX, fromY = math.random() * (maxX - distance), math.random() * maxY
+        dx, dy = distance, 0
+        if math.random(2) == 1 then
+            fromX, dx = fromX + distance, -distance
+        end
     end
     local duration = (time[1] + math.random() * (time[2] - time[1])) * SHOP.Value("heavy")
     local runner = GetRunner()
     local run = {
-        x = from, to = to, lastPaw = from, event = event,
-        y = math.random() * math.max(UIParent:GetHeight() - RUN.size, 0),
-        speed = (to - from) / duration,
+        x = fromX, y = fromY, pawX = fromX, pawY = fromY, event = event, t = 0, duration = duration,
+        speed = dx / duration, vy = dy / duration,
         golden = golden or (Unlocked("golden") and math.random(odds) == 1),
     }
     runner.run = run
     PlaceRunner(runner)
     runner:EnableMouse(true)
     ShowModel(runner, true)
-    Pose(runner, run.speed > 0 and RUN.facingRight or -RUN.facingRight, ANIM.run)
+    Pose(runner, RunFacing(dx, dy), ANIM.run)
     SetGoldenRunner(runner, run.golden)
     if run.golden then
         PlaySound(GOLDEN.sound)
     end
+    return run
 end
 
 -- Rush (reward at 50000): every COMPANION.rush.tick seconds the companion looks for the nearest
@@ -1752,6 +1842,7 @@ do
         end
         return at[1] + companion.walkX + half, at[2] + companion.walkY + half
     end
+    companion.Center = Center -- the golden events' raid aims at it too
 
     local function Distance(x1, y1, x2, y2)
         return math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
@@ -1808,7 +1899,7 @@ do
             if Distance(cx, cy, x, y) <= set.reach then
                 -- Caught: it strikes, the furbolg dies as on a click, then it runs back.
                 scene.striking = true
-                CatchRunner(scene.runner, "LeftButton")
+                CatchRunner(scene.runner, "LeftButton", true)
                 Pose(companion, companion.facing, PickAnim(companion, set.strike))
                 After(scene, set.strikeTime, function()
                     scene.striking, scene.runner, scene.right = false, nil, nil
@@ -1843,7 +1934,8 @@ do
     C_Timer.NewTicker(set.tick, function()
         local scene = companion.scene
         if not (db and db.companionAt and companion:IsVisible() and (Unlocked("rush") or set.forced))
-                or companion.dragging or (scene and scene.rush and (scene.runner or scene.striking)) then
+                or companion.dragging or (scene and scene.raid)
+                or (scene and scene.rush and (scene.runner or scene.striking)) then
             return
         end
         local runner = Nearest(Center())
@@ -2108,6 +2200,550 @@ StartPop = function(kind)
         StartSwarm(kind == "goldswarm")
     else
         StartRun(RUN.time, SHOP.Value("eye"), kind == "golden")
+    end
+end
+
+-- Golden events (reward at 20000, the user's design; see EVENTS): a lone golden furbolg the player
+-- clicks sets off one at random: a golden chain, a raid on the companion (only while it shows), a
+-- bonus or a boss fight. events.active holds while one plays, so nothing pops meanwhile (Busy);
+-- events.token changes on every start, end and stop, so the delayed steps of an older event do
+-- nothing. Hiding the window stops them (StopRuns). In a block: Lua's limit of 200 local variables.
+do
+    events.token = 0
+    local GOLD, GREEN, RED, GREY = { 1, 0.82, 0 }, { 0.4, 1, 0.4 }, { 1, 0.25, 0.2 }, { 0.8, 0.8, 0.8 }
+
+    -- Rising "+N", "-N" and words, from a pool of their own, above the furbolgs and the boss.
+    local layer = CreateFrame("Frame", nil, frame)
+    layer:SetAllPoints()
+    layer:SetFrameLevel(decor:GetFrameLevel() + 30)
+    local texts, textIndex = {}, 0
+    for i = 1, 16 do
+        local text = layer:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        local anim = text:CreateAnimationGroup()
+        local rise = anim:CreateAnimation("Translation")
+        rise:SetOffset(0, 30)
+        rise:SetDuration(1.2)
+        rise:SetOrder(1)
+        AddFade(anim, 1, 0, 1.2, 1)
+        anim:SetScript("OnFinished", function() text:Hide() end)
+        text.anim = anim
+        text:Hide()
+        texts[i] = text
+    end
+
+    -- message rising from (x, y), from the screen's bottom left corner; big for the bonus and the boss.
+    local function Float(message, x, y, color, big)
+        textIndex = textIndex % #texts + 1
+        local text = texts[textIndex]
+        text:SetFontObject(big and GameFontNormalHuge or GameFontNormalLarge)
+        text:SetText(message)
+        text:SetTextColor(unpack(color))
+        text:ClearAllPoints()
+        text:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x, y)
+        text:Show()
+        text.anim:Stop()
+        text.anim:Play()
+    end
+
+    -- Center of a frame, from the screen's bottom left corner, in UIParent's scale.
+    local function CenterOf(region)
+        local x, y = region:GetCenter()
+        local scale = region:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        return x * scale, y * scale
+    end
+
+    -- Takes `amount` (multipliers already applied) off the shop balance, never below 0, and returns
+    -- what was taken: db.spent grows, db.virtualKills (the lifetime total) never goes down.
+    local function Lose(amount)
+        local lost = math.min(amount, SHOP.Balance())
+        if lost > 0 then
+            db.spent = db.spent + lost
+            Refresh()
+        end
+        return lost
+    end
+
+    -- The event of `token` is over: the next pop is scheduled once nothing is left on the screen.
+    local function Finish(token)
+        if events.token ~= token then
+            return
+        end
+        events.active = false
+        events.token = events.token + 1
+        if frame:IsShown() and not Busy() then
+            ScheduleRun()
+        end
+    end
+
+    local starters = {}
+
+    -- Golden chain: EVENTS.chain.count golden furbolgs one after another, running any way, each
+    -- worth `factor` times the one before (the clicked one being worth SHOP.Value("gold")); the
+    -- next pops once one is caught (by the player or the companion), the first one that gets away
+    -- ends the chain.
+    function starters.chain(token)
+        local set, step = EVENTS.chain, 0
+        local function Next()
+            if events.token ~= token then
+                return
+            end
+            step = step + 1
+            local run = step <= set.count and StartRun(set.time, 1, true, true, true)
+            if not run then
+                Finish(token)
+                return
+            end
+            run.value = SHOP.Value("gold") * set.factor ^ step
+            run.onCatch = function() C_Timer.After(set.gap, Next) end
+            run.onEscape = function() Finish(token) end
+        end
+        Next()
+    end
+
+    -- Bonus: a share of the balance, rising where the golden furbolg was caught.
+    function starters.bonus(token, caught)
+        local x, y = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
+        if caught then
+            x, y = caught.x + RUN.size / 2, caught.y + RUN.size + 10
+        end
+        local amount = SHOP.Scale(math.max(1, math.floor(SHOP.Balance() * EVENTS.bonus.share)))
+        Float("Lucky find! +" .. FormatKills(amount), x, y, GOLD, true)
+        PlaySound(SOUNDS.catch)
+        AddVirtualKills(amount)
+        Finish(token)
+    end
+
+    -- Raid: furbolgs (`raid.foes`, a pool of models) run at the companion and strike it, each from
+    -- its own slot on a ring around it (`raid.slots`, at most EVENTS.raid.max), until the player
+    -- kills them; when the time is over, no more come and those left run away. foe.state: "come",
+    -- "fight", "dead", "flee", or nil when the model is free. The companion stands guard meanwhile
+    -- (a scene, raid.scene, which roars, idle scenes, wanders and rushes leave alone).
+    local raid = CreateFrame("Frame", nil, frame)
+    raid.foes, raid.slots = {}, {}
+    local set = EVENTS.raid
+
+    local function PlaceFoe(foe)
+        foe:ClearAllPoints()
+        foe:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", foe.x, foe.y)
+    end
+
+    -- Center of a slot on the ring around the companion.
+    local function SlotPoint(slot)
+        local cx, cy = companion.Center()
+        local angle = (slot - 1) / set.max * 2 * math.pi
+        return cx + math.cos(angle) * set.ring, cy + math.sin(angle) * set.ring
+    end
+
+    -- Plays `anims` on a foe for `time` seconds, then lets the update pose it again.
+    local function Act(foe, anims, time)
+        Pose(foe, foe.facing, ANIM.stand) -- through Stand, so the same animation starts again
+        Pose(foe, foe.facing, PickAnim(foe, anims))
+        foe.pose, foe.busyUntil = nil, GetTime() + time
+    end
+
+    -- A click: a wound, or death on the last one; a dead foe is worth EVENTS.raid.worth.
+    local function HitFoe(foe, button)
+        if button ~= "LeftButton" or (foe.state ~= "come" and foe.state ~= "fight") then
+            return
+        end
+        foe.hp = foe.hp - 1
+        if foe.hp > 0 then
+            Act(foe, set.anims.wound, 0.4)
+            return
+        end
+        foe.state = "dead"
+        raid.slots[foe.slot] = nil
+        foe:EnableMouse(false)
+        Pose(foe, foe.facing, ANIM.death)
+        PlayCatchSound()
+        local amount = SHOP.Gain(set.worth)
+        Float("+" .. FormatKills(amount), foe.x + RUN.size / 2, foe.y + RUN.size - 12, GREEN)
+        AddVirtualKills(amount)
+        C_Timer.After(1, function()
+            if foe.state == "dead" then
+                foe.state = nil
+                ShowModel(foe, false)
+            end
+        end)
+    end
+
+    -- A new foe in a free slot, `from` pixels away from the companion, kept on the screen.
+    local function Spawn()
+        local free = {}
+        for slot = 1, set.max do
+            if not raid.slots[slot] then
+                free[#free + 1] = slot
+            end
+        end
+        if #free == 0 then
+            return
+        end
+        local foe
+        for _, model in ipairs(raid.foes) do
+            if not model.state then
+                foe = model
+                break
+            end
+        end
+        if not foe then
+            foe = NewModel(frame, RUN.size)
+            foe:SetFrameLevel(decor:GetFrameLevel() + 2)
+            foe:SetScript("OnMouseDown", HitFoe)
+            raid.foes[#raid.foes + 1] = foe
+        end
+        local cx, cy = companion.Center()
+        local angle = math.random() * 2 * math.pi
+        local length = set.from[1] + math.random() * (set.from[2] - set.from[1])
+        foe.x = math.min(math.max(cx + math.cos(angle) * length - RUN.size / 2, 0), UIParent:GetWidth() - RUN.size)
+        foe.y = math.min(math.max(cy + math.sin(angle) * length - RUN.size / 2, 0), UIParent:GetHeight() - RUN.size)
+        foe.slot = free[math.random(#free)]
+        foe.state, foe.hp, foe.pose, foe.busyUntil = "come", set.hits, nil, 0
+        raid.slots[foe.slot] = foe
+        foe:SetAlpha(1)
+        PlaceFoe(foe)
+        foe:EnableMouse(true)
+        ShowModel(foe, true)
+    end
+
+    -- A foe in its slot strikes: the companion loses EVENTS.raid.steal off the balance.
+    local function Strike(foe)
+        Act(foe, set.anims.attack, 0.6)
+        local lost = Lose(SHOP.Scale(set.steal))
+        if lost > 0 then
+            local cx, cy = companion.Center()
+            Float("-" .. FormatKills(lost), cx + (math.random() - 0.5) * 30, cy + COMPANION.size / 2, RED)
+        end
+    end
+
+    local function EndRaid()
+        raid:SetScript("OnUpdate", nil)
+        if raid.scene and companion.scene == raid.scene then
+            StopIdle()
+        end
+        raid.scene = nil
+        Finish(raid.token)
+    end
+
+    local function RaidUpdate(_, elapsed)
+        local now, left = GetTime(), 0
+        local speed = set.speed / SHOP.Value("heavy")
+        for _, foe in ipairs(raid.foes) do
+            local state = foe.state
+            if state then
+                left = left + 1
+            end
+            if state == "come" or state == "fight" then
+                local tx, ty = SlotPoint(foe.slot)
+                local fx, fy = foe.x + RUN.size / 2, foe.y + RUN.size / 2
+                local dx, dy = tx - fx, ty - fy
+                local d = math.sqrt(dx * dx + dy * dy)
+                if state == "fight" and d > 8 then -- the companion moved away: after it
+                    state, foe.state, foe.pose = "come", "come", nil
+                end
+                if state == "come" then
+                    local step = speed * elapsed
+                    if d <= step then
+                        foe.x, foe.y = tx - RUN.size / 2, ty - RUN.size / 2
+                        foe.state, foe.pose, foe.clock = "fight", nil, set.every * math.random()
+                    else
+                        foe.x, foe.y = foe.x + dx / d * step, foe.y + dy / d * step
+                        if foe.pose ~= "run" and now >= foe.busyUntil then
+                            foe.pose, foe.facing = "run", RunFacing(dx, dy)
+                            Pose(foe, foe.facing, PickAnim(foe, set.anims.run))
+                        end
+                    end
+                else
+                    foe.x, foe.y = tx - RUN.size / 2, ty - RUN.size / 2
+                    if foe.pose ~= "guard" and now >= foe.busyUntil then
+                        local cx, cy = companion.Center()
+                        foe.pose, foe.facing = "guard", RunFacing(cx - tx, cy - ty)
+                        Pose(foe, foe.facing, PickAnim(foe, set.anims.guard))
+                    end
+                    foe.clock = foe.clock - elapsed
+                    if foe.clock <= 0 then
+                        foe.clock = set.every
+                        Strike(foe)
+                    end
+                end
+                PlaceFoe(foe)
+            elseif state == "flee" then
+                foe.clock = foe.clock + elapsed
+                foe.x, foe.y = foe.x + foe.vx * elapsed, foe.y + foe.vy * elapsed
+                foe:SetAlpha(math.max(1 - foe.clock / set.flee, 0))
+                PlaceFoe(foe)
+                if foe.clock >= set.flee then
+                    foe.state = nil
+                    ShowModel(foe, false)
+                end
+            end
+        end
+        if raid.over and left == 0 then
+            EndRaid()
+        end
+    end
+
+    -- Time is over: those left run away from the companion, with what they stole.
+    local function Flee()
+        local cx, cy = companion.Center()
+        local speed = set.speed * 1.5
+        for _, foe in ipairs(raid.foes) do
+            if foe.state == "come" or foe.state == "fight" then
+                local dx, dy = foe.x + RUN.size / 2 - cx, foe.y + RUN.size / 2 - cy
+                local d = math.max(math.sqrt(dx * dx + dy * dy), 1)
+                foe.vx, foe.vy = dx / d * speed, dy / d * speed
+                foe.state, foe.clock, foe.facing = "flee", 0, RunFacing(dx, dy)
+                raid.slots[foe.slot] = nil
+                foe:EnableMouse(false)
+                Pose(foe, foe.facing, PickAnim(foe, set.anims.run))
+            end
+        end
+    end
+
+    function starters.raid(token)
+        raid.token, raid.over, raid.slots = token, false, {}
+        PlaceCompanion() -- makes db.companionAt if there is none yet
+        StopIdle()
+        raid.scene = { raid = true }
+        companion.scene = raid.scene
+        Pose(companion, COMPANION.facing, PickAnim(companion, set.anims.guard))
+        PlaySound(SOUNDS.cry)
+        raid:SetScript("OnUpdate", RaidUpdate)
+        local function Wave()
+            if events.token == token and not raid.over then
+                Spawn()
+                C_Timer.After(set.spawn[1] + math.random() * (set.spawn[2] - set.spawn[1]), Wave)
+            end
+        end
+        Wave()
+        C_Timer.After(set.time, function()
+            if events.token == token then
+                raid.over = true
+                Flee()
+            end
+        end)
+    end
+
+    -- Boss fight: the boss faces the player in the middle of the screen, a red glow pulsing behind
+    -- it, while the shield (left) and the sword (right) show now and then. boss.fighting while
+    -- buttons may still show; boss.fade: its fade in or out ({ t, duration, out, done }); a
+    -- button's `current` is its showing ({ live }), so a late timer of an older one does nothing.
+    local fight = EVENTS.boss
+    local boss = CreateFrame("Frame", nil, frame)
+    boss:SetSize(fight.size, fight.size)
+    boss:SetPoint("CENTER", UIParent, "CENTER")
+    boss:SetFrameLevel(decor:GetFrameLevel() + 12)
+    boss:Hide()
+    local model = NewModel(boss, fight.size)
+    model:SetPoint("CENTER")
+    model:SetFrameLevel(boss:GetFrameLevel() + 2)
+    model:EnableMouse(false)
+    model.npc = fight.npc
+    local glow = boss:CreateTexture(nil, "BACKGROUND")
+    glow:SetTexture(TEXTURES.sparkle)
+    glow:SetBlendMode("ADD")
+    glow:SetVertexColor(1, 0.15, 0.05)
+    glow:SetSize(fight.size * 1.2, fight.size * 1.2)
+    glow:SetPoint("CENTER")
+    glow.anim = glow:CreateAnimationGroup()
+    AddFade(glow.anim, 0.2, 0.7, 0.8, 1)
+    glow.anim:SetLooping("BOUNCE")
+
+    boss:SetScript("OnUpdate", function(self, elapsed)
+        local fade = self.fade
+        if not fade then
+            return
+        end
+        fade.t = fade.t + elapsed
+        local p = math.min(fade.t / fade.duration, 1)
+        self:SetAlpha(fade.out and 1 - p or p)
+        if p >= 1 then
+            self.fade = nil
+            if fade.done then
+                fade.done()
+            end
+        end
+    end)
+
+    -- Plays `anims` on the boss for `time` seconds, then its ready stance again.
+    local function BossAct(anims, time)
+        Pose(model, 0, ANIM.stand)
+        Pose(model, 0, PickAnim(model, anims))
+        model.act = (model.act or 0) + 1
+        local act = model.act
+        C_Timer.After(time, function()
+            if model.act == act and boss.fighting then
+                Pose(model, 0, PickAnim(model, fight.anims.ready))
+            end
+        end)
+    end
+
+    local function BossSound(key)
+        local id = fight.sounds[key]
+        if id then
+            pcall(PlaySound, id)
+        end
+    end
+
+    local function NewButton(item, side)
+        local button = CreateFrame("Button", nil, boss)
+        button:SetSize(fight.button, fight.button)
+        button:SetFrameLevel(model:GetFrameLevel() + 2)
+        button:SetNormalTexture(item.icon)
+        button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        button:RegisterForClicks("LeftButtonDown")
+        button.item, button.side = item, side
+        button:Hide()
+        return button
+    end
+    local shield = NewButton(fight.shield, -1)
+    local sword = NewButton(fight.sword, 1)
+
+    -- Shield clicked: blocked, the boss strikes the shield (its attack cry and the shield's clang).
+    -- Not clicked: its blow lands (its critical attack cry).
+    function shield.Resolve(clicked, x, y)
+        BossAct(fight.anims.strike, 0.8)
+        if clicked then
+            BossSound("attack")
+            BossSound("block")
+            Float("Blocked!", x, y, GREY, true)
+            return
+        end
+        BossSound("blow")
+        local lost = Lose(SHOP.Scale(fight.shield.loss))
+        Float(lost > 0 and "-" .. FormatKills(lost) or "Hit!", x, y, RED, true)
+    end
+
+    -- Sword clicked: a bleeding hit (the strike and the boss's wound cry), a hit in the row like a
+    -- giant's. Not clicked: the swing misses.
+    function sword.Resolve(clicked, x, y)
+        if not clicked then
+            BossSound("miss")
+            Float("Missed", x, y, GREY)
+            return
+        end
+        BossSound("bleed")
+        BossSound("wound")
+        BossAct(fight.anims.wound, 0.6)
+        local amount = SHOP.Gain(fight.sword.worth)
+        Float("+" .. FormatKills(amount), x, y, GOLD, true)
+        AddVirtualKills(amount)
+    end
+
+    local function Settle(button, showing, clicked)
+        if not showing.live then
+            return
+        end
+        showing.live = false
+        local x, y = CenterOf(button)
+        if button.current == showing then
+            button:Hide()
+        end
+        button.Resolve(clicked, x, y)
+    end
+
+    for _, button in ipairs({ shield, sword }) do
+        button:SetScript("OnClick", function(self)
+            if self.current then
+                Settle(self, self.current, true)
+            end
+        end)
+    end
+
+    -- Shows a button at a random place on its side for item.show seconds, then the next one after
+    -- item.every seconds, as long as it can still be settled before the fight ends.
+    local function Cycle(button, token)
+        local item = button.item
+        if events.token ~= token or not boss.fighting or GetTime() + item.show > boss.endAt then
+            return
+        end
+        local x = button.side * (fight.size / 2 + fight.gap + math.random() * fight.gap)
+        local y = (math.random() - 0.5) * (fight.size - fight.button)
+        button:ClearAllPoints()
+        button:SetPoint("CENTER", boss, "CENTER", x, y)
+        local showing = { live = true }
+        button.current = showing
+        button:Show()
+        C_Timer.After(item.show, function()
+            if events.token == token then
+                Settle(button, showing, false)
+            end
+        end)
+        C_Timer.After(item.every[1] + math.random() * (item.every[2] - item.every[1]), function()
+            Cycle(button, token)
+        end)
+    end
+
+    local function HideBoss()
+        boss.fighting, boss.fade = false, nil
+        for _, button in ipairs({ shield, sword }) do
+            button.current = nil
+            button:Hide()
+        end
+        glow.anim:Stop()
+        ShowModel(model, false)
+        boss:Hide()
+    end
+
+    function starters.boss(token)
+        boss.fighting, boss.endAt = true, GetTime() + fight.time
+        boss:SetAlpha(0)
+        boss:Show()
+        ShowModel(model, true)
+        glow.anim:Play()
+        BossAct(fight.anims.come, 1.5)
+        BossSound("come")
+        boss.fade = { t = 0, duration = 0.8 }
+        C_Timer.After(1.5, function()
+            Cycle(shield, token)
+            Cycle(sword, token)
+        end)
+        C_Timer.After(fight.time, function()
+            if events.token == token then
+                boss.fighting = false
+                boss.fade = { t = 0, duration = 1, out = true, done = function()
+                    HideBoss()
+                    Finish(token)
+                end }
+            end
+        end)
+    end
+
+    -- Everything of the current event goes, at once (window hidden, pops off, a new event).
+    function events.Stop()
+        events.active = false
+        events.token = events.token + 1
+        raid:SetScript("OnUpdate", nil)
+        for _, foe in ipairs(raid.foes) do
+            foe.state = nil
+            foe:EnableMouse(false)
+            ShowModel(foe, false)
+        end
+        raid.slots = {}
+        if raid.scene and companion.scene == raid.scene then
+            StopIdle()
+        end
+        raid.scene = nil
+        HideBoss()
+    end
+
+    -- kind: an EVENTS key (also the dev command `event`); caught: the run of the golden furbolg
+    -- that set it off, if any.
+    function events.Play(kind, caught)
+        events.Stop()
+        events.active = true
+        starters[kind](events.token, caught)
+    end
+
+    -- A lone golden furbolg was clicked: one event at random, the raid only while the companion shows.
+    function events.Start(caught)
+        if events.active or not frame:IsShown() then
+            return
+        end
+        local kinds = { "chain", "bonus", "boss" }
+        if Shows("companion") and companion:IsVisible() then
+            kinds[#kinds + 1] = "raid"
+        end
+        events.Play(kinds[math.random(#kinds)], caught)
     end
 end
 
@@ -2686,6 +3322,23 @@ SlashCmdList[SLASH_KEY] = function(input)
         end
         Print("companion rush on, at " .. COMPANION.rush.speed .. " pixels per second.")
         SetShown(true)
+    elseif DEV_MODE and cmd == "event" and EVENTS[arg] then
+        -- A golden event now, even before the reward.
+        SetShown(true)
+        if arg == "raid" and not companion:IsVisible() then
+            Print("the raid needs the companion on the screen.")
+        else
+            events.Play(arg)
+        end
+    elseif DEV_MODE and cmd == "bosssound" and arg:match("^%a+%s+%d+$") then
+        -- Session only: a sound kit of the boss fight (a key of EVENTS.boss.sounds), played once;
+        -- report the IDs that sound right so they become the defaults.
+        local key, id = arg:match("^(%a+)%s+(%d+)$")
+        if EVENTS.boss.sounds[key] then
+            EVENTS.boss.sounds[key] = tonumber(id)
+            local ok, played = pcall(PlaySound, tonumber(id))
+            Print("boss " .. key .. " sound " .. id .. (ok and played and "." or ": nothing played."))
+        end
     elseif DEV_MODE and cmd == "flag" and arg:match("^%S+%s+%S+%s+%S+$") then
         -- Session only: the pole's foot (x, y from the model's center) and when it shows (seconds),
         -- then the flag scene plays; report the values that put it in its hand.
@@ -2728,7 +3381,7 @@ SlashCmdList[SLASH_KEY] = function(input)
         Print("virtual kills set to " .. FormatKills(db.virtualKills) .. ".")
         Refresh()
     else
-        -- The dev commands (preview, furbolg, idle, fog, vkills, shop reset) are left out on purpose: the user wants
+        -- The dev commands (preview, furbolg, idle, fog, vkills, shop reset, event...) are left out on purpose: the user wants
         -- only the player commands listed, even on the development machine.
         Print(SLASH .. " - show or hide the window")
         Print(SLASH .. " options - theme, furbolgs and which rewards show")

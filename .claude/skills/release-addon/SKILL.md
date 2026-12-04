@@ -83,10 +83,12 @@ folder and any `$(git ...)`, so none is used below.
    keep what a player notices, grouped under `### Added`, `### Changed`, `### Fixed` (skip empty
    groups, tooling and release commits; an internal refactor becomes one line under Changed, or
    nothing). Write it to `/c/Users/Pépé/AppData/Local/Temp/<Name>-<New>-notes.md`, then make the
-   annotated tag from it:
+   annotated tag from it, keeping the text as written (`--cleanup=verbatim`: by default git drops
+   the lines starting with `#`, so the `###` headings; the notes of v2.7.0 lost theirs that way):
    ```bash
-   git tag -a "v<New>" -F "/c/Users/Pépé/AppData/Local/Temp/<Name>-<New>-notes.md"
+   git tag -a "v<New>" --cleanup=verbatim -F "/c/Users/Pépé/AppData/Local/Temp/<Name>-<New>-notes.md"
    ```
+   Check that the headings are there: `git tag -l "v<New>" -n3` starts with `### `.
 8. **Push**, `main` first (a plain fast-forward, never forced), then the tag, which starts the
    release workflow's `release` job (zip and GitHub release, nothing sent to CurseForge):
    ```bash

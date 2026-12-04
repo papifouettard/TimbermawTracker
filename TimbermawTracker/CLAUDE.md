@@ -8,6 +8,10 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.8.1 (2026-12-04, released at the user's request, "publie là", with no in-game test
+  reported; not uploaded to CurseForge), branch `fix/heritage-rep-bonus`: the Diplomat rank is
+  read from the character's Legacy Tree (see Calculation), `/grume diplo` alone reports it, the
+  hand-set rank is only a fallback.
 - Version 2.8.0 (2026-12-04, released at the user's request, "mettre en prod", with no in-game
   test reported; not uploaded to CurseForge), branch `feat/rep-table`: per-item lines (with Legashi
   Horns and Blackmaw Pouches), reputation still needed with per-item equivalents, kill cap watch,

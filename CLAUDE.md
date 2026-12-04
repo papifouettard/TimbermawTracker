@@ -112,17 +112,21 @@ The user speaks French: answer in French, but write code, comments and in-game t
 - Releases (since 2026-12-03, user's choice): pushing an annotated tag `v<.toc version>` runs
   `.github/workflows/release.yml`'s `release` job: on a Windows runner it builds the zip with
   `make-release.ps1`, creates the GitHub release with the tag message as notes and attaches the
-  zip (a tag with "-" makes a pre-release). So a release needs only `git push`: `gh` is not
-  installed on this machine. The assistant pushes the tag once the user has confirmed the branch
-  is ready to release (see above).
-  CURSEFORGE IS THE USER'S (2026-12-04): a release no longer uploads to CurseForge, since they
-  release several features first, then upload once. They start the `curseforge` job by hand
-  (Actions > Release > Run workflow; inputs `tag`, default the latest `v*` tag, and `since`): it
+  zip (a tag with "-" makes a pre-release). So a release needs only `git push`. The assistant
+  pushes the tag once the user has confirmed the branch is ready to release (see above).
+  `gh` (GitHub CLI) is installed (`C:\Program Files\GitHub CLI`); it works once the user has run
+  `gh auth login` in their own terminal (token in Windows' credential store, never in the
+  repository; not signed in as of 2026-12-04).
+  CURSEFORGE WAITS FOR THE USER'S ASK (2026-12-04): a release no longer uploads to CurseForge,
+  since they release several features first, then upload once. The `curseforge` job starts by
+  hand (Actions > Release > Run workflow; inputs `tag`, default the latest `v*` tag, and `since`): it
   uploads that GitHub release's zip tagged "Forever" only ("beta" for a tag with "-"), with the
   notes of every release since the last upload as changelog, newest first, then moves the tag
-  `curseforge` (no `v`, so it starts no run) to mark that upload. The first manual run needs
-  `since` (the last version on CurseForge: up to 2.2.0 the tag push uploaded each release). The
-  assistant never starts that run. Its settings live in the repository's Actions
+  `curseforge` (no `v`, so it starts no run) to mark that upload (2.8.2, the first manual run,
+  2026-12-04). The user starts it, or asks the assistant in chat ("release sur CurseForge"; their
+  wish, 2026-12-04), which then starts it with `gh workflow run` and follows it (`release-addon`
+  skill, "Uploading to CurseForge"); never on the assistant's own initiative. No upload script:
+  the job is the only upload logic. Its settings live in the repository's Actions
   settings: secret `CURSEFORGE_API_TOKEN`, variables `CURSEFORGE_PROJECT_ID` and
   `CURSEFORGE_GAME_VERSIONS` (left empty, a run fails and lists the Forever version ids).
 

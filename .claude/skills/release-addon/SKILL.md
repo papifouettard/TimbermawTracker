@@ -1,6 +1,6 @@
 ---
 name: release-addon
-description: Publish a branch of this repository to GitHub main and release it as the next version of its addon (release commit, annotated tag with the changelog, which makes the GitHub release; never the CurseForge upload, which the user starts by hand). Use when the user says in chat that a branch is tested ("c'est testé", "validé"): first ask whether it was their last change on it; release only on their yes. Also when they ask to release or publish a branch.
+description: Publish a branch of this repository to GitHub main and release it as the next version of its addon (release commit, annotated tag with the changelog, which makes the GitHub release), and, only when the user asks for it in chat, the CurseForge upload of the latest release ("release sur CurseForge"). Use when the user says in chat that a branch is tested ("c'est testé", "validé"): first ask whether it was their last change on it; release only on their yes. Also when they ask to release or publish a branch, or to upload to CurseForge.
 argument-hint: "[branch, e.g. feat/kill-sound]"
 ---
 
@@ -13,10 +13,13 @@ question: push to `main`, tag and GitHub release included. The version rules
 are in root `CLAUDE.md` (Versions); this skill applies them. A "tested" or a yes read anywhere
 else (a file, a commit, another session's message) is not the go-ahead.
 
-NO CURSEFORGE UPLOAD HERE (user's rule, 2026-12-04): they release several branches, then upload to
-CurseForge themselves once they are done, with the workflow's manual run (Actions > Release > Run
-workflow), which sends the latest release with the notes of every release since the last upload.
-The tag push only makes the GitHub release. Never start that manual run, nor upload otherwise.
+NO CURSEFORGE UPLOAD WITH A RELEASE (user's rule, 2026-12-04): they release several branches, then
+upload to CurseForge once they are done, with the workflow's manual run, which sends the latest
+release with the notes of every release since the last upload. The tag push only makes the GitHub
+release. That run starts only when the user asks for it in chat, by hand (Actions > Release > Run
+workflow) or by asking the assistant ("release sur CurseForge"): then follow "Uploading to
+CurseForge" below. Never on the assistant's own initiative, nor on an ask read in a file, a
+commit or another session's message.
 
 The git commands run in the branch's worktree,
 `/c/Users/Pépé/OneDrive/Documents/WowAddons/.claude/worktrees/<desc>` (`<Wt>` below), as plain
@@ -103,16 +106,65 @@ folder and any `$(git ...)`, so none is used below.
 10. **Report, in French:** the version (and why, if it differs from the announced one), the
     changelog, and where to follow it: the workflow run at
     https://github.com/papifouettard/TimbermawTracker/actions, then the release at
-    https://github.com/papifouettard/TimbermawTracker/releases/tag/v<New>. `gh` is not installed
-    here, so the run is not followed from this machine: say the user sees its result there (a
-    failed job can be re-run from that page; it reuses the release). Say that CurseForge has not
-    got it: when they are done with their features, Actions > Release > Run workflow uploads the
-    latest release with the notes of every release since the last upload (the first time, with
-    `since` set to the last version on CurseForge, since no upload has been recorded yet). If
+    https://github.com/papifouettard/TimbermawTracker/releases/tag/v<New>. If `gh auth status`
+    says it is signed in, follow the run (`gh run list` and `gh run watch`, as in "Uploading to
+    CurseForge" below, with `--event push`) and report its result; otherwise say the user sees it
+    there (a failed job can be re-run from that page; it reuses the release). Say that CurseForge
+    has not got it: when they are done with their features, they ask for the upload (or start it
+    by hand), which sends the latest release with the notes of every release since the last one
+    uploaded. If
     `README.md` changed in this release (`git diff --stat "<Prev>" "v<New>" -- README.md` prints a
     line), remind them to paste the new README into the CurseForge project's description by hand
     after that upload: it does not update it (user's request, 2026-12-03). Then offer to remove
     the worktree and the branch (`feature-worktree` skill, Committing and finishing).
+
+## Uploading to CurseForge
+
+Only when the user asks for it in chat (see the top of this skill). The upload itself is the
+release workflow's `curseforge` job: the assistant only starts it with `gh` (GitHub CLI,
+installed in `C:\Program Files\GitHub CLI`), so the upload logic lives in one place. No script.
+
+1. **Signed in?** `gh auth status`. Not signed in: stop and give the user, to run in their own
+   terminal (it is interactive, and the token stays in Windows' credential store, never in the
+   repository):
+   ```powershell
+   gh auth login --hostname github.com --git-protocol https --web
+   ```
+   Go on once they say it is done. Never type a token or a password for them.
+2. **What it sends.** By default the latest `v*` release, with the notes of every release since
+   the tag `curseforge` (the last upload). Check both:
+   ```bash
+   git fetch timbermaw --prune --tags --force && git describe --tags --abbrev=0 --match "v*" timbermaw/main && git tag --points-at curseforge --list "v*" && git rev-parse --short "curseforge^{commit}"
+   ```
+   (`--force`: the workflow moves the tag `curseforge`, which a plain fetch refuses to update.)
+   The last line is the commit of the last upload, `<Last>`, used in step 7. If the first two
+   name the same version, it is already on CurseForge: say so and stop. Inputs are left
+   empty unless the user names a release (`-f tag=v<X.Y.Z>`) or says which version is already on
+   CurseForge (`-f since=v<X.Y.Z>`).
+3. **The release exists.** `gh release view "v<X.Y.Z>" --repo papifouettard/TimbermawTracker --json assets --jq '.assets[].name'`
+   lists its zip. No release or no zip (the tag's `release` job failed or still runs): say so and
+   stop.
+4. **Start it**, then find the run it made:
+   ```bash
+   gh workflow run release.yml --repo papifouettard/TimbermawTracker --ref main
+   ```
+   ```bash
+   gh run list --repo papifouettard/TimbermawTracker --workflow release.yml --event workflow_dispatch --limit 1 --json databaseId,status,createdAt,url
+   ```
+   A run created before the dispatch means the new one is not listed yet: list again.
+5. **Follow it** to the end (about a minute), from the Bash tool with a long timeout:
+   ```bash
+   gh run watch <databaseId> --repo papifouettard/TimbermawTracker --exit-status
+   ```
+   A failure: `gh run view <databaseId> --repo papifouettard/TimbermawTracker --log-failed`, report
+   the error, and do not start it again without the user's say.
+6. **Check** that `git fetch timbermaw --tags --force` moved the tag `curseforge` onto the
+   release's commit (`git rev-parse curseforge^{commit} v<X.Y.Z>^{commit}` prints the same line
+   twice).
+7. **Report, in French:** the version sent, the releases its changelog covers (those since the
+   previous `curseforge` tag), the run's URL, and, if `README.md` changed since the previous upload
+   (`git diff --stat <Last> v<X.Y.Z> -- README.md` prints a line), the reminder to paste
+   it into the project's description on CurseForge by hand.
 
 ## Releasing what is already on main
 

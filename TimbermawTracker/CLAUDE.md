@@ -7,6 +7,10 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.7.0 (2026-12-04, released at the user's request after an in-game test of the
+  rebased branch): the Quartermasters button under the window and its list of what Meilosh
+  (Timbermaw Hold) and Dala Fairmaw (Barkskin Burrow, faction 2747) sell, unlocked items in
+  white; the shop and this list share `options.NewScrollList`.
 - Version 2.6.0 (2026-12-04, released at the user's request; the dev slot was taken by another
   branch before an in-game test, the user released anyway): shop cosmetics (see "Shop cosmetics"
   below): paw colors (golden runners too), catch bursts, combo counter styles, companion furs

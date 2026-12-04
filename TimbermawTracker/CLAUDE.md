@@ -8,7 +8,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch `feat/rep-table` (2026-12-04, unreleased, untested in game): per-item lines (with Legashi
+- Version 2.8.0 (2026-12-04, released at the user's request, "mettre en prod", with no in-game
+  test reported; not uploaded to CurseForge), branch `feat/rep-table`: per-item lines (with Legashi
   Horns and Blackmaw Pouches), reputation still needed with per-item equivalents, kill cap watch,
   and Barkskin Burrow behind a faction toggle (session pace lines added, then removed at the
   user's request: no longer in the window). The user picked these from the

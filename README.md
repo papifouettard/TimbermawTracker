@@ -20,7 +20,8 @@ A small window, movable and resizable, for two factions: **Timbermaw Hold** and 
 Burrow** (the new furbolg faction of Mount Hyjal). The button under the window switches from one
 to the other. For each, the window shows:
 
-- **Your standing** with the faction and your progress in it, on a dial at the top.
+- **Your standing** with the faction and your progress in it, on a dial at the top: hover it for
+  your exact reputation.
 - **Each turn-in item**, in your bags and bank, with the reputation its full turn-ins give:
   feathers, beads, Severed Legashi Horns and Blackmaw Pouches for Timbermaw, Deadwood Tribal
   Beads for Barkskin.

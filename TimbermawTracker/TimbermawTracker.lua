@@ -973,7 +973,7 @@ local function BuildText(rep, style)
     local key = db.faction
     local faction = FACTIONS[key]
     local mult = Mult()
-    local top = { Title(style), "Standing: " .. DescribeRep(rep) }
+    local top = { Title(style) } -- the standing and its progress are in the dial's tooltip
     local bottom = {}
 
     -- One line per turn-in item: the count held, then what its full turn-ins give, or the rate.
@@ -1169,6 +1169,17 @@ dial:EnableMouse(true)
 dial:RegisterForDrag("LeftButton")
 dial:SetScript("OnDragStart", function() frame:StartMoving() end)
 dial:SetScript("OnDragStop", function() frame:GetScript("OnDragStop")(frame) end)
+-- Hovering the dial shows the reputation of the faction shown (`dial.rep`, set by Refresh).
+dial:SetScript("OnEnter", function(self)
+    if not self.rep then
+        return
+    end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(FACTIONS[db.faction].title)
+    GameTooltip:AddLine(DescribeRep(self.rep), 1, 1, 1)
+    GameTooltip:Show()
+end)
+dial:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 local sprig = decor:CreateTexture(nil, "ARTWORK")
 sprig:SetTexture(TEXTURES.sprig)
@@ -2062,6 +2073,10 @@ Refresh = function()
         frame:SetWidth(textWidth + 2 * style.pad)
     end
     dial:SetShown(rep ~= nil)
+    dial.rep = rep
+    if GameTooltip:IsOwned(dial) then
+        dial:GetScript("OnEnter")(dial) -- keeps an open tooltip up to date
+    end
     if rep then
         local top, kills, bottom = BuildText(rep, style)
         topText:SetText(top)

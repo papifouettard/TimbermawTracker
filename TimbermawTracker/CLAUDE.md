@@ -118,7 +118,8 @@ it is here.
   use at most 60 outer locals (upvalues); the slash command handler and `Refresh` use about 34.
 - `GetCurrentRep()` reads `C_Reputation.GetFactionDataByID`, falling back to
   `GetFactionInfoByID`. `Progress(rep)` gives standing, earned and size of the standing.
-- `BuildText(rep, style)` returns three texts (above the kills line, the kills line, below it):
+- `BuildText(rep, style)` returns three texts (above the kills line, the kills line, below it;
+  no "Standing:" line since 2026-12-04, user's request: the dial's tooltip shows `DescribeRep`):
   the kills line is its own FontString so it can blink.
 - `Refresh()` runs on ADDON_LOADED, PLAYER_ENTERING_WORLD, UPDATE_FACTION, BAG_UPDATE and
   PLAYERBANKSLOTS_CHANGED. A reputation higher than the last one seen calls `Flash()`: golden

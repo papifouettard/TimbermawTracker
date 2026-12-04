@@ -3412,7 +3412,9 @@ local function OnUnitHealth(unit)
         return
     end
     local guid = UnitGUID(unit)
-    if not guid or countedDeaths[guid] then
+    -- The client may hand out a GUID as a secret value (12.0 API): it cannot be a table key,
+    -- compared or split, so that death cannot be identified and is not counted.
+    if not guid or (issecretvalue and issecretvalue(guid)) or countedDeaths[guid] then
         return
     end
     -- Creature GUID: "Creature-0-server-instance-zone-npcId-spawn".

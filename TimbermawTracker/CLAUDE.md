@@ -195,6 +195,9 @@ it is here.
   field of the creature GUID) is in a faction's `mobs` counts once for that faction (`charDb[killsKey]`) (`countedDeaths` by GUID, session
   only). Missed: furbolgs dying with no nameplate shown and not targeted. Counted wrongly: an
   untapped furbolg killed by an NPC in view. Kills before 1.4.0 are lost.
+  In game (2026-12-04, 2.8.5): `UnitGUID("nameplate1")` sometimes returned a secret value, and
+  indexing `countedDeaths` with it raised "attempted to index a table that cannot be indexed with
+  secret keys". A GUID for which `issecretvalue` is true is skipped: that death is not counted.
   In game (2026-11-27): the first test counted nothing; kills were counted once enemy
   nameplates were on, so the window shows a red reminder while `nameplateShowEnemies` is off
   (refreshed on CVAR_UPDATE).

@@ -4020,7 +4020,9 @@ do
                 row:SetPoint("TOPLEFT", 0, -top)
                 shown, top = shown + 1, top + ROW
             end
-            if item.look then
+            if not listed then
+                -- A hidden row is not filled: an item no milestone opens yet has no price.
+            elseif item.look then
                 local inUse = level > 0 and SHOP.InUse(item)
                 row.name:SetText(item.name .. (inUse and "  |cff1eff00(in use)|r" or ""))
                 row.info:SetText(item.text)

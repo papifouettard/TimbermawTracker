@@ -8,6 +8,10 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.8.3 (2026-12-04, tested in game by the user), branch `fix/shop-hidden-row-price`:
+  opening the shop below 1M raised "attempt to compare nil with number" in `FormatKills`, since
+  `SyncWindow` filled the hidden rows too and a cosmetic with no level open has no price; hidden
+  rows are no longer filled.
 - Version 2.8.2 (2026-12-04, tested in game by the user), branch `fix/standing-tooltip`: the
   "Standing:" line is gone from the window; hovering the standing dial shows the faction and its
   reputation (`DescribeRep`) in a tooltip.

@@ -247,12 +247,14 @@ it is here.
   hit counts in the row, only a normal pop getting away breaks it, `run.event` marks swarm runners:
   the user's "events do not break the combo", the rest is the assistant's reading),
   Heavy Combo (key `stack`, 50000, needs Combo: the combo multiplier applies once more every 5
-  catches in a row, up to 3 times, so x2 gives x2/x4/x8 from 5/10/15 in a row; the user's numbers,
+  catches in a row, up to 2 times (3 until 2026-12-04, the user changed it), so x2 gives x2/x4
+  from 5/10 in a row; the user's numbers,
   one stack per 5 catches the assistant's reading). While the combo multiplier is above 1, a
   shimmering "Combo: xN" shows centered under the window (`SHOP.ShowCombo`, user's wish; place,
   color sway, breathing alpha and turning sparkle are the assistant's; the "+N" texts no longer
   carry the combo), Giant Blow
-  (giant `maxHit` 10/15/20), Well Fed (all gains x2/x5/x15). The user dropped the assistant's
+  (giant `maxHit` 10/15/20), Well Fed (all gains x2/x3/x5; x2/x5/x15 until 2026-12-04, the user
+  changed it). The user dropped the assistant's
   "companion hunter" (the companion catches some escaping furbolgs) to make it the reward at
   20000; the rush at 50000 became that, and 20000 got the golden events; the cosmetics proposed
   were not picked. The shop window

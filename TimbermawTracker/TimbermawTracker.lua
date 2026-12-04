@@ -240,16 +240,16 @@ local SHOP = {
           prices = { 2000, 8000, 20000 }, values = { 1, 2, 3, 4 },
           Describe = function(v) return v == 1 and "no combo" or ("x" .. v .. " from 5 in a row") end },
         -- The combo multiplier applies once more every `combo.from` catches in a row, up to `value`
-        -- times: with Combo x2, x2 from 5, x4 from 10, x8 from 15 (the user's numbers; one stack per
-        -- 5 catches is the assistant's reading). Needs Combo first (`requires`).
-        { key = "stack", name = "Heavy Combo", text = "The combo multiplies again every 5 catches in a row, up to 3 times.",
-          prices = { 50000 }, values = { 1, 3 }, requires = "combo",
+        -- times: with Combo x2, x2 from 5, x4 from 10 (the user's numbers; one stack per 5 catches
+        -- is the assistant's reading). Needs Combo first (`requires`).
+        { key = "stack", name = "Heavy Combo", text = "The combo multiplies again every 5 catches in a row, up to 2 times.",
+          prices = { 50000 }, values = { 1, 2 }, requires = "combo",
           Describe = function(v) return v == 1 and "combo applies once" or ("combo stacks up to " .. v .. " times") end },
         { key = "giant", name = "Giant Blow", text = "Hits on a giant furbolg go higher.",
           prices = { 1500, 3000 }, values = { GIANT.maxHit, 15, 20 },
           Describe = function(v) return "up to " .. v .. " per hit" end },
         { key = "fed", name = "Well Fed", text = "Multiplies every gain.",
-          prices = { 20000, 100000, 500000 }, values = { 1, 2, 5, 15 },
+          prices = { 20000, 100000, 500000 }, values = { 1, 2, 3, 5 },
           Describe = function(v) return "gains x" .. v end },
     },
 }

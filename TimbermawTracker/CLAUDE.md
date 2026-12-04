@@ -7,8 +7,11 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Unreleased, branch `feat/shop-cosmetics` (2026-12-04, untested in game): cosmetics in the shop
-  (see "Shop cosmetics" below).
+- Version 2.6.0 (2026-12-04, released at the user's request; the dev slot was taken by another
+  branch before an in-game test, the user released anyway): shop cosmetics (see "Shop cosmetics"
+  below): paw colors (golden runners too), catch bursts, combo counter styles, companion furs
+  (NPC IDs unchecked), Golden Companion, Azshara and Moonglade themes, and a Cosmetics section in
+  the options window, whose rows are now laid out on every sync.
 - Version 2.5.0 (2026-12-04, released at the user's request): shop items unlocked at 1M and 1B,
   new prices for Bait, Golden Eye and Combo (see the shop below), tested in game by the user. Then,
   untested in game: the companion's rush stopped catching golden furbolgs, the Associate / Best

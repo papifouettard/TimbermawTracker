@@ -7,12 +7,13 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch `feat/shop-milestone-upgrades` (2026-12-04): shop items unlocked at
-  1M and 1B, new prices for Bait, Golden Eye and Combo (see the shop below); tested in game by the
-  user. Then the companion's rush stopped catching golden furbolgs, and the Associate / Best
+- Version 2.5.0 (2026-12-04, released at the user's request): shop items unlocked at 1M and 1B,
+  new prices for Bait, Golden Eye and Combo (see the shop below), tested in game by the user. Then,
+  untested in game: the companion's rush stopped catching golden furbolgs, the Associate / Best
   Friend bonus was halved, the raid, boss and chain values changed with the raid refund, and 1M got
-  Pure Gold 3-4, Bait 4, Mega-Boss, Raid Ready and Crushing Blow (all
-  untested in game).
+  Pure Gold 3-4, Bait 4, Mega-Boss, Raid Ready and Crushing Blow. A rough simulation (assistant,
+  perfect player, combo always maxed) gave about 16 h of play to 1M and 40 min more to 1B: golden
+  events with the full multipliers are worth about 1M each from 20000; the user released as is.
 - Version 2.4.1 (2026-12-04, released at the user's request with no in-game test reported; not
   uploaded to CurseForge): shop rebalance, Heavy Combo stacks up to 2 times (was 3), Well Fed
   x2/x3/x5 (was x2/x5/x15).

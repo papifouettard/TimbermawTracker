@@ -7,6 +7,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.4.1 (2026-12-04, released at the user's request with no in-game test reported; not
+  uploaded to CurseForge): shop rebalance, Heavy Combo stacks up to 2 times (was 3), Well Fed
+  x2/x3/x5 (was x2/x5/x15).
 - Version 2.4.0 (2026-12-04, released at the user's request; first in-game test of the boss fight
   found no sounds, the sounds added after it were not tested; not uploaded to CurseForge): golden
   events at 20000 (golden chain, raid on the companion, 5% bonus, Blackmaw Behemoth fight with

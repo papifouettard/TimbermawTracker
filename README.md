@@ -16,23 +16,28 @@ To install by hand, unzip it and copy the `TimbermawTracker` folder into
 
 ## What it shows
 
-A small window, movable and resizable, with:
+A small window, movable and resizable, with two tabs under it: **Timbermaw** (Timbermaw Hold) and
+**Barkskin** (Barkskin Burrow, the new furbolg faction of Mount Hyjal). Each tab shows:
 
-- **Your standing** with Timbermaw Hold and your progress in it, on a dial at the top.
-- **Your Deadwood Headdress Feathers and Winterfall Spirit Beads**, in your bags and bank: how
-  many turn-ins they make and the standing you reach by handing them in.
-- **Furbolg kills left** before kills stop giving reputation.
+- **Your standing** with the faction and your progress in it, on a dial at the top.
+- **Each turn-in item**, in your bags and bank, with the reputation its full turn-ins give:
+  feathers, beads, Severed Legashi Horns and Blackmaw Pouches for Timbermaw, Deadwood Tribal
+  Beads for Barkskin.
+- **Kills left** before kills stop giving reputation. The addon watches where they stop: until it
+  has seen it, the line says "(assumed)".
 - **Furbolgs killed** by this character since the addon was installed, kills after the
   reputation cap included.
-- **Feathers or beads still needed** for Exalted.
+- **Reputation still needed** for Exalted once kills stop, and what it takes in each item.
+- **Your pace this session**: reputation and items gained per hour, and the time to the kill cap
+  and to Exalted at that pace.
 
 The **Quartermasters** button under the window lists what the furbolg quartermasters sell, Meilosh
 for Timbermaw Hold and Dala Fairmaw for Barkskin Burrow, with the standing each item needs: what
 your standing already unlocks in white, the rest greyed. Hover an item for its tooltip.
 
-The window shimmers on every Timbermaw gain, and the kills line blinks when it goes down. It gets
-more ornate as you climb: a green border at Friendly, laurels at Honored, a silver dragon at
-Revered and a gold one at Exalted.
+The window shimmers on every gain of the faction shown, and the kills line blinks when it goes
+down. It gets more ornate as you climb with that faction: a green border at Friendly, laurels at
+Honored, a silver dragon at Revered and a gold one at Exalted.
 
 > **Turn enemy nameplates on (Ctrl+V by default) for kills to be counted.** The addon sees a
 > furbolg die through its nameplate or your target. The window reminds you when they are off.
@@ -72,7 +77,7 @@ hidden in the options window, and the pops can be turned off.
 | `/grume shop` | The shop, from 5000 virtual kills (also the coin button next to the gear) |
 | `/grume pop`, `/grume pop on`, `/grume pop off` | Toggle, turn on or turn off the furbolg pops |
 | `/grume theme felwood`, `winterspring` or `off` | Window theme, once unlocked (themes bought in the shop work too) |
-| `/grume cap honored` or `/grume cap revered` | Standing at which kills stop giving reputation (default: Revered) |
+| `/grume cap honored` or `/grume cap revered` | For the faction shown: standing at which kills are assumed to stop giving reputation until the addon sees it (default: Revered); what it saw is forgotten |
 | `/grume diplo 0-5` | Your Diplomat legacy perk rank (+2% reputation per rank) |
 | `/grume reset` | Window back to the center at its default size, companion back to its place |
 
@@ -81,12 +86,14 @@ hidden in the options window, and the pops can be turned off.
 - **Your progress is safe across updates.** Virtual kills (shared by all your characters) and
   each character's kill total are saved by the game in your `WTF` folder, which updating or
   reinstalling the addon does not touch.
-- **Values used:** a normal furbolg kill gives 5 reputation, 5 feathers or 5 beads give 50. Named
-  and rare furbolgs are not counted.
-- **Reputation cap:** kills are counted until Revered by default. Some sources say they stop at
-  Honored on WoW Forever: if kills no longer give you reputation at Honored, use
-  `/grume cap honored`.
-- **Not tracked yet:** Severed Legashi Horns and Blackmaw Pouches.
+- **Values used (Timbermaw):** a normal furbolg kill gives 5 reputation, 5 feathers or 5 beads
+  give 50, 5 Legashi Horns or 5 Blackmaw Pouches give 100 (turned in to Ekkal in Azshara).
+  Named and rare furbolgs are not counted.
+- **Values used (Barkskin):** 8 Deadwood Tribal Beads give 150 (Brerufa, outside the burrow).
+  The reputation of a kill is learned from your own kills. The quartermaster sells for beads:
+  keep 40 for the Barkskin Satchel (15) and the Defender of the Barkskin (25).
+- **Reputation cap:** the addon watches whether your kills still give reputation. After 3 kills
+  in a row with no gain at one standing, it takes that standing as the cap.
 - **Missed kills:** a furbolg that dies with no nameplate shown and not targeted is not counted.
 
 ## Compatibility

@@ -9,22 +9,49 @@ local DEV_MODE = ns.devMode == true -- set by Dev.lua, present only on a develop
 local DEV_SUFFIX = ADDON_NAME:match("^TimbermawTracker(.*)$") or ""
 local SLASH = "/grume" .. DEV_SUFFIX:lower()
 
-local FACTION_ID = 576
-local REP_PER_KILL = 5          -- normal Deadwood / Winterfall furbolg
-local REP_PER_TURNIN = 50
-local ITEMS_PER_TURNIN = 5
-local ITEMS = {
-    { id = 21377, label = "Feathers" }, -- Deadwood Headdress Feather
-    { id = 21383, label = "Beads" },    -- Winterfall Spirit Beads
+-- Factions shown in the window, one tab each (FACTION_KEYS gives the tab order; db.faction is the
+-- one shown). Per faction:
+--   id        faction ID
+--   killRep   reputation per normal kill, nil when unknown: then the one seen in game is used
+--   cap       standing (CAPS key) where kills are assumed to stop giving reputation, until seen
+--   killsKey  charDb field holding the kill total ("kills" is Timbermaw's since 1.0)
+--   mobs      normal mobs counted in the kill total, by NPC ID (named and rare ones are not)
+--   items     turn-in items: `per` items give `rep` reputation (before the Diplomat bonus)
+--   keep      items worth keeping to buy rewards from the quartermaster (Barkskin only)
+-- Values are those of third-party WoW Forever guides (November 2026); the ones marked
+-- "unverified" come from one source only.
+local FACTIONS = {
+    timbermaw = {
+        id = 576, title = "Timbermaw Hold", tab = "Timbermaw", killRep = 5, cap = "revered", killsKey = "kills",
+        -- Deadwood (Felwood) and Winterfall (Winterspring), warcraft.wiki.gg.
+        mobs = {
+            [7153] = true, [7154] = true, [7155] = true, [7156] = true, [7157] = true, [7158] = true,
+            [7438] = true, [7439] = true, [7440] = true, [7441] = true, [7442] = true,
+            [10916] = true, [14372] = true,
+        },
+        items = {
+            { id = 21377, label = "Feathers", per = 5, rep = 50 },            -- Deadwood Headdress Feather
+            { id = 21383, label = "Beads", per = 5, rep = 50 },               -- Winterfall Spirit Beads
+            { id = 235256, label = "Legashi Horns", per = 5, rep = 100 },     -- Severed Legashi Horn, ID unverified
+            { id = 273050, label = "Blackmaw Pouches", per = 5, rep = 100 },  -- Blackmaw Pouch, ID unverified
+        },
+    },
+    -- Barkskin Burrow, Mount Hyjal (new in Forever; "Peau-d'écorce" in the French client). Faction
+    -- ID from Wowhead, confirmed in game by the user. Kill reputation unknown; kills reportedly
+    -- stop at Revered.
+    barkskin = {
+        id = 2747, title = "Barkskin Burrow", tab = "Barkskin", cap = "revered", killsKey = "barkskinKills",
+        -- Deadwood Den Guardian, Fel-Tender, Totemic (Deadwood Den), Warden, Death Mystic (Chieftain
+        -- Deeproar's camp); only 252063 confirmed on Wowhead, the others from one guide.
+        mobs = { [252063] = true, [252096] = true, [252116] = true, [259874] = true, [259876] = true },
+        items = {
+            { id = 263439, label = "Tribal Beads", per = 8, rep = 150 }, -- Deadwood Tribal Beads, to Brerufa
+        },
+        -- Dala Fairmaw sells for beads: Barkskin Satchel (15, Honored), Defender of the Barkskin (25, Exalted).
+        keep = { count = 40, text = "Barkskin Satchel (15) and Defender of the Barkskin (25)" },
+    },
 }
-
--- Normal Deadwood (Felwood) and Winterfall (Winterspring) furbolgs counted in the kill total,
--- by NPC ID (warcraft.wiki.gg, November 2026). Named and rare furbolgs are not counted.
-local FURBOLGS = {
-    [7153] = true, [7154] = true, [7155] = true, [7156] = true, [7157] = true, [7158] = true, -- Deadwood
-    [7438] = true, [7439] = true, [7440] = true, [7441] = true, [7442] = true,               -- Winterfall
-    [10916] = true, [14372] = true,                                                          -- Winterfall
-}
+local FACTION_KEYS = { "timbermaw", "barkskin" }
 
 -- Lower bound of each standing, in absolute reputation (1 = Hated ... 8 = Exalted).
 local THRESHOLDS = { -42000, -6000, -3000, 0, 3000, 9000, 21000, 42000 }
@@ -42,7 +69,7 @@ local STANDING_FALLBACK = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friend
 -- as unknown.
 local QUARTERMASTERS = {
     {
-        faction = FACTION_ID, name = "Timbermaw Hold", vendor = "Meilosh, Felwood",
+        faction = FACTIONS.timbermaw.id, name = "Timbermaw Hold", vendor = "Meilosh, Felwood",
         items = {
             { at = 5, id = 13484, name = "Recipe: Transmute Earth to Water" },
             { at = 5, id = 22392, name = "Formula: Enchant 2H Weapon - Agility" },
@@ -61,7 +88,7 @@ local QUARTERMASTERS = {
         },
     },
     {
-        faction = 2747, name = "Barkskin Burrow", vendor = "Dala Fairmaw, Mount Hyjal",
+        faction = FACTIONS.barkskin.id, name = "Barkskin Burrow", vendor = "Dala Fairmaw, Mount Hyjal",
         items = {
             { at = 5, name = "Recipe: Sweetpaw Jam" },
             { at = 6, name = "Barkskin Satchel" },
@@ -485,15 +512,16 @@ local PARTICLES = 12
 -- hidden: reward visuals (TOGGLES keys) and "fall" (theme particles) turned off in the options.
 -- spent, shop: virtual kills spent and item levels bought in the shop (see SHOP).
 -- looks: the cosmetic in use per `look` (an item key), but for themes, which use `theme`.
-local DEFAULTS = { cap = "revered", diplo = 0, shown = true, virtualKills = 0, pop = true, hidden = {},
-                   spent = 0, shop = {}, looks = {} }
+-- faction: the FACTIONS key shown; killCaps: per faction, the kill cap seen or assumed (killCap).
+local DEFAULTS = { diplo = 0, shown = true, virtualKills = 0, pop = true, hidden = {},
+                   spent = 0, shop = {}, looks = {}, faction = "timbermaw", killCaps = {} }
 
 local GetCount = (C_Item and C_Item.GetItemCount) or GetItemCount
 local GetIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
 local GetCVarBool = (C_CVar and C_CVar.GetCVarBool) or GetCVarBool
 local db, charDb -- account-wide settings, per-character kill total
 local countedDeaths = {} -- GUIDs already counted this session: a death is seen by several units
-local lastRep, previewStanding, currentStyle
+local lastReps, previewStanding, currentStyle = {} -- lastReps: last reputation seen, by FACTIONS key
 
 local function Format(n)
     return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
@@ -771,31 +799,240 @@ local function IconTag(itemId)
     return "|T" .. (itemId and GetIcon(itemId) or "Interface\\Icons\\INV_Misc_QuestionMark") .. ":14:14|t"
 end
 
+-- Diplomat legacy perk: +2% reputation per rank, on every gain.
+local function Mult()
+    return 1 + 0.02 * db.diplo
+end
+
 local function Title(style)
-    local title = "|cff" .. style.title .. "Timbermaw Hold|r"
+    local faction = FACTIONS[db.faction]
+    local items = faction.items
+    local title = "|cff" .. style.title .. faction.title .. "|r"
     if style.icons == 1 then
-        return IconTag(ITEMS[1].id) .. " " .. title
+        return IconTag(items[1].id) .. " " .. title
     elseif style.icons == 2 then
-        return IconTag(ITEMS[1].id) .. " " .. title .. " " .. IconTag(ITEMS[2].id)
+        return IconTag(items[1].id) .. " " .. title .. " " .. IconTag((items[2] or items[1]).id)
     end
     return title
 end
 
+-- Kill cap: the standing where normal kills stop giving reputation. The guides disagree, so the
+-- addon watches it (2026-12-04, the user's pick). `wait` seconds after a counted kill, a gain of
+-- that faction's reputation since the kill (or up to 1 s before it: the gain may come first) is a
+-- "gain", none is a "miss". `streak` verdicts alike in a row at one standing settle it, saved per
+-- faction in db.killCaps[key]: misses set `seen` (kills stop at that standing), gains set `gain`
+-- (kills still give reputation there). One gain counts once, however many kills share it. A
+-- faction with no known killRep also learns its reputation per kill from the gains (`rep`: the
+-- smallest gain under 100 seen, so a pack dying at once is not taken for one kill). Session state
+-- (`watch`) is per faction: the last gain (time, standing before it, amount, id) and the streak.
+local killCap = { wait = 3, streak = 3, watch = {} }
+
+function killCap.State(key)
+    db.killCaps[key] = db.killCaps[key] or {}
+    return db.killCaps[key]
+end
+
+function killCap.Watch(key)
+    killCap.watch[key] = killCap.watch[key] or { gainId = 0, count = 0 }
+    return killCap.watch[key]
+end
+
+-- Standing ID where kills stop: the one seen, else the assumed one, moved above a standing where
+-- kills were seen giving reputation; 8 when they give it up to Exalted.
+function killCap.Id(key)
+    local state = killCap.State(key)
+    if state.seen then
+        return state.seen
+    end
+    local id = CAPS[state.assumed or FACTIONS[key].cap]
+    if state.gain and state.gain >= id then
+        id = state.gain + 1
+    end
+    return math.min(id, 8)
+end
+
+-- Reputation per normal kill, Diplomat bonus included; nil while unknown.
+function killCap.Rep(key)
+    local known = FACTIONS[key].killRep
+    if known then
+        return known * Mult()
+    end
+    return killCap.State(key).rep
+end
+
+-- Called by Refresh when a faction's reputation went up from `from` to `to`.
+function killCap.OnGain(key, from, to)
+    local watch = killCap.Watch(key)
+    watch.gainTime, watch.gainStanding, watch.gainDelta = GetTime(), StandingOf(from), to - from
+    watch.gainId = watch.gainId + 1
+end
+
+-- Verdict on a kill made at `killedAt` (GetTime), `wait` seconds later.
+function killCap.Judge(key, killedAt)
+    local rep = GetCurrentRep(FACTIONS[key].id)
+    if not rep or rep >= THRESHOLDS[8] then
+        return
+    end
+    local watch, state = killCap.Watch(key), killCap.State(key)
+    local gained = watch.gainTime ~= nil and watch.gainTime >= killedAt - 1
+    if gained then
+        if watch.counted == watch.gainId then
+            return
+        end
+        watch.counted = watch.gainId
+        if not FACTIONS[key].killRep and watch.gainDelta < 100 then
+            state.rep = math.min(state.rep or watch.gainDelta, watch.gainDelta)
+        end
+    end
+    local verdict = gained and "gain" or "miss"
+    local standing = gained and watch.gainStanding or StandingOf(rep)
+    if watch.verdict ~= verdict or watch.standing ~= standing then
+        watch.verdict, watch.standing, watch.count = verdict, standing, 0
+    end
+    watch.count = watch.count + 1
+    if watch.count < killCap.streak then
+        return
+    end
+    if gained then
+        state.gain = math.max(state.gain or 0, standing)
+        if state.seen and state.seen <= standing then
+            state.seen = nil
+        end
+    else
+        state.seen = standing
+        if state.gain and state.gain >= standing then
+            state.gain = nil
+        end
+    end
+end
+
+-- Session pace (2026-12-04, the user's pick), per faction, since login or /reload. Its value is the
+-- reputation plus what the turn-in items held are worth, so a turn-in (items into reputation)
+-- changes nothing. `drops` adds up the worth of the items gained, `lootMax` at most at once: more
+-- comes from a trade, the mail or the bank, so it moves the starting value instead. Estimates:
+-- below the kill cap, kills (the pace less the drops) reach the cap, then drops alone reach
+-- Exalted; at the cap, the whole pace does.
+local pace = { minTime = 120, lootMax = 5, sessions = {} }
+
+function pace.Worth(item, n)
+    return n * item.rep / item.per * Mult()
+end
+
+-- Called by Refresh with each faction's reputation.
+function pace.Update(key, rep)
+    local session = pace.sessions[key]
+    if not session then
+        session = { start = GetTime(), value = rep, drops = 0, counts = {} }
+        pace.sessions[key] = session
+    end
+    for _, item in ipairs(FACTIONS[key].items) do
+        local n = GetCount(item.id, true) or 0
+        local before = session.counts[item.id]
+        if not before then
+            session.value = session.value + pace.Worth(item, n)
+        elseif n > before then
+            if n - before <= pace.lootMax then
+                session.drops = session.drops + pace.Worth(item, n - before)
+            else
+                session.value = session.value + pace.Worth(item, n - before)
+            end
+        end
+        session.counts[item.id] = n
+    end
+end
+
+-- 45 -> "45m", 80 -> "1h 20m" (from hours).
+function pace.Duration(hours)
+    local minutes = math.ceil(hours * 60)
+    if minutes < 60 then
+        return minutes .. "m"
+    end
+    return string.format("%dh %02dm", math.floor(minutes / 60), minutes % 60)
+end
+
+-- The session lines, none before `minTime` or while nothing was gained.
+function pace.Lines(key, rep, capRep)
+    local session = pace.sessions[key]
+    if not session then
+        return {}
+    end
+    local value = rep
+    for _, item in ipairs(FACTIONS[key].items) do
+        value = value + pace.Worth(item, session.counts[item.id] or 0)
+    end
+    local gained = value - session.value
+    local seconds = GetTime() - session.start
+    if gained <= 0 or seconds < pace.minTime then
+        return {}
+    end
+    local valuePace, dropPace = gained * 3600 / seconds, session.drops * 3600 / seconds
+    local lines = { string.format("This session: +%s rep and items (%s/h)",
+        Format(math.floor(gained)), Format(math.floor(valuePace))) }
+    local left = THRESHOLDS[8] - value
+    local goals = {}
+    if rep < capRep and capRep < THRESHOLDS[8] then
+        local killPace = valuePace - dropPace
+        if killPace > 0 then
+            local toCap = (capRep - rep) / killPace
+            goals[#goals + 1] = StandingName(StandingOf(capRep)) .. " in " .. pace.Duration(toCap)
+            local after = left - valuePace * toCap
+            if after <= 0 then
+                goals[#goals + 1] = StandingName(8) .. " in " .. pace.Duration(left / valuePace)
+            elseif dropPace > 0 then
+                goals[#goals + 1] = StandingName(8) .. " in " .. pace.Duration(toCap + after / dropPace)
+            end
+        end
+    elseif left > 0 then
+        goals[#goals + 1] = StandingName(8) .. " in " .. pace.Duration(left / valuePace)
+    end
+    if #goals > 0 then
+        lines[#lines + 1] = "At this pace: " .. table.concat(goals, ", ")
+    end
+    return lines
+end
+
+-- What `rep` reputation takes in items, items with the same rate together:
+-- "2,100 Feathers or Beads, or 1,050 Legashi Horns or Blackmaw Pouches".
+local function ItemsFor(items, rep)
+    local groups, order = {}, {}
+    for _, item in ipairs(items) do
+        local rate = item.per .. ":" .. item.rep
+        if not groups[rate] then
+            groups[rate] = { count = math.ceil(rep / (item.rep * Mult())) * item.per, labels = {} }
+            order[#order + 1] = groups[rate]
+        end
+        table.insert(groups[rate].labels, item.label)
+    end
+    local parts = {}
+    for _, group in ipairs(order) do
+        parts[#parts + 1] = Format(group.count) .. " " .. table.concat(group.labels, " or ")
+    end
+    return table.concat(parts, ", or ")
+end
+
 -- Returns the window text in three parts: above the kills line, the kills line, below it.
 local function BuildText(rep, style)
-    local mult = 1 + 0.02 * db.diplo
+    local key = db.faction
+    local faction = FACTIONS[key]
+    local mult = Mult()
     local top = { Title(style), "Standing: " .. DescribeRep(rep) }
     local bottom = {}
 
-    local turnIns, counts = 0, {}
-    for _, item in ipairs(ITEMS) do
+    -- One line per turn-in item: the count held, then what its full turn-ins give, or the rate.
+    local itemRep = 0
+    for _, item in ipairs(faction.items) do
         local n = GetCount(item.id, true) or 0
-        turnIns = turnIns + math.floor(n / ITEMS_PER_TURNIN)
-        counts[#counts + 1] = item.label .. ": " .. n
+        local gain = math.floor(math.floor(n / item.per) * item.rep * mult)
+        itemRep = itemRep + gain
+        local line = IconTag(item.id) .. " " .. item.label .. ": " .. Format(n)
+        if gain > 0 then
+            line = line .. "  |cff40ff40+" .. Format(gain) .. " rep ready|r"
+        else
+            line = line .. string.format("  |cff999999(%d for %d rep)|r", item.per, item.rep)
+        end
+        top[#top + 1] = line
     end
-    local itemRep = math.floor(turnIns * REP_PER_TURNIN * mult)
-    top[#top + 1] = table.concat(counts, "   ")
-    top[#top + 1] = "Furbolgs killed: " .. Format(charDb.kills)
+    top[#top + 1] = "Furbolgs killed: " .. Format(charDb[faction.killsKey] or 0)
     if not GetCVarBool("nameplateShowEnemies") then
         top[#top + 1] = "|cffff3333Show enemy nameplates (Ctrl+V) to count kills.|r"
     end
@@ -805,30 +1042,42 @@ local function BuildText(rep, style)
         return table.concat(top, "\n"), "", ""
     end
 
-    if turnIns > 0 then
-        top[#top + 1] = string.format("Turn-ins ready: %d (+%s) -> %s",
-            turnIns, Format(itemRep), DescribeRep(math.min(rep + itemRep, EXALTED_MAX - 1)))
-    else
-        top[#top + 1] = "Turn-ins ready: none"
+    if itemRep > 0 then
+        top[#top + 1] = string.format("All turn-ins: +%s -> %s",
+            Format(itemRep), DescribeRep(math.min(rep + itemRep, EXALTED_MAX - 1)))
     end
 
-    local kills
-    local capId = CAPS[db.cap]
+    -- "(assumed)" until the addon has seen kills stop giving reputation.
+    local capId = killCap.Id(key)
     local capRep = THRESHOLDS[capId]
+    local seen = killCap.State(key).seen ~= nil
+    local kills
     if rep < capRep then
-        kills = string.format("Kills until %s: %s", StandingName(capId),
-            Format(math.ceil((capRep - rep) / (REP_PER_KILL * mult))))
-        bottom[#bottom + 1] = "|cff999999Keep your items: kills stop giving rep there, items don't.|r"
+        local perKill = killCap.Rep(key)
+        kills = string.format("Kills until %s%s: %s", StandingName(capId), seen and "" or " (assumed)",
+            perKill and Format(math.ceil((capRep - rep) / perKill)) or "? (rep per kill not seen yet)")
+        if capId < 8 then
+            bottom[#bottom + 1] = "|cff999999Keep your items: kills stop giving rep there, items don't.|r"
+        end
     else
-        kills = "Kills no longer give rep: items only."
+        kills = string.format("Kills no longer give rep%s: items only.", seen and "" or " (assumed)")
     end
 
-    local missingRep = THRESHOLDS[8] - (math.max(rep, capRep) + itemRep)
-    if missingRep > 0 then
-        local itemsMissing = math.ceil(missingRep / (REP_PER_TURNIN * mult)) * ITEMS_PER_TURNIN
-        bottom[#bottom + 1] = "Items still needed for Exalted: " .. Format(itemsMissing)
-    else
-        bottom[#bottom + 1] = "|cff00ff00Enough items for Exalted.|r"
+    if capId < 8 then
+        local missingRep = THRESHOLDS[8] - (math.max(rep, capRep) + itemRep)
+        if missingRep > 0 then
+            bottom[#bottom + 1] = "Still needed for Exalted: " .. Format(missingRep) .. " rep"
+            bottom[#bottom + 1] = "= " .. ItemsFor(faction.items, missingRep)
+        else
+            bottom[#bottom + 1] = "|cff00ff00Enough items for Exalted.|r"
+        end
+    end
+    if faction.keep then
+        bottom[#bottom + 1] = string.format("|cff999999Keep %d %s to buy the %s.|r",
+            faction.keep.count, faction.items[1].label, faction.keep.text)
+    end
+    for _, line in ipairs(pace.Lines(key, rep, capRep)) do
+        bottom[#bottom + 1] = line
     end
 
     return table.concat(top, "\n"), kills, table.concat(bottom, "\n")
@@ -1683,7 +1932,7 @@ local function ApplyStyle(style)
         end
     end
     if style.dragon then
-        local icon = GetIcon(ITEMS[1].id)
+        local icon = GetIcon(FACTIONS[db.faction].items[1].id)
         if not (icon and pcall(SetPortraitToTexture, badge.portrait, icon)) then
             badge.portrait:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
         end
@@ -1787,16 +2036,64 @@ frame:SetScript("OnSizeChanged", function(self, width)
     end
 end)
 
+-- Faction tabs (2026-12-04, the user's wish): one button per FACTION_KEYS entry under the window,
+-- on both sides of the sprig. The window (text, standing style, ornaments, badge) follows the
+-- faction shown (db.faction). The shown tab is highlighted with gold text, the other grey.
+local tabs = { buttons = {} }
+
+function tabs.Select(key)
+    db.faction = key
+    currentStyle = nil -- the badge shows the faction's item: ApplyStyle must run again
+    Refresh()
+end
+
+function tabs.Sync()
+    for key, button in pairs(tabs.buttons) do
+        if key == db.faction then
+            button:SetNormalFontObject(GameFontNormal)
+            button:LockHighlight()
+        else
+            button:SetNormalFontObject(GameFontDisable)
+            button:UnlockHighlight()
+        end
+    end
+end
+
+for index, key in ipairs(FACTION_KEYS) do
+    local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    button:SetSize(84, 20)
+    button:SetText(FACTIONS[key].tab)
+    if index == 1 then
+        button:SetPoint("TOPRIGHT", frame, "BOTTOM", -34, 0)
+    else
+        button:SetPoint("TOPLEFT", frame, "BOTTOM", 34, 0)
+    end
+    button:SetScript("OnClick", function() tabs.Select(key) end)
+    tabs.buttons[key] = button
+end
+
 Refresh = function()
     if not db then
         return
     end
-    local rep = GetCurrentRep(FACTION_ID)
-    if rep and lastRep and rep > lastRep then
-        Flash(lastRep < THRESHOLDS[CAPS[db.cap]])
-        Cheer()
+    -- Every faction is watched, whichever tab is shown: gains feed the kill cap watch and the
+    -- session pace; only the shown faction flashes the window and makes the companion roar.
+    for _, key in ipairs(FACTION_KEYS) do
+        local factionRep, last = GetCurrentRep(FACTIONS[key].id), lastReps[key]
+        if factionRep then
+            if last and factionRep > last then
+                killCap.OnGain(key, last, factionRep)
+                if key == db.faction then
+                    Flash(last < THRESHOLDS[killCap.Id(key)])
+                    Cheer()
+                end
+            end
+            pace.Update(key, factionRep)
+        end
+        lastReps[key] = factionRep
     end
-    lastRep = rep
+    local rep = GetCurrentRep(FACTIONS[db.faction].id)
+    tabs.Sync()
     options.Sync() -- a reward may have unlocked while the options window is open
     SHOP.Sync()    -- the shop button, and the balance while the shop is open
     if not db.companionAt then
@@ -1828,7 +2125,7 @@ Refresh = function()
         dial.text:SetText("|cff" .. style.title .. StandingName(previewStanding or standing) .. "|r")
         dial.bar:SetValue(earned / size)
     else
-        topText:SetText("Timbermaw Hold not discovered yet.")
+        topText:SetText(FACTIONS[db.faction].title .. " not discovered yet.")
         killsText:SetText("")
         bottomText:SetText("")
     end
@@ -3158,10 +3455,22 @@ local function OnUnitHealth(unit)
     end
     -- Creature GUID: "Creature-0-server-instance-zone-npcId-spawn".
     local unitType, _, _, _, _, npcId = strsplit("-", guid)
-    if unitType == "Creature" and FURBOLGS[tonumber(npcId)] then
-        countedDeaths[guid] = true
-        charDb.kills = charDb.kills + 1
-        Refresh()
+    if unitType ~= "Creature" then
+        return
+    end
+    for _, key in ipairs(FACTION_KEYS) do
+        local faction = FACTIONS[key]
+        if faction.mobs[tonumber(npcId)] then
+            countedDeaths[guid] = true
+            charDb[faction.killsKey] = (charDb[faction.killsKey] or 0) + 1
+            local killedAt = GetTime()
+            C_Timer.After(killCap.wait, function()
+                killCap.Judge(key, killedAt)
+                Refresh()
+            end)
+            Refresh()
+            return
+        end
     end
 end
 
@@ -3181,6 +3490,14 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             if db[key] == nil then
                 db[key] = value
             end
+        end
+        if not FACTIONS[db.faction] then
+            db.faction = DEFAULTS.faction
+        end
+        -- Until 2.6.0, db.cap was the Timbermaw kill cap set with `/grume cap`.
+        if db.cap then
+            killCap.State("timbermaw").assumed = killCap.State("timbermaw").assumed or db.cap
+            db.cap = nil
         end
         _G[ADDON_NAME .. "CharDB"] = _G[ADDON_NAME .. "CharDB"] or {}
         charDb = _G[ADDON_NAME .. "CharDB"]
@@ -3588,7 +3905,7 @@ do
     options.quartermasters = button -- the combo line sits under it
     button:SetSize(120, 20)
     button:SetFrameLevel(decor:GetFrameLevel() + 5)
-    button:SetPoint("TOP", frame, "BOTTOM", 0, -18) -- under the sprig
+    button:SetPoint("TOP", frame, "BOTTOM", 0, -22) -- under the sprig and the faction tabs
     button:SetText("Quartermasters")
     button:SetScript("OnClick", function()
         window:SetShown(not window:IsShown())
@@ -3930,8 +4247,15 @@ SlashCmdList[SLASH_KEY] = function(input)
     if cmd == "" then
         SetShown(not frame:IsShown())
     elseif cmd == "cap" and CAPS[arg] then
-        db.cap = arg
-        Print("kills stop counting at " .. StandingName(CAPS[arg]) .. ".")
+        -- For the faction shown; what the addon saw is forgotten and its watch starts over.
+        local state = killCap.State(db.faction)
+        state.assumed, state.seen, state.gain = arg, nil, nil
+        Print(FACTIONS[db.faction].title .. ": kills assumed to stop giving rep at " .. StandingName(CAPS[arg])
+            .. ", until the addon sees where they stop.")
+        Refresh()
+    elseif DEV_MODE and cmd == "capseen" and (STANDING_KEYS[arg] or arg == "off") then
+        -- Sets the kill cap seen for the faction shown, to test the window.
+        killCap.State(db.faction).seen = STANDING_KEYS[arg]
         Refresh()
     elseif cmd == "diplo" and tonumber(arg) and tonumber(arg) >= 0 and tonumber(arg) <= 5 then
         db.diplo = math.floor(tonumber(arg))
@@ -4075,7 +4399,7 @@ SlashCmdList[SLASH_KEY] = function(input)
         -- only the player commands listed, even on the development machine.
         Print(SLASH .. " - show or hide the window")
         Print(SLASH .. " options - theme, furbolgs and which rewards show")
-        Print(SLASH .. " cap honored|revered - standing where kills stop giving rep")
+        Print(SLASH .. " cap honored|revered - where kills stop giving rep for the faction shown, until the addon sees it")
         Print(SLASH .. " diplo 0-5 - your Diplomat legacy perk rank")
         Print(SLASH .. " rewards - your virtual kills and the rewards unlocked")
         Print(SLASH .. " shop - spend virtual kills on upgrades and cosmetics (from " .. FormatKills(REWARD_AT.shop) .. " virtual kills)")

@@ -1,12 +1,19 @@
 # TimbermawTracker
 
 A movable window that tracks Timbermaw Hold reputation (faction 576, "Grumegueules" in the
-French client): current standing, feathers and beads held, furbolg kills left, items still
-needed for Exalted. The window gets more ornate with each standing.
+French client) and, on a second tab, Barkskin Burrow (faction 2747, "Peau-d'écorce"): current
+standing, turn-in items held, kills left, items still needed for Exalted, session pace. The
+window gets more ornate with each standing of the faction shown.
 When the user asks for something about Timbermaw or "Grumegueules" without naming an addon,
 it is here.
 
 ## Status
+- Branch `feat/rep-table` (2026-12-04, unreleased, untested in game): per-item lines (with Legashi
+  Horns and Blackmaw Pouches), reputation still needed with per-item equivalents, kill cap watch,
+  session pace, and the Barkskin Burrow tab. The user picked these from the assistant's research
+  proposals (1, 2, 3 and 5; not picked: a "next step" line, one-time quest checklist, named
+  furbolgs). Rebased on 2.7.0: `QUARTERMASTERS` takes its faction IDs from `FACTIONS`, and the
+  Quartermasters button moved from 18 to 22 px under the window, below the tabs.
 - Version 2.7.0 (2026-12-04, released at the user's request after an in-game test of the
   rebased branch): the Quartermasters button under the window and its list of what Meilosh
   (Timbermaw Hold) and Dala Fairmaw (Barkskin Burrow, faction 2747) sell, unlocked items in
@@ -82,8 +89,8 @@ it is here.
   names; the combat log was refused.
 
 ## Structure (TimbermawTracker.lua)
-- Constants at the top: game values (`FACTION_ID`, `REP_PER_KILL`, `REP_PER_TURNIN`,
-  `ITEMS_PER_TURNIN`, `ITEMS`), standing thresholds in absolute reputation (`THRESHOLDS`,
+- Constants at the top: game values (`FACTIONS`, one entry per tab, and `FACTION_KEYS`, the tab
+  order), standing thresholds in absolute reputation (`THRESHOLDS`,
   1 = Hated ... 8 = Exalted), `CAPS` for the kill cap, `STYLES` per standing, then constants
   grouped in tables by theme: `TEXTURES`, `DRAGON` (texture, crop, size, portrait), `RUN`,
   `COMPANION`, `GOLDEN`, `PAW`, `SWARM`, `GIANT`, `SOUNDS`, `SECRET`, `BOVINE`, and `LAYOUT`
@@ -120,13 +127,22 @@ it is here.
   user's release: frames `<folder>Frame`, font `<folder>TextFont`, saved variables `<folder>DB` and
   `<folder>CharDB`, slash commands `/grume` + suffix and `/timbermaw` + suffix (`/grumedev`),
   chat prefix "Timbermaw Tracker Dev:". Never hard-code one of those names (2026-11-28).
-- Saved variables `TimbermawTrackerDB` (account): `cap` ("honored"/"revered"), `diplo` (0-5),
+- Saved variables `TimbermawTrackerDB` (account): `faction` (the `FACTIONS` key shown), `killCaps` (per faction: `seen`, `gain`, `assumed`, `rep`, see the kill cap), `diplo` (0-5),
   `shown`, `point` (window position), `width` (text width, nil = default; a `height` from an
   earlier build is ignored),
   `virtualKills`, `pop` (furbolgs pop up, default true), `theme` (nil or a `THEMES` key),
   `companionAt` (companion place on the screen { x, y }, nil = computed from the window; an old
   `companion` key, the offset from the window used until 2026-12-03, is converted once then cleared), `spent`, `shop`, `showOwned` and `looks` (see the shop), `hidden` (set of `TOGGLES` keys and
-  `fall`, turned off in the options window). `TimbermawTrackerCharDB` (per character): `kills`.
+  `fall`, turned off in the options window). `TimbermawTrackerCharDB` (per character): `kills`
+  (Timbermaw) and `barkskinKills` (each faction's `killsKey`).
+- Faction tabs (2026-12-04, the user's wish, untested in game): `tabs` holds one
+  `UIPanelButtonTemplate` button per `FACTION_KEYS` entry, hanging under the window on both sides
+  of the sprig (gold text and locked highlight for the faction shown, `GameFontDisable` for the
+  other; placement the assistant's; the Quartermasters button, and the combo counter under it, sit below them). `tabs.Select` sets `db.faction` and clears `currentStyle` so
+  `ApplyStyle` runs again (the badge shows the faction's first item). Everything in the window
+  follows the faction shown: title, items, kills, style by its standing. `Refresh` watches every
+  faction (gains for `killCap` and `pace`), but only the one shown flashes and makes the
+  companion roar. Virtual kills and rewards are shared.
 - Options window (2026-11-28, the user's request: a window of its own, not the game's options
   panel; untested in game): `/grume options` or the gear in the window's top right corner
   (`INV_Misc_Gear_01`; user's choice, it was bottom left first; from Revered it sits left of the
@@ -152,13 +168,13 @@ it is here.
   reputation gains. Killing blows from the combat log were tried first: the client refused the
   event (in game). Now `UNIT_HEALTH` on any unit (target, focus, nameplates): a unit that is
   dead, not `UnitIsTapDenied` (credit goes to the player or their group) and whose NPC ID (6th
-  field of the creature GUID) is in `FURBOLGS` counts once (`countedDeaths` by GUID, session
+  field of the creature GUID) is in a faction's `mobs` counts once for that faction (`charDb[killsKey]`) (`countedDeaths` by GUID, session
   only). Missed: furbolgs dying with no nameplate shown and not targeted. Counted wrongly: an
   untapped furbolg killed by an NPC in view. Kills before 1.4.0 are lost.
   In game (2026-11-27): the first test counted nothing; kills were counted once enemy
   nameplates were on, so the window shows a red reminder while `nameplateShowEnemies` is off
   (refreshed on CVAR_UPDATE).
-  `FURBOLGS` holds the 13 normal Deadwood/Winterfall IDs from warcraft.wiki.gg; named furbolgs
+  Timbermaw's `mobs` hold the 13 normal Deadwood/Winterfall IDs from warcraft.wiki.gg; named furbolgs
   are not counted.
 - Virtual kills (2026-11-27, the user's design): while the window is shown, a furbolg model
   (`runner`, a PlayerModel of NPC 7153) pops up every `RUN.delay` (15-50 s, user change, timer
@@ -457,15 +473,38 @@ it is here.
   (that golden event now), `bosssound attack|blow|wound|come|block|bleed|miss <id>` (boss fight sound, session only), `rush [speed]`
   (the companion rushes at furbolgs from now on, session only, at that speed), `fur <npc>|off`
   (the companion as that NPC for the session, to pick the shop's furs), `anim <id>` (plays that
-  animation on the companion for 10 s and says whether the model has it), `vkills <n>`.
+  animation on the companion for 10 s and says whether the model has it), `vkills <n>`, `capseen <standing>|off`
+  (sets the kill cap seen for the faction shown).
 
 ## Calculation
-- `mult = 1 + 0.02 * diplo` (Diplomat legacy perk, applied to every gain).
-- Turn-ins ready: `floor(count / 5)` per item type, `50 * mult` each. Counts include the bank.
-- Kills left: `ceil((capRep - rep) / (5 * mult))` while below the cap.
-- Items still needed for Exalted assume the kills are done up to the cap first:
-  `ceil((42000 - max(rep, capRep) - itemRep) / (50 * mult)) * 5`. The window tells the player to
-  keep items until the cap, since kills stop giving reputation there and items do not.
+- `mult = Mult() = 1 + 0.02 * diplo` (Diplomat legacy perk, applied to every gain).
+- Per item (`FACTIONS[key].items`: `per` items give `rep`): one line each, the count held (bank
+  included) and `floor(floor(count / per) * rep * mult)` ready, or its rate in grey when none.
+  "All turn-ins" sums them and gives the standing reached.
+- Kill cap `capId = killCap.Id(key)` (see below), `capRep = THRESHOLDS[capId]`. Kills left:
+  `ceil((capRep - rep) / perKill)`, `perKill = killRep * mult`, or the gain learned in game for a
+  faction with no `killRep` (Barkskin): "?" until one is seen.
+- Reputation still needed for Exalted assumes the kills are done up to the cap first:
+  `42000 - max(rep, capRep) - itemRep`, then `ItemsFor` gives it per item, items with the same
+  rate grouped: `ceil(missing / (rep * mult)) * per`. Not shown when kills give reputation up to
+  Exalted (`capId` 8). The window tells the player to keep items until the cap, since kills stop
+  giving reputation there and items do not. Barkskin adds a grey line: keep 40 beads for the
+  quartermaster (`keep`).
+- Kill cap watch (`killCap`, 2026-12-04, untested in game): 3 s after a counted kill, a gain of
+  that faction's reputation from 1 s before the kill on is a "gain", none a "miss"; 3 alike in a
+  row at one standing settle it in `db.killCaps[key]`: misses set `seen` (that standing is the
+  cap, the "(assumed)" mark goes), gains set `gain` (the cap is above it). One gain event counts
+  once, so a pack dying together is one verdict. The assumed cap is `assumed` (`/grume cap`, for
+  the faction shown, which also clears `seen` and `gain`) or the faction's `cap`. A `db.cap` from
+  2.6.0 or earlier becomes Timbermaw's `assumed` once. Dev command `capseen <standing>|off` sets `seen`.
+  Known false verdicts: a named furbolg or a turn-in gaining reputation within the window of a
+  normal kill past the cap counts as a gain (it takes 3 such events in a row to matter).
+- Session pace (`pace`, 2026-12-04, untested in game), per faction since login or `/reload`:
+  value = reputation + what the items held are worth (`n * rep / per * mult`), so a turn-in
+  changes nothing. `drops` adds the worth of item gains of at most 5 at once; a bigger gain (mail,
+  trade, the bank becoming known) moves the start value instead. Shown after 2 minutes with a
+  gain: "+X rep and items (Y/h)", then times: below the cap, the cap at the pace less drops, then
+  Exalted at the drops pace for what is left after the cap; at the cap, Exalted at the whole pace.
 
 ## Styles (the user likes this color scheme: keep it)
 | Standing | Border | Ornaments (`accent` tint) |
@@ -503,12 +542,27 @@ it is here.
 - Normal Deadwood (Felwood) and Winterfall (Winterspring) furbolg: 5 reputation. Named ones give
   15 to 25 and are not counted.
 - Deadwood Headdress Feather (21377) and Winterfall Spirit Beads (21383): 5 for 50 reputation.
-- Kill cap: Wowhead says Honored on Forever, Classic guides say Revered, untested on Forever.
-  The user chose Revered as default.
-- Not tracked yet: Severed Legashi Horns and Blackmaw Pouches (Forever additions, 5 for 100,
-  turned in to Ekkal in Azshara). Their item IDs are unknown, and the horns' repeatability is
-  unconfirmed.
+- Kill cap: Wowhead says Honored on Forever, Classic guides and Zockify (kills "until the end of
+  Honored") say Revered, untested on Forever. The user chose Revered as default; the addon now
+  watches it (see Calculation).
+- Severed Legashi Horn (235256) and Blackmaw Pouch (273050): 5 for 100, to Ekkal (Ruins of
+  Eldarath, Azshara, 42.0 38.9), said repeatable up to Exalted. Both item IDs come from one guide
+  (conquestcapped), unchecked: `/dump C_Item.GetItemInfo(235256)` in game. The first pouch
+  turn-in gives 150. Blackmaw Hold dungeon: 5 per furbolg, 100 per boss, reportedly up to
+  Friendly only (not tracked).
+- Barkskin Burrow (`barkskin`, 2026-12-04, the user's request "a tab for the new faction";
+  "Peau-d'écorce" in the French client; the user first called it "Noiregueule", then corrected):
+  faction 2747 (Wowhead, confirmed in game by the user on 2026-12-04), Mount Hyjal, starts Hostile 2600/3000, same standing
+  bands. Deadwood Tribal Beads (263439, Wowhead): 8 for 150 to Brerufa, said repeatable to
+  Exalted (one database says no repeatable source). Beads are also the quartermaster's currency
+  (Dala Fairmaw: Barkskin Satchel 15 at Honored, Defender of the Barkskin 25 at Exalted, 135 for
+  the whole list). Kill reputation unknown, kills reportedly stop at Revered (one forum post).
+  Counted mobs: Deadwood Den Guardian 252063 (Wowhead), Fel-Tender 252096, Totemic 252116, Warden
+  259874, Death Mystic 259876 (one guide only); Chieftain Deeproar 259875 is named, not counted.
+  Not tracked: Ceremonial Mastic (269025, used for reputation, amount unverified), one-time
+  quests (about 5,050 to 5,600). Sources: Zockify, bald.gg, conquestcapped, Wowhead, all
+  November-December 2026.
 
 ## Ideas not done yet
-- Track Legashi Horns and Blackmaw Pouches once their item IDs are known.
+- Track Ceremonial Mastic once its reputation is known.
 - Make the logo look more like a furbolg (longer snout, mane), if the user asks.

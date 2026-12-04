@@ -8,6 +8,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.8.6 (2026-12-05, tested in game by the user), branch `fix/secret-nameplate-guid`: a
+  nameplate death whose GUID is a secret value is skipped instead of raising "attempted to index
+  a table that cannot be indexed with secret keys"; that death is not counted.
 - Version 2.8.5 (2026-12-04, released at the user's request, "push et met en prod", with no
   in-game test reported), branch `fix/bonus-no-multiplier`: the golden `bonus` event gives 5% of
   the balance with no multiplier (neither combo nor Well Fed).

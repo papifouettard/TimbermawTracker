@@ -376,7 +376,8 @@ it is here.
   Golden Companion 50B (3): the gold fog of golden runners (`SetGoldFog`) over whichever fur is
   on (the user's rule), applied again on every refresh; themes Azshara 5M (2: dark red, falling
   autumn leaves) and Moonglade 10B (3: night blue, fireflies rising slowly and blinking: theme
-  `fall` keys `rise`, `blink`, `speed`); `SHOP.ThemeOwned` tells a theme reached or bought. Colors,
+  `fall` keys `rise`, `blink`, `speed`; `size` 15-27 px, three times the first 5-9, user's
+  request 2026-12-04, branch `fix/moonglade-firefly-size`, same sparkle texture); `SHOP.ThemeOwned` tells a theme reached or bought. Colors,
   NPC picks, burst and wave motion are the assistant's. `/grume theme azshara|moonglade` works
   once bought, and a shop theme whose tier is not reached is not named.
   Wander at 10000 (key `wander`, with the title Timbermaw Great PathFinder; 2026-12-03, the

@@ -503,7 +503,7 @@ local THEMES = {
                 fall = { texture = TEXTURES.leaf, blend = "BLEND", alpha = 0.85, size = { 9, 15 }, spin = 1.5,
                          sway = 10, colors = { { 0.85, 0.25, 0.1 }, { 0.95, 0.5, 0.12 }, { 0.9, 0.72, 0.2 } } } },
     moonglade = { bg = { 0.02, 0.03, 0.1 }, light = { 0.55, 0.65, 1 },
-                  fall = { texture = TEXTURES.sparkle, blend = "ADD", alpha = 0.8, size = { 5, 9 }, spin = 0,
+                  fall = { texture = TEXTURES.sparkle, blend = "ADD", alpha = 0.8, size = { 15, 27 }, spin = 0,
                            sway = 14, rise = true, blink = true, speed = 0.5,
                            colors = { { 0.75, 1, 0.4 }, { 0.5, 1, 0.75 }, { 0.9, 1, 0.6 } } } },
 }

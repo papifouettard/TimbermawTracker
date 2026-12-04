@@ -16,8 +16,9 @@ To install by hand, unzip it and copy the `TimbermawTracker` folder into
 
 ## What it shows
 
-A small window, movable and resizable, with two tabs under it: **Timbermaw** (Timbermaw Hold) and
-**Barkskin** (Barkskin Burrow, the new furbolg faction of Mount Hyjal). Each tab shows:
+A small window, movable and resizable, for two factions: **Timbermaw Hold** and **Barkskin
+Burrow** (the new furbolg faction of Mount Hyjal). The button under the window switches from one
+to the other. For each, the window shows:
 
 - **Your standing** with the faction and your progress in it, on a dial at the top.
 - **Each turn-in item**, in your bags and bank, with the reputation its full turn-ins give:
@@ -28,8 +29,6 @@ A small window, movable and resizable, with two tabs under it: **Timbermaw** (Ti
 - **Furbolgs killed** by this character since the addon was installed, kills after the
   reputation cap included.
 - **Reputation still needed** for Exalted once kills stop, and what it takes in each item.
-- **Your pace this session**: reputation and items gained per hour, and the time to the kill cap
-  and to Exalted at that pace.
 
 The **Quartermasters** button under the window lists what the furbolg quartermasters sell, Meilosh
 for Timbermaw Hold and Dala Fairmaw for Barkskin Burrow, with the standing each item needs: what

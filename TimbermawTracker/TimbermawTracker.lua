@@ -376,7 +376,7 @@ local SHOP = {
           prices = { 10000000000 }, values = { 1, 2 }, requires = "associate", unlocks = { "secret" } },
 
         -- Cosmetics (the user's list, names and prices, 2026-12-04): bought once, then used or not
-        -- from their own row (Use / In use), one per `look` at a time; `theme` ones are THEMES keys
+        -- from the options window, one per `look` at a time; `theme` ones are THEMES keys
         -- and set db.theme. Tiers are the milestones: none (from the shop on), `upgrades` (1M),
         -- `secret` (1B). The rest of each entry is what SHOP.Look gives the code that draws it.
         -- Paw prints (`color`, or `rainbow`: each print the next hue), behind golden runners too.
@@ -906,91 +906,6 @@ function killCap.Judge(key, killedAt)
     end
 end
 
--- Session pace (2026-12-04, the user's pick), per faction, since login or /reload. Its value is the
--- reputation plus what the turn-in items held are worth, so a turn-in (items into reputation)
--- changes nothing. `drops` adds up the worth of the items gained, `lootMax` at most at once: more
--- comes from a trade, the mail or the bank, so it moves the starting value instead. Estimates:
--- below the kill cap, kills (the pace less the drops) reach the cap, then drops alone reach
--- Exalted; at the cap, the whole pace does.
-local pace = { minTime = 120, lootMax = 5, sessions = {} }
-
-function pace.Worth(item, n)
-    return n * item.rep / item.per * Mult()
-end
-
--- Called by Refresh with each faction's reputation.
-function pace.Update(key, rep)
-    local session = pace.sessions[key]
-    if not session then
-        session = { start = GetTime(), value = rep, drops = 0, counts = {} }
-        pace.sessions[key] = session
-    end
-    for _, item in ipairs(FACTIONS[key].items) do
-        local n = GetCount(item.id, true) or 0
-        local before = session.counts[item.id]
-        if not before then
-            session.value = session.value + pace.Worth(item, n)
-        elseif n > before then
-            if n - before <= pace.lootMax then
-                session.drops = session.drops + pace.Worth(item, n - before)
-            else
-                session.value = session.value + pace.Worth(item, n - before)
-            end
-        end
-        session.counts[item.id] = n
-    end
-end
-
--- 45 -> "45m", 80 -> "1h 20m" (from hours).
-function pace.Duration(hours)
-    local minutes = math.ceil(hours * 60)
-    if minutes < 60 then
-        return minutes .. "m"
-    end
-    return string.format("%dh %02dm", math.floor(minutes / 60), minutes % 60)
-end
-
--- The session lines, none before `minTime` or while nothing was gained.
-function pace.Lines(key, rep, capRep)
-    local session = pace.sessions[key]
-    if not session then
-        return {}
-    end
-    local value = rep
-    for _, item in ipairs(FACTIONS[key].items) do
-        value = value + pace.Worth(item, session.counts[item.id] or 0)
-    end
-    local gained = value - session.value
-    local seconds = GetTime() - session.start
-    if gained <= 0 or seconds < pace.minTime then
-        return {}
-    end
-    local valuePace, dropPace = gained * 3600 / seconds, session.drops * 3600 / seconds
-    local lines = { string.format("This session: +%s rep and items (%s/h)",
-        Format(math.floor(gained)), Format(math.floor(valuePace))) }
-    local left = THRESHOLDS[8] - value
-    local goals = {}
-    if rep < capRep and capRep < THRESHOLDS[8] then
-        local killPace = valuePace - dropPace
-        if killPace > 0 then
-            local toCap = (capRep - rep) / killPace
-            goals[#goals + 1] = StandingName(StandingOf(capRep)) .. " in " .. pace.Duration(toCap)
-            local after = left - valuePace * toCap
-            if after <= 0 then
-                goals[#goals + 1] = StandingName(8) .. " in " .. pace.Duration(left / valuePace)
-            elseif dropPace > 0 then
-                goals[#goals + 1] = StandingName(8) .. " in " .. pace.Duration(toCap + after / dropPace)
-            end
-        end
-    elseif left > 0 then
-        goals[#goals + 1] = StandingName(8) .. " in " .. pace.Duration(left / valuePace)
-    end
-    if #goals > 0 then
-        lines[#lines + 1] = "At this pace: " .. table.concat(goals, ", ")
-    end
-    return lines
-end
-
 -- What `rep` reputation takes in items, items with the same rate together:
 -- "2,100 Feathers or Beads, or 1,050 Legashi Horns or Blackmaw Pouches".
 local function ItemsFor(items, rep)
@@ -1075,9 +990,6 @@ local function BuildText(rep, style)
     if faction.keep then
         bottom[#bottom + 1] = string.format("|cff999999Keep %d %s to buy the %s.|r",
             faction.keep.count, faction.items[1].label, faction.keep.text)
-    end
-    for _, line in ipairs(pace.Lines(key, rep, capRep)) do
-        bottom[#bottom + 1] = line
     end
 
     return table.concat(top, "\n"), kills, table.concat(bottom, "\n")
@@ -2036,59 +1948,50 @@ frame:SetScript("OnSizeChanged", function(self, width)
     end
 end)
 
--- Faction tabs (2026-12-04, the user's wish): one button per FACTION_KEYS entry under the window,
--- on both sides of the sprig. The window (text, standing style, ornaments, badge) follows the
--- faction shown (db.faction). The shown tab is highlighted with gold text, the other grey.
-local tabs = { buttons = {} }
+-- Faction toggle (2026-12-04, the user's wish: first two tabs, then merged into one toggle): one
+-- button under the window, left of the Quartermasters button, naming the faction a click shows
+-- next ("Show Barkskin"). The window (text, standing style, ornaments, badge) follows the faction
+-- shown (db.faction).
+local tabs = {}
 
-function tabs.Select(key)
-    db.faction = key
-    currentStyle = nil -- the badge shows the faction's item: ApplyStyle must run again
-    Refresh()
+-- The FACTION_KEYS entry after the one shown, back to the first after the last.
+function tabs.Next()
+    for index, key in ipairs(FACTION_KEYS) do
+        if key == db.faction then
+            return FACTION_KEYS[index % #FACTION_KEYS + 1]
+        end
+    end
+    return FACTION_KEYS[1]
 end
 
 function tabs.Sync()
-    for key, button in pairs(tabs.buttons) do
-        if key == db.faction then
-            button:SetNormalFontObject(GameFontNormal)
-            button:LockHighlight()
-        else
-            button:SetNormalFontObject(GameFontDisable)
-            button:UnlockHighlight()
-        end
-    end
+    tabs.button:SetText("Show " .. FACTIONS[tabs.Next()].tab)
 end
 
-for index, key in ipairs(FACTION_KEYS) do
-    local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-    button:SetSize(84, 20)
-    button:SetText(FACTIONS[key].tab)
-    if index == 1 then
-        button:SetPoint("TOPRIGHT", frame, "BOTTOM", -34, 0)
-    else
-        button:SetPoint("TOPLEFT", frame, "BOTTOM", 34, 0)
-    end
-    button:SetScript("OnClick", function() tabs.Select(key) end)
-    tabs.buttons[key] = button
-end
+tabs.button = CreateFrame("Button", nil, decor, "UIPanelButtonTemplate")
+tabs.button:SetSize(120, 20)
+tabs.button:SetFrameLevel(decor:GetFrameLevel() + 5)
+tabs.button:SetPoint("TOPRIGHT", frame, "BOTTOM", -2, -18) -- under the sprig
+tabs.button:SetScript("OnClick", function()
+    db.faction = tabs.Next()
+    currentStyle = nil -- the badge shows the faction's item: ApplyStyle must run again
+    Refresh()
+end)
 
 Refresh = function()
     if not db then
         return
     end
-    -- Every faction is watched, whichever tab is shown: gains feed the kill cap watch and the
-    -- session pace; only the shown faction flashes the window and makes the companion roar.
+    -- Every faction is watched, whichever one is shown: gains feed the kill cap watch; only the
+    -- shown faction flashes the window and makes the companion roar.
     for _, key in ipairs(FACTION_KEYS) do
         local factionRep, last = GetCurrentRep(FACTIONS[key].id), lastReps[key]
-        if factionRep then
-            if last and factionRep > last then
-                killCap.OnGain(key, last, factionRep)
-                if key == db.faction then
-                    Flash(last < THRESHOLDS[killCap.Id(key)])
-                    Cheer()
-                end
+        if factionRep and last and factionRep > last then
+            killCap.OnGain(key, last, factionRep)
+            if key == db.faction then
+                Flash(last < THRESHOLDS[killCap.Id(key)])
+                Cheer()
             end
-            pace.Update(key, factionRep)
         end
         lastReps[key] = factionRep
     end
@@ -3743,7 +3646,8 @@ do
 
     -- Cosmetics bought in the shop (the user's wish, 2026-12-04): per look, "None" and the items
     -- owned; a look shows once one of its items is owned, the section once any is. Themes are in
-    -- "Window theme" above. The shop's Use buttons do the same.
+    -- "Window theme" above. This is the only place to turn them on or off (the shop's Use buttons
+    -- were removed at the user's request, 2026-12-04).
     local LOOKS = { { look = "paws", text = "Paw prints" }, { look = "burst", text = "Catch burst" },
                     { look = "combo", text = "Combo counter" }, { look = "fur", text = "Companion fur" } }
     local function AnyCosmetic()
@@ -3902,10 +3806,9 @@ do
     end)
 
     local button = CreateFrame("Button", nil, decor, "UIPanelButtonTemplate")
-    options.quartermasters = button -- the combo line sits under it
     button:SetSize(120, 20)
     button:SetFrameLevel(decor:GetFrameLevel() + 5)
-    button:SetPoint("TOP", frame, "BOTTOM", 0, -22) -- under the sprig and the faction tabs
+    button:SetPoint("TOPLEFT", frame, "BOTTOM", 2, -18) -- under the sprig, right of the faction toggle
     button:SetText("Quartermasters")
     button:SetScript("OnClick", function()
         window:SetShown(not window:IsShown())
@@ -3941,7 +3844,8 @@ function SHOP.Buy(key)
     PlaySound(SOUNDS.catch)
     if item.look then
         -- A cosmetic is put on as soon as it is bought (the assistant's choice).
-        Print(item.name .. " bought for " .. FormatKills(price) .. " virtual kills, and in use.")
+        Print(item.name .. " bought for " .. FormatKills(price)
+            .. " virtual kills, and in use (" .. SLASH .. " options to change it).")
         if not SHOP.InUse(item) then
             SHOP.Use(key)
             return
@@ -3959,18 +3863,14 @@ function SHOP.SetLook(look, key)
     Refresh()
 end
 
--- Puts an owned cosmetic on, in place of the one of its look, or takes it off when it is on.
+-- Puts a cosmetic just bought on, in place of the one of its look.
 function SHOP.Use(key)
     local item = SHOP.items[key]
-    if not item.look or (db.shop[key] or 0) == 0 then
-        return
-    end
-    local on = not SHOP.InUse(item)
     if item.look == "theme" then
-        options.SetTheme(on and key or nil) -- refreshes
+        options.SetTheme(key) -- refreshes
         return
     end
-    SHOP.SetLook(item.look, on and key or nil)
+    SHOP.SetLook(item.look, key)
 end
 
 do
@@ -3998,8 +3898,8 @@ do
     empty:SetPoint("TOP", 0, -20)
     empty:SetText("Everything is bought.")
 
-    -- Cosmetics come after the upgrades, under their own heading. Owned ones stay listed, since
-    -- their row is where they are put on and taken off.
+    -- Cosmetics come after the upgrades, under their own heading. Owned ones are listed like the
+    -- other items bought, with "Show owned items": they are put on and taken off in the options.
     local HEADER = 26
     local header = list:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     header:SetText("Cosmetics")
@@ -4018,19 +3918,12 @@ do
         row.buy:SetSize(110, 22)
         row.buy:SetPoint("TOPRIGHT", -4, -6)
         row.buy:SetScript("OnClick", function()
-            if item.look and (db.shop[item.key] or 0) > 0 then
-                SHOP.Use(item.key)
-            else
-                SHOP.Buy(item.key)
-            end
+            SHOP.Buy(item.key)
         end)
         row.buy:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(item.name)
             GameTooltip:AddLine(item.text, 1, 1, 1, true)
-            if item.look and SHOP.InUse(item) then
-                GameTooltip:AddLine("Click to stop using it.", 0.5, 0.5, 0.5, true)
-            end
             GameTooltip:Show()
         end)
         row.buy:SetScript("OnLeave", GameTooltip_Hide)
@@ -4049,7 +3942,7 @@ do
             local price, canBuy = SHOP.Next(item)
             local levels = SHOP.Levels(item)
             -- Items of a milestone not reached yet stay out of the list (the 1B ones are the secret's).
-            local listed = levels > 0 and (price ~= nil or db.showOwned == true or item.look ~= nil)
+            local listed = levels > 0 and (price ~= nil or db.showOwned == true)
             row:SetShown(listed)
             if listed then
                 if item.look and not header:IsShown() then
@@ -4067,8 +3960,8 @@ do
                 row.name:SetText(item.name .. (inUse and "  |cff1eff00(in use)|r" or ""))
                 row.info:SetText(item.text)
                 if level > 0 then
-                    row.buy:SetText(inUse and "In use" or "Use")
-                    row.buy:SetEnabled(true)
+                    row.buy:SetText("Owned")
+                    row.buy:SetEnabled(false)
                 else
                     row.buy:SetText(FormatKills(price))
                     row.buy:SetEnabled(canBuy)
@@ -4126,7 +4019,7 @@ do
     -- and look are the assistant's choice.
     local combo = CreateFrame("Frame", nil, decor)
     combo:SetSize(1, 1)
-    combo:SetPoint("TOP", options.quartermasters, "BOTTOM", 0, -6)
+    combo:SetPoint("TOP", frame, "BOTTOM", 0, -44) -- under the faction toggle and Quartermasters buttons
     combo.text = combo:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     combo.text:SetPoint("TOP")
     combo.glint = combo:CreateTexture(nil, "ARTWORK")

@@ -1,8 +1,8 @@
 # TimbermawTracker
 
 A movable window that tracks Timbermaw Hold reputation (faction 576, "Grumegueules" in the
-French client) and, on a second tab, Barkskin Burrow (faction 2747, "Peau-d'écorce"): current
-standing, turn-in items held, kills left, items still needed for Exalted, session pace. The
+French client) and, through a toggle, Barkskin Burrow (faction 2747, "Peau-d'écorce"): current
+standing, turn-in items held, kills left, items still needed for Exalted. The
 window gets more ornate with each standing of the faction shown.
 When the user asks for something about Timbermaw or "Grumegueules" without naming an addon,
 it is here.
@@ -10,10 +10,12 @@ it is here.
 ## Status
 - Branch `feat/rep-table` (2026-12-04, unreleased, untested in game): per-item lines (with Legashi
   Horns and Blackmaw Pouches), reputation still needed with per-item equivalents, kill cap watch,
-  session pace, and the Barkskin Burrow tab. The user picked these from the assistant's research
-  proposals (1, 2, 3 and 5; not picked: a "next step" line, one-time quest checklist, named
-  furbolgs). Rebased on 2.7.0: `QUARTERMASTERS` takes its faction IDs from `FACTIONS`, and the
-  Quartermasters button moved from 18 to 22 px under the window, below the tabs.
+  and Barkskin Burrow behind a faction toggle (session pace lines added, then removed at the
+  user's request: no longer in the window). The user picked these from the
+  assistant's research proposals (1, 2, 3 and 5; not picked: a "next step" line, one-time quest
+  checklist, named furbolgs). Rebased on 2.7.0: `QUARTERMASTERS` takes its faction IDs from
+  `FACTIONS`, and the Quartermasters button sits right of the toggle. Also on this branch (user's
+  request): the shop's Use / In use toggle for cosmetics is gone (options window only).
 - Version 2.7.0 (2026-12-04, released at the user's request after an in-game test of the
   rebased branch): the Quartermasters button under the window and its list of what Meilosh
   (Timbermaw Hold) and Dala Fairmaw (Barkskin Burrow, faction 2747) sell, unlocked items in
@@ -89,7 +91,7 @@ it is here.
   names; the combat log was refused.
 
 ## Structure (TimbermawTracker.lua)
-- Constants at the top: game values (`FACTIONS`, one entry per tab, and `FACTION_KEYS`, the tab
+- Constants at the top: game values (`FACTIONS`, one entry per faction, and `FACTION_KEYS`, the toggle
   order), standing thresholds in absolute reputation (`THRESHOLDS`,
   1 = Hated ... 8 = Exalted), `CAPS` for the kill cap, `STYLES` per standing, then constants
   grouped in tables by theme: `TEXTURES`, `DRAGON` (texture, crop, size, portrait), `RUN`,
@@ -135,13 +137,16 @@ it is here.
   `companion` key, the offset from the window used until 2026-12-03, is converted once then cleared), `spent`, `shop`, `showOwned` and `looks` (see the shop), `hidden` (set of `TOGGLES` keys and
   `fall`, turned off in the options window). `TimbermawTrackerCharDB` (per character): `kills`
   (Timbermaw) and `barkskinKills` (each faction's `killsKey`).
-- Faction tabs (2026-12-04, the user's wish, untested in game): `tabs` holds one
-  `UIPanelButtonTemplate` button per `FACTION_KEYS` entry, hanging under the window on both sides
-  of the sprig (gold text and locked highlight for the faction shown, `GameFontDisable` for the
-  other; placement the assistant's; the Quartermasters button, and the combo counter under it, sit below them). `tabs.Select` sets `db.faction` and clears `currentStyle` so
-  `ApplyStyle` runs again (the badge shows the faction's first item). Everything in the window
+- Faction toggle (2026-12-04, the user's wish, untested in game; two tabs at first, merged into
+  one toggle at the user's request the same day): `tabs.button`, a `UIPanelButtonTemplate` button
+  18 px under the window, right edge 2 px left of center, "Show <tab>" naming the faction a click
+  shows (`tabs.Next`, the next `FACTION_KEYS` entry, cycling). The Quartermasters button sits
+  right of it (left edge 2 px right of center, it was centered in 2.7.0), and the combo counter
+  44 px under the window, below both (it hung under the Quartermasters button). A click sets
+  `db.faction` and clears `currentStyle` so `ApplyStyle` runs again (the badge shows the
+  faction's first item). Everything in the window
   follows the faction shown: title, items, kills, style by its standing. `Refresh` watches every
-  faction (gains for `killCap` and `pace`), but only the one shown flashes and makes the
+  faction (gains for `killCap`), but only the one shown flashes and makes the
   companion roar. Virtual kills and rewards are shared.
 - Options window (2026-11-28, the user's request: a window of its own, not the game's options
   panel; untested in game): `/grume options` or the gear in the window's top right corner
@@ -155,7 +160,7 @@ it is here.
   locked until their reward), Cosmetics (2026-12-04, the user's wish: per look a small heading,
   "None" and a radio per item owned, then the Golden Companion checkbox; a look shows once one
   of its items is owned, the section once any is, so nothing unbought is named; same effect as
-  the shop's Use buttons, through `SHOP.SetLook`). Since then the window's rows are laid out on
+  the shop's Use buttons until they were removed, through `SHOP.SetLook`). Since then the window's rows are laid out on
   every `options.Sync` (`entries`, `Layout`: `Section`, `Gap` and `Control` take a `visible`
   function) and its height fits what shows. Hiding a reward never locks it. Visual checks use `Shows(key)`
   (unlocked and not hidden); `Unlocked` stays for what is not a visual. `options` is one table
@@ -333,11 +338,12 @@ it is here.
   Shop cosmetics (2026-12-04, the user's list, names and prices; untested in game): SHOP items
   with a `look` (`paws`, `burst`, `combo`, `fur`, `golden`, `theme`), bought once (`values` and
   `Describe` set by the loop after `SHOP.items`), listed after the upgrades under a "Cosmetics"
-  heading and always listed once their tier is reached, owned or not, since their row is where
-  they are used: the button shows the price, then "Use", then "In use" (a click takes it off);
-  the options window's Cosmetics section does the same.
+  heading once their tier is reached. Since 2026-12-04 (user's request, branch `feat/rep-table`)
+  they are put on and taken off only in the options window's Cosmetics section: the shop's Use /
+  In use toggle is gone, an owned cosmetic shows "Owned" (disabled), with "(in use)" after its
+  name, and like any item bought it is listed only with "Show owned items".
   One per look at a time, in `db.looks[look]` (an item key); themes set `db.theme` instead
-  (`SHOP.InUse`, `SHOP.Use`; `SHOP.Look(look)` gives the item in use and owned, so the dev shop
+  (`SHOP.InUse`, `SHOP.Use` (puts on a cosmetic just bought); `SHOP.Look(look)` gives the item in use and owned, so the dev shop
   reset takes them all off). Buying one puts it on (the assistant's choice). Tiers are the user's
   "paliers", read by the assistant as the milestones: 1 = from the shop on, 2 = `upgrades` (1M),
   3 = `secret` (1B). Items: paw prints (`DropPaw`; golden runners too, the user's wish: gold
@@ -499,12 +505,6 @@ it is here.
   2.6.0 or earlier becomes Timbermaw's `assumed` once. Dev command `capseen <standing>|off` sets `seen`.
   Known false verdicts: a named furbolg or a turn-in gaining reputation within the window of a
   normal kill past the cap counts as a gain (it takes 3 such events in a row to matter).
-- Session pace (`pace`, 2026-12-04, untested in game), per faction since login or `/reload`:
-  value = reputation + what the items held are worth (`n * rep / per * mult`), so a turn-in
-  changes nothing. `drops` adds the worth of item gains of at most 5 at once; a bigger gain (mail,
-  trade, the bank becoming known) moves the start value instead. Shown after 2 minutes with a
-  gain: "+X rep and items (Y/h)", then times: below the cap, the cap at the pace less drops, then
-  Exalted at the drops pace for what is left after the cap; at the cap, Exalted at the whole pace.
 
 ## Styles (the user likes this color scheme: keep it)
 | Standing | Border | Ornaments (`accent` tint) |

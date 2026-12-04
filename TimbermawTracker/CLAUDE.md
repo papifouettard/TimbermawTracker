@@ -8,6 +8,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.8.2 (2026-12-04, tested in game by the user), branch `fix/standing-tooltip`: the
+  "Standing:" line is gone from the window; hovering the standing dial shows the faction and its
+  reputation (`DescribeRep`) in a tooltip.
 - Version 2.8.1 (2026-12-04, released at the user's request, "publie là", with no in-game test
   reported; not uploaded to CurseForge), branch `fix/heritage-rep-bonus`: the Diplomat rank is
   read from the character's Legacy Tree (see Calculation), `/grume diplo` alone reports it, the

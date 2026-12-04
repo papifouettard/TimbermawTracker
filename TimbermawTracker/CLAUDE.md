@@ -7,7 +7,10 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch feat/golden-events (2026-12-04, not released, untested in game): golden events at 20000.
+- Version 2.4.0 (2026-12-04, released at the user's request; first in-game test of the boss fight
+  found no sounds, the sounds added after it were not tested; not uploaded to CurseForge): golden
+  events at 20000 (golden chain, raid on the companion, 5% bonus, Blackmaw Behemoth fight with
+  sounds), runs in any direction.
 - Version 2.3.0 (2026-12-04, released at the user's request with no in-game test reported; not
   uploaded to CurseForge, the user does it later): the companion rushes at furbolgs running within
   400 px and catches them from 50000 virtual kills (dev command `rush [speed]`, speed to tune).

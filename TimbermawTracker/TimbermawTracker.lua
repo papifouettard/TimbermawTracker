@@ -2906,13 +2906,14 @@ do
         Next()
     end
 
-    -- Bonus: a share of the balance, rising where the golden furbolg was caught.
+    -- Bonus: a share of the balance, rising where the golden furbolg was caught. No multiplier
+    -- (combo, Well Fed): the share alone (user's rule, 2026-12-04).
     function starters.bonus(token, caught)
         local x, y = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
         if caught then
             x, y = caught.x + RUN.size / 2, caught.y + RUN.size + 10
         end
-        local amount = SHOP.Scale(math.max(1, math.floor(SHOP.Balance() * EVENTS.bonus.share)))
+        local amount = math.max(1, math.floor(SHOP.Balance() * EVENTS.bonus.share))
         Float("Lucky find! +" .. FormatKills(amount), x, y, GOLD, true)
         PlaySound(SOUNDS.catch)
         AddVirtualKills(amount)

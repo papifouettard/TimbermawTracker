@@ -419,7 +419,7 @@ it is here.
   user's design, untested in game): a LONE golden furbolg the PLAYER clicks (not a swarm or event
   runner, `run.event`; not one caught by the companion's rush) always sets off one of four events
   at random (`events.Start`, called by `CatchRunner`), constants in `EVENTS`. User's rules: every
-  gain AND every loss goes through the shop multipliers, combo and Well Fed ("everything, all the
+  gain AND every loss but the bonus goes through the shop multipliers, combo and Well Fed ("everything, all the
   time"; `SHOP.Scale` for what is not a catch, `SHOP.Gain` for catches and hits, which count in the
   row); losses and the bonus are on the shop balance: a loss raises `db.spent` (never past the
   balance, so the total never goes down and nothing relocks). `events.active` counts in `Busy()`
@@ -435,7 +435,7 @@ it is here.
   after 3 clicks (user) for 350 (user; 250 until 2026-12-04) plus what that one stole, given back off `db.spent` with no new multiplier (`foe.stolen`, user, 2026-12-04); then no more come and those left run away with what they
   stole (assistant's reading of "15 seconds"); the companion stands guard (`scene.raid`, which
   roars, idle scenes, wanders and rushes leave alone; a drag still ends it). `bonus`: 5% of the
-  balance (user), at least 1, then multiplied. `boss`: NPC 247207 (user), the Blackmaw Behemoth,
+  balance (user), at least 1, with NO multiplier (user, 2026-12-04; multiplied until then). `boss`: NPC 247207 (user), the Blackmaw Behemoth,
   a furbolg (Wowhead Forever), in the middle of the screen, 260 px, a pulsing red glow behind,
   for 20 s (user); the shield (`INV_Shield_06`) shows left of it every 1-2 s (start to start) for
   1 s: clicked, blocked and the boss strikes it; missed, the boss strikes and 200 (100 until 2026-12-04) comes off the

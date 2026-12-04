@@ -51,8 +51,9 @@ across all your characters. Virtual kills unlock cosmetic rewards:
 | 2000 | A golden statuette. The companion comes to life: it walks around, takes naps and waves a Timbermaw flag |
 | 5000 | An upgrade shop, where virtual kills are spent |
 | 10000 | The companion goes exploring: every 1 to 3 minutes it walks off to a new spot nearby, and stays there |
-| 20000 | Golden surprises: each lone golden furbolg you click sets off a random event. A chain of 9 more golden furbolgs, each worth twice the one before, running any way (the first one that gets away ends it); a raid of furbolgs on your companion for 15 seconds, stealing from your balance on every blow until you beat them (3 clicks each, 250 virtual kills each); a bonus of 5% of your balance; or a boss fight for 20 seconds: click the shield on its left to block its blows, the sword on its right to strike it for 2500. Shop multipliers apply to every gain and every loss, and losses never go below 0 nor take a reward away |
-| 50000 | The companion hunts: it rushes at any furbolg running near it and catches it for you, but the fastest ones get away |
+| 20000 | Golden surprises: each lone golden furbolg you click sets off a random event. A chain of 9 more golden furbolgs, each worth 1.9 times the one before, running any way (the first one that gets away ends it); a raid of furbolgs on your companion for 15 seconds, stealing from your balance on every blow until you beat them (3 clicks each, 350 virtual kills each, and what it stole comes back); a bonus of 5% of your balance; or a boss fight for 20 seconds: click the shield on its left to block its blows, the sword on its right to strike it for 2300. Shop multipliers apply to every gain and every loss, and losses never go below 0 nor take a reward away |
+| 50000 | The companion hunts: it rushes at any furbolg running near it and catches it for you, but the fastest ones get away, and golden ones are left to you |
+| 1M | New upgrades in the shop: a stronger combo, bigger feasts, richer golden furbolgs, better bait, stronger golden events (boss, raids) and a faster, farther-reaching companion |
 
 Each milestone also gives a title, shown before the virtual kills line. Every reward can be
 hidden in the options window, and the pops can be turned off.

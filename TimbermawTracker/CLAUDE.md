@@ -7,6 +7,12 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Branch `feat/shop-milestone-upgrades` (2026-12-04): shop items unlocked at
+  1M and 1B, new prices for Bait, Golden Eye and Combo (see the shop below); tested in game by the
+  user. Then the companion's rush stopped catching golden furbolgs, and the Associate / Best
+  Friend bonus was halved, the raid, boss and chain values changed with the raid refund, and 1M got
+  Pure Gold 3-4, Bait 4, Mega-Boss, Raid Ready and Crushing Blow (all
+  untested in game).
 - Version 2.4.1 (2026-12-04, released at the user's request with no in-game test reported; not
   uploaded to CurseForge): shop rebalance, Heavy Combo stacks up to 2 times (was 3), Well Fed
   x2/x3/x5 (was x2/x5/x15).
@@ -257,7 +263,27 @@ it is here.
   color sway, breathing alpha and turning sparkle are the assistant's; the "+N" texts no longer
   carry the combo), Giant Blow
   (giant `maxHit` 10/15/20), Well Fed (all gains x2/x3/x5; x2/x5/x15 until 2026-12-04, the user
-  changed it). The user dropped the assistant's
+  changed it). Prices since 2026-12-04 (user's table): Bait 1000/7000/20000, Golden Eye
+  2000/15000, Combo 2000/10000/25000. Milestone items (2026-12-04, the user's design, untested in
+  game): an item level may need a milestone (`unlocks[n]`, a REWARDS key; `SHOP.Levels` gives the
+  levels open, the row shows "level n/open"); an item with no level open is not listed at all, so
+  they stay hidden until reached (user's choice; the 1B ones are the secret's anyway). At 1M
+  (REWARDS key `upgrades`, added to the title-only 1M entry): Mega Combo (key `mega`, 5M, needs
+  Heavy Combo, stacks up to 3 times), Well Fed levels 4-6 (x7/x9/x12 for 4M/20M/50M), Furbolg
+  Associate (key `associate`, 10M: rush radius x1.5, rush and back speeds x1.75; the user asked x2
+  and x2.5, then had the bonus halved after testing; "clicks twice as far" read as the radius, the
+  user's pick), Pure Gold levels 3-4 (worth 40/60 for 20M/100M), Bait level 4 (x0.6 for 50M), and
+  three golden events items (all the user's, 2026-12-04): Mega-Boss (`megaboss`, 10M: the boss's
+  shield loss and sword gain x3), Raid Ready (`ready`, 20M: raid kills worth x2, raid
+  `EVENTS.raid.readyTime` 10 s longer; the refund of what a raider stole is not doubled) and
+  Crushing Blow (`crush`, 15M: a click on a raider also hits every living raider whose center is
+  within `EVENTS.raid.crush.radius` 60 px of the cursor, the user's pick over a 20 px edge reach;
+  a raider killed gives x3 one time in 4, cleave kills too). At 1B (key `secret`): Ultra Combo (`ultra`, 5B, needs
+  Mega, up to 4 times), Well Fed 7-9 (x15/x18/x24 for 4B/20B/50B), Best Friend (`best`, 10B,
+  needs Associate, x1.5 / x1.75 again). Mega/Ultra and Associate/Best are chains (`SHOP.combo.stacks`,
+  `SHOP.associate.chain`): `SHOP.Chain` takes the value of the last one bought; `SHOP.Rush(boost)`
+  gives radius and speeds (400/220/120 base, so 600/385/210, then 900/674/368; the shop rounds
+  them). The user dropped the assistant's
   "companion hunter" (the companion catches some escaping furbolgs) to make it the reward at
   20000; the rush at 50000 became that, and 20000 got the golden events; the cosmetics proposed
   were not picked. The shop window
@@ -284,7 +310,8 @@ it is here.
   now, even before the reward. No options toggle of its own (hiding the companion stops it).
   Rush at 50000 (key `rush`, with the title Timbermaw Great Chief; 2026-12-03, the user's design,
   untested in game): every `COMPANION.rush.tick` (0.1 s) a ticker looks for the nearest runner
-  (single or swarm; not the giant) within `radius` 400 px of the companion's box center (the
+  (single or swarm; not the giant; never a golden one, single, swarm or chain: user's rule,
+  2026-12-04, `run.golden`) within `radius` 400 px of the companion's box center (the
   user's number), and the companion rushes at it, homing on its center every frame at `speed`
   (220 px/s, the assistant's starting value: the user said it is to be tuned, "it may miss a
   furbolg too fast"; runners go 36-360 px/s, swarm runners 120-360, slower with Heavy Paws), facing
@@ -311,23 +338,23 @@ it is here.
   row); losses and the bonus are on the shop balance: a loss raises `db.spent` (never past the
   balance, so the total never goes down and nothing relocks). `events.active` counts in `Busy()`
   (no pop meanwhile), `events.token` voids delayed steps, `StopRuns` calls `events.Stop`.
-  `chain`: 9 golden runners one after another (`run.value` = Pure Gold value x 2^n, `run.onCatch`
+  `chain`: 9 golden runners one after another (`run.value` = Pure Gold value x 1.9^n rounded (x 2^n until 2026-12-04; 1.8 tried, the user kept 1.9), `run.onCatch`
   pops the next after 0.6 s, `run.onEscape` ends the chain at the first one that gets away, the
   user's choice), running ANY WAY, vertically too: runs are 2D since then (`run.vy`, `run.t`,
   `run.duration`; a run ends on time, not on `run.to`; paw prints turn and alternate along the
   path; `RunFacing(dx, dy)` faces the camera going down, away going up; `StartRun`'s `anyWay`
-  and its returned run); a companion rush can catch chain runners. `raid` (only while the companion
+  and its returned run); a companion rush leaves chain runners alone (they are golden). `raid` (only while the companion
   shows): for 15 s furbolgs pop up 220-320 px from the companion, at most 8 at once (user), each
-  taking a slot on a 46 px ring around it, striking every second for 5 (user) off the balance, dying
-  after 3 clicks (user) for 250 (user); then no more come and those left run away with what they
+  taking a slot on a 46 px ring around it, striking every second for 12 (user; 5 until 2026-12-04) off the balance, dying
+  after 3 clicks (user) for 350 (user; 250 until 2026-12-04) plus what that one stole, given back off `db.spent` with no new multiplier (`foe.stolen`, user, 2026-12-04); then no more come and those left run away with what they
   stole (assistant's reading of "15 seconds"); the companion stands guard (`scene.raid`, which
   roars, idle scenes, wanders and rushes leave alone; a drag still ends it). `bonus`: 5% of the
   balance (user), at least 1, then multiplied. `boss`: NPC 247207 (user), the Blackmaw Behemoth,
   a furbolg (Wowhead Forever), in the middle of the screen, 260 px, a pulsing red glow behind,
   for 20 s (user); the shield (`INV_Shield_06`) shows left of it every 1-2 s (start to start) for
-  1 s: clicked, blocked and the boss strikes it; missed, the boss strikes and 100 comes off the
+  1 s: clicked, blocked and the boss strikes it; missed, the boss strikes and 200 (100 until 2026-12-04) comes off the
   balance; the sword (`INV_Sword_04`) shows right of it every 1-3 s for 1 s: clicked, a bleeding
-  hit for 2500 and a wound animation; missed, a swing miss (all the user's). Places, sizes,
+  hit for 2300 (2500 until 2026-12-04) and a wound animation; missed, a swing miss (all the user's). Places, sizes,
   animations and the floating texts are the assistant's. Sounds (`EVENTS.boss.sounds`): in the
   first in-game test (user, 2026-12-04) none played, since no ID was set; the user asked for the
   boss to be heard when it strikes and is hit, a shield sound on a block and a strike sound "such

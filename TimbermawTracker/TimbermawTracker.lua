@@ -178,28 +178,35 @@ local GIANT = {
 -- the assistant's. Animations by preference, as for the companion. Unverified in game: the
 -- animations, the boss's sounds, places and sizes.
 local EVENTS = {
-    -- 9 more golden furbolgs (user), one after another, each worth twice the one before (user),
-    -- running any way, vertically too (user); the first that gets away ends the chain (user).
+    -- 9 more golden furbolgs (user), one after another, each worth 1.9 times the one before (user;
+    -- twice until 2026-12-04), rounded, running any way, vertically too (user); the first that gets
+    -- away ends the chain (user).
     -- time: seconds a run lasts (longer with Heavy Paws); gap: seconds before the next one pops.
-    chain = { count = 9, factor = 2, time = { 2, 5 }, gap = 0.6 },
+    chain = { count = 9, factor = 1.9, time = { 2, 5 }, gap = 0.6 },
     -- Furbolgs pop up for `time` seconds (user: 15), at most `max` at once (user: 8), every `spawn`
     -- seconds, and attack the companion: each strikes every `every` seconds and steals `steal` (user:
-    -- 5), dies after `hits` clicks (user: 3) and is worth `worth` (user: 250). They come from `from`
+    -- 12, was 5), dies after `hits` clicks (user: 3) and is worth `worth` (user: 350, was 250), plus
+    -- what it stole, given back (user, 2026-12-04). They come from `from`
     -- pixels away at `speed` pixels per second (slower with Heavy Paws) and stand `ring` pixels from
     -- the companion's center; when the time is over, those left run away for `flee` seconds.
-    raid = { time = 15, max = 8, spawn = { 0.3, 1 }, every = 1, steal = 5, hits = 3, worth = 250,
+    -- Shop (user, 2026-12-04): Raid Ready adds `readyTime` seconds (and doubles the gains); with
+    -- Crushing Blow a click hits every raider whose center is within `crush.radius` pixels of it
+    -- (the user's 60, measured center to click) and a raider killed gives `factor` times 1 in `odds`.
+    raid = {
+             readyTime = 10, crush = { radius = 60, odds = 4, factor = 3 }, time = 15, max = 8, spawn = { 0.3, 1 }, every = 1, steal = 12, hits = 3, worth = 350,
              from = { 220, 320 }, speed = 140, ring = 46, flee = 1.2,
              anims = { run = { 5, 4 }, attack = { 16, 17 }, wound = { 9, 8, 10 }, guard = { 25, 0 } } },
     -- The player gets `share` of their balance (user: 5%), at least 1 before the multipliers.
     bonus = { share = 0.05 },
     -- A boss (user: NPC 247207) faces the player for `time` seconds (user: 20) in the middle of the
     -- screen, `size` pixels. A shield shows on its left every 1 to 2 seconds for 1 second (user): a
-    -- click blocks the blow, otherwise it hits for `loss` (user: 100). A sword shows on its right
-    -- every 1 to 3 seconds for 1 second (user): a click is a bleeding hit worth `worth` (user: 2500),
+    -- click blocks the blow, otherwise it hits for `loss` (user: 200, was 100). A sword shows on its
+    -- right every 1 to 3 seconds for 1 second (user): a click is a bleeding hit worth `worth` (user:
+    -- 2300, was 2500),
     -- otherwise the swing misses. The boss strikes when the shield is clicked or when its blow lands.
     boss = { npc = 247207, time = 20, size = 260, button = 48, gap = 40,
-             shield = { every = { 1, 2 }, show = 1, loss = 100, icon = "Interface\\Icons\\INV_Shield_06" },
-             sword = { every = { 1, 3 }, show = 1, worth = 2500, icon = "Interface\\Icons\\INV_Sword_04" },
+             shield = { every = { 1, 2 }, show = 1, loss = 200, icon = "Interface\\Icons\\INV_Shield_06" },
+             sword = { every = { 1, 3 }, show = 1, worth = 2300, icon = "Interface\\Icons\\INV_Sword_04" },
              anims = { come = { 55, 0 }, ready = { 26, 25, 0 }, strike = { 17, 16, 18 }, wound = { 9, 8, 10 } },
              -- Sound kit IDs, all listed in Wowhead's WoW Forever sound database (2026-12-04; the
              -- user asked for the boss to be heard when it strikes and is hit, a shield sound on a
@@ -220,24 +227,34 @@ local EVENTS = {
 -- Sync, Toggle).
 -- Combo: from the `combo.from`th catch in a row, gains are multiplied; a normal furbolg getting
 -- away breaks the row, a swarm runner getting away does not ("events do not break the combo").
+-- unlocks[n]: the REWARDS key that must be reached before level n can be bought or is shown (an
+-- item whose first level is locked is not listed at all). Levels past the shop's own come with
+-- the 1M milestone (`upgrades`) and the 1B one (`secret`, so they stay hidden until then).
+-- A chain (`combo.stacks`, `associate.chain`) is items each needing the one before: the value of
+-- the last one bought holds (SHOP.Chain), so each item's values[1] is the one before's top value.
 local SHOP = {
-    combo = { from = 5 },
+    combo = { from = 5, stacks = { "stack", "mega", "ultra" } },
+    -- The companion's rush: radius x1.5 and speeds x1.75 per item of the chain bought (the user's
+    -- x2 / x2.5, then their bonus halved at their request).
+    associate = { chain = { "associate", "best" }, radius = 1.5, speed = 1.75 },
     streak = 0, -- catches and giant hits in a row, this session
     items = {
         { key = "bait", name = "Bait", text = "Furbolgs pop up more often.",
-          prices = { 1000, 3000, 5000 }, values = { 1, 0.9, 0.8, 0.7 },
+          prices = { 1000, 7000, 20000, 50000000 }, values = { 1, 0.9, 0.8, 0.7, 0.6 },
+          unlocks = { nil, nil, nil, "upgrades" },
           Describe = function(v) return "delay between pops x" .. v end },
         { key = "eye", name = "Golden Eye", text = "More golden furbolgs.",
-          prices = { 2000, 5000 }, values = { GOLDEN.odds, 5, 4 },
+          prices = { 2000, 15000 }, values = { GOLDEN.odds, 5, 4 },
           Describe = function(v) return "1 in " .. v .. " is golden" end },
         { key = "gold", name = "Pure Gold", text = "A golden furbolg is worth more.",
-          prices = { 1500, 4000 }, values = { GOLDEN.kills, 15, 20 },
+          prices = { 1500, 4000, 20000000, 100000000 }, values = { GOLDEN.kills, 15, 20, 40, 60 },
+          unlocks = { nil, nil, "upgrades", "upgrades" },
           Describe = function(v) return "worth " .. v end },
         { key = "heavy", name = "Heavy Paws", text = "Furbolgs run slower.",
           prices = { 1000, 2500 }, values = { 1, 1.5, 2 },
           Describe = function(v) return "run time x" .. v end },
         { key = "combo", name = "Combo", text = "Catches in a row multiply gains (swarms and giants never break it).",
-          prices = { 2000, 8000, 20000 }, values = { 1, 2, 3, 4 },
+          prices = { 2000, 10000, 25000 }, values = { 1, 2, 3, 4 },
           Describe = function(v) return v == 1 and "no combo" or ("x" .. v .. " from 5 in a row") end },
         -- The combo multiplier applies once more every `combo.from` catches in a row, up to `value`
         -- times: with Combo x2, x2 from 5, x4 from 10 (the user's numbers; one stack per 5 catches
@@ -245,12 +262,44 @@ local SHOP = {
         { key = "stack", name = "Heavy Combo", text = "The combo multiplies again every 5 catches in a row, up to 2 times.",
           prices = { 50000 }, values = { 1, 2 }, requires = "combo",
           Describe = function(v) return v == 1 and "combo applies once" or ("combo stacks up to " .. v .. " times") end },
+        -- Mega and Ultra Combo: the same, up to 3 and 4 times (1M and 1B, the user's).
+        { key = "mega", name = "Mega Combo", text = "The combo multiplies again every 5 catches in a row, up to 3 times.",
+          prices = { 5000000 }, values = { 2, 3 }, requires = "stack", unlocks = { "upgrades" },
+          Describe = function(v) return "combo stacks up to " .. v .. " times" end },
+        { key = "ultra", name = "Ultra Combo", text = "The combo multiplies again every 5 catches in a row, up to 4 times.",
+          prices = { 5000000000 }, values = { 3, 4 }, requires = "mega", unlocks = { "secret" },
+          Describe = function(v) return "combo stacks up to " .. v .. " times" end },
         { key = "giant", name = "Giant Blow", text = "Hits on a giant furbolg go higher.",
           prices = { 1500, 3000 }, values = { GIANT.maxHit, 15, 20 },
           Describe = function(v) return "up to " .. v .. " per hit" end },
+        -- Golden events items, from 1M (the user's, 2026-12-04).
+        { key = "megaboss", name = "Mega-Boss", text = "The boss fight's gains and losses are tripled.",
+          prices = { 10000000 }, values = { 1, 3 }, unlocks = { "upgrades" },
+          Describe = function(v) return "boss gains and losses x" .. v end },
+        { key = "ready", name = "Raid Ready", text = "Raids give twice as much and last " .. EVENTS.raid.readyTime .. " seconds longer.",
+          prices = { 20000000 }, values = { 1, 2 }, unlocks = { "upgrades" },
+          Describe = function(v)
+              return "raid gains x" .. v .. ", " .. EVENTS.raid.time + (v > 1 and EVENTS.raid.readyTime or 0) .. " s"
+          end },
+        { key = "crush", name = "Crushing Blow", text = "In a raid, a click also hits every raider within "
+              .. EVENTS.raid.crush.radius .. " pixels, and a raider killed may give triple.",
+          prices = { 15000000 }, values = { 0, 1 }, unlocks = { "upgrades" },
+          Describe = function(v)
+              local set = EVENTS.raid.crush
+              return v == 0 and "one raider per click"
+                  or ("clicks cleave " .. set.radius .. " px, 1 in " .. set.odds .. " kills x" .. set.factor)
+          end },
         { key = "fed", name = "Well Fed", text = "Multiplies every gain.",
-          prices = { 20000, 100000, 500000 }, values = { 1, 2, 3, 5 },
+          prices = { 20000, 100000, 500000, 4000000, 20000000, 50000000, 4000000000, 20000000000, 50000000000 },
+          values = { 1, 2, 3, 5, 7, 9, 12, 15, 18, 24 },
+          unlocks = { nil, nil, nil, "upgrades", "upgrades", "upgrades", "secret", "secret", "secret" },
           Describe = function(v) return "gains x" .. v end },
+        -- Value: how many items of SHOP.associate.chain are bought (0, 1 or 2); see COMPANION.rush.
+        -- Describe is SHOP.DescribeRush, set where it is defined.
+        { key = "associate", name = "Furbolg Associate", text = "The companion rushes at furbolgs 1.5 times as far away, 1.75 times as fast.",
+          prices = { 10000000 }, values = { 0, 1 }, unlocks = { "upgrades" } },
+        { key = "best", name = "Best Friend", text = "The companion rushes at furbolgs 1.5 times as far away again, 1.75 times as fast again.",
+          prices = { 10000000000 }, values = { 1, 2 }, requires = "associate", unlocks = { "secret" } },
     },
 }
 for _, item in ipairs(SHOP.items) do
@@ -296,11 +345,11 @@ local REWARDS = {
     { kills = 5000, key = "shop",         text = "the shop: spend virtual kills on upgrades (" .. SLASH .. " shop)", title = "Timbermaw Great WoodBender", color = "0070dd" },
     { kills = 10000, key = "wander",      text = "the companion wanders to a new spot every " .. COMPANION.wander.delay[1] / 60 .. " to " .. COMPANION.wander.delay[2] / 60 .. " minutes", title = "Timbermaw Great PathFinder", color = "0070dd" },
     { kills = 20000, key = "events",      text = "a lone golden furbolg you click sets off a surprise: a golden chain, a raid on your companion, a bonus or a boss fight", title = "Timbermaw Great Champion", color = "0070dd" },
-    { kills = 50000, key = "rush",        text = "the companion rushes at furbolgs running within " .. COMPANION.rush.radius .. " pixels and catches them (the fastest get away)", title = "Timbermaw Great Chief", color = "0070dd" },
+    { kills = 50000, key = "rush",        text = "the companion rushes at furbolgs running within " .. COMPANION.rush.radius .. " pixels and catches them (the fastest get away; golden ones are left to you)", title = "Timbermaw Great Chief", color = "0070dd" },
     { kills = 100000,    title = "Timbermaw Mystic Den Watcher", color = "a335ee" },
     { kills = 200000,    title = "Timbermaw Mystic Warder", color = "a335ee" },
     { kills = 500000,    title = "Timbermaw Mystic WoodBender", color = "a335ee" },
-    { kills = 1000000,   title = "Timbermaw Mystic PathFinder", color = "a335ee" },
+    { kills = 1000000,   key = "upgrades",   text = "new shop upgrades: Mega Combo, three more Well Fed levels, Furbolg Associate", title = "Timbermaw Mystic PathFinder", color = "a335ee" },
     { kills = 2000000,   title = "Timbermaw Mystic Champion", color = "a335ee" },
     { kills = 5000000,   title = "Timbermaw Mystic Chief", color = "a335ee" },
     { kills = 10000000,  title = "Timbermaw Legendary Den Watcher", color = "ff8000" },
@@ -310,7 +359,7 @@ local REWARDS = {
     { kills = 200000000, title = "Timbermaw Legendary Champion", color = "ff8000" },
     { kills = 500000000, title = "Timbermaw Legendary Chief", color = "ff8000" },
     -- Secret: not listed by /grume rewards nor announced as the next reward until reached.
-    { kills = 1000000000, key = "secret", text = "a new furbolg cry", title = "Timbermaw Secret God", color = "e6cc80", secret = true },
+    { kills = 1000000000, key = "secret", text = "a new furbolg cry and new shop upgrades: Ultra Combo, three more Well Fed levels, Best Friend", title = "Timbermaw Secret God", color = "e6cc80", secret = true },
 }
 -- fall: what drifts down over the window. size in pixels, colors picked at random per particle,
 -- spin in radians per second (random sign).
@@ -386,6 +435,43 @@ function SHOP.Value(key)
     return item.values[(db.shop[key] or 0) + 1]
 end
 
+-- The value of the last item bought in a chain of items each needing the one before (the first
+-- one's value without it when none is bought).
+function SHOP.Chain(keys)
+    local value = SHOP.Value(keys[1])
+    for i = 2, #keys do
+        if (db.shop[keys[i]] or 0) > 0 then
+            value = SHOP.Value(keys[i])
+        end
+    end
+    return value
+end
+
+-- How many levels of an item the milestones reached open (see `unlocks`).
+function SHOP.Levels(item)
+    for n = 1, #item.prices do
+        local key = item.unlocks and item.unlocks[n]
+        if key and not Unlocked(key) then
+            return n - 1
+        end
+    end
+    return #item.prices
+end
+
+-- The companion's rush radius and speeds with `boost` items of SHOP.associate.chain bought.
+function SHOP.Rush(boost)
+    local set, factors = COMPANION.rush, SHOP.associate
+    local speed = factors.speed ^ boost
+    return set.radius * factors.radius ^ boost, set.speed * speed, set.back * speed
+end
+
+function SHOP.DescribeRush(boost)
+    local radius, speed = SHOP.Rush(boost)
+    return "rushes within " .. math.floor(radius + 0.5) .. " px at " .. math.floor(speed + 0.5) .. " px/s"
+end
+SHOP.items.associate.Describe = SHOP.DescribeRush
+SHOP.items.best.Describe = SHOP.DescribeRush
+
 -- Virtual kills left to spend.
 function SHOP.Balance()
     return math.max(db.virtualKills - db.spent, 0)
@@ -393,7 +479,7 @@ end
 
 -- The combo multiplier of the current row (1 when none applies).
 function SHOP.Combo()
-    local stacks = math.min(math.floor(SHOP.streak / SHOP.combo.from), SHOP.Value("stack"))
+    local stacks = math.min(math.floor(SHOP.streak / SHOP.combo.from), SHOP.Chain(SHOP.combo.stacks))
     return SHOP.Value("combo") ^ stacks
 end
 
@@ -1848,14 +1934,21 @@ do
         return math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
     end
 
-    -- The runner nearest to (x, y) within `radius`, running and not caught, or nil.
+    -- Radius, rush speed and speed back, raised by Furbolg Associate and Best Friend.
+    local function Reach()
+        return SHOP.Rush(SHOP.Chain(SHOP.associate.chain))
+    end
+
+    -- The runner nearest to (x, y) within the rush radius, running and not caught, or nil. Golden
+    -- runners (single, swarm or chain) are left to the player (user's rule, 2026-12-04).
     local function Nearest(x, y)
         local best, bestDistance
+        local radius = Reach()
         for _, runner in ipairs(runners) do
             local run = runner.run
-            if run and not run.caught then
+            if run and not run.caught and not run.golden then
                 local d = Distance(x, y, run.x + RUN.size / 2, run.y + RUN.size / 2)
-                if d <= set.radius and (not bestDistance or d < bestDistance) then
+                if d <= radius and (not bestDistance or d < bestDistance) then
                     best, bestDistance = runner, d
                 end
             end
@@ -1894,7 +1987,7 @@ do
         if run and run == scene.run and not run.caught then
             local x, y = run.x + RUN.size / 2, run.y + RUN.size / 2
             Face(scene, x)
-            Step(x, y, set.speed, elapsed)
+            Step(x, y, select(2, Reach()), elapsed)
             local cx, cy = Center()
             if Distance(cx, cy, x, y) <= set.reach then
                 -- Caught: it strikes, the furbolg dies as on a click, then it runs back.
@@ -1910,7 +2003,7 @@ do
             scene.runner = nil
             local hx, hy = Center(true)
             Face(scene, hx)
-            if Step(hx, hy, set.back, elapsed) then
+            if Step(hx, hy, select(3, Reach()), elapsed) then
                 StopIdle()
             end
         end
@@ -2293,7 +2386,7 @@ do
                 Finish(token)
                 return
             end
-            run.value = SHOP.Value("gold") * set.factor ^ step
+            run.value = math.floor(SHOP.Value("gold") * set.factor ^ step + 0.5)
             run.onCatch = function() C_Timer.After(set.gap, Next) end
             run.onEscape = function() Finish(token) end
         end
@@ -2341,11 +2434,14 @@ do
         foe.pose, foe.busyUntil = nil, GetTime() + time
     end
 
-    -- A click: a wound, or death on the last one; a dead foe is worth EVENTS.raid.worth.
-    local function HitFoe(foe, button)
-        if button ~= "LeftButton" or (foe.state ~= "come" and foe.state ~= "fight") then
-            return
-        end
+    local function Alive(foe)
+        return foe.state == "come" or foe.state == "fight"
+    end
+
+    -- One blow on a foe: a wound, or death on the last one; a dead foe is worth EVENTS.raid.worth
+    -- (x2 with Raid Ready, x3 one time in `crush.odds` with Crushing Blow), and what it stole
+    -- (foe.stolen, taken off db.spent) comes back as it was taken, with no multiplier again.
+    local function Damage(foe)
         foe.hp = foe.hp - 1
         if foe.hp > 0 then
             Act(foe, set.anims.wound, 0.4)
@@ -2356,8 +2452,12 @@ do
         foe:EnableMouse(false)
         Pose(foe, foe.facing, ANIM.death)
         PlayCatchSound()
-        local amount = SHOP.Gain(set.worth)
-        Float("+" .. FormatKills(amount), foe.x + RUN.size / 2, foe.y + RUN.size - 12, GREEN)
+        local crush = SHOP.Value("crush") > 0 and math.random(set.crush.odds) == 1
+        local amount = SHOP.Gain(set.worth * SHOP.Value("ready") * (crush and set.crush.factor or 1))
+        local back = math.min(foe.stolen, db.spent)
+        db.spent = db.spent - back
+        Float("+" .. FormatKills(amount + back) .. (crush and " x" .. set.crush.factor .. "!" or ""),
+            foe.x + RUN.size / 2, foe.y + RUN.size - 12, crush and GOLD or GREEN)
         AddVirtualKills(amount)
         C_Timer.After(1, function()
             if foe.state == "dead" then
@@ -2365,6 +2465,26 @@ do
                 ShowModel(foe, false)
             end
         end)
+    end
+
+    -- A click on a foe; with Crushing Blow it also hits every other living foe whose center is
+    -- within `crush.radius` of the cursor.
+    local function HitFoe(foe, button)
+        if button ~= "LeftButton" or not Alive(foe) then
+            return
+        end
+        if SHOP.Value("crush") > 0 then
+            local x, y = GetCursorPosition()
+            local scale = UIParent:GetEffectiveScale()
+            x, y = x / scale, y / scale
+            for _, other in ipairs(raid.foes) do
+                if other ~= foe and Alive(other) and (other.x + RUN.size / 2 - x) ^ 2
+                    + (other.y + RUN.size / 2 - y) ^ 2 <= set.crush.radius ^ 2 then
+                    Damage(other)
+                end
+            end
+        end
+        Damage(foe)
     end
 
     -- A new foe in a free slot, `from` pixels away from the companion, kept on the screen.
@@ -2397,7 +2517,7 @@ do
         foe.x = math.min(math.max(cx + math.cos(angle) * length - RUN.size / 2, 0), UIParent:GetWidth() - RUN.size)
         foe.y = math.min(math.max(cy + math.sin(angle) * length - RUN.size / 2, 0), UIParent:GetHeight() - RUN.size)
         foe.slot = free[math.random(#free)]
-        foe.state, foe.hp, foe.pose, foe.busyUntil = "come", set.hits, nil, 0
+        foe.state, foe.hp, foe.pose, foe.busyUntil, foe.stolen = "come", set.hits, nil, 0, 0
         raid.slots[foe.slot] = foe
         foe:SetAlpha(1)
         PlaceFoe(foe)
@@ -2409,6 +2529,7 @@ do
     local function Strike(foe)
         Act(foe, set.anims.attack, 0.6)
         local lost = Lose(SHOP.Scale(set.steal))
+        foe.stolen = foe.stolen + lost
         if lost > 0 then
             local cx, cy = companion.Center()
             Float("-" .. FormatKills(lost), cx + (math.random() - 0.5) * 30, cy + COMPANION.size / 2, RED)
@@ -2515,7 +2636,7 @@ do
             end
         end
         Wave()
-        C_Timer.After(set.time, function()
+        C_Timer.After(set.time + (SHOP.Value("ready") > 1 and set.readyTime or 0), function()
             if events.token == token then
                 raid.over = true
                 Flee()
@@ -2609,7 +2730,7 @@ do
             return
         end
         BossSound("blow")
-        local lost = Lose(SHOP.Scale(fight.shield.loss))
+        local lost = Lose(SHOP.Scale(fight.shield.loss * SHOP.Value("megaboss")))
         Float(lost > 0 and "-" .. FormatKills(lost) or "Hit!", x, y, RED, true)
     end
 
@@ -2624,7 +2745,7 @@ do
         BossSound("bleed")
         BossSound("wound")
         BossAct(fight.anims.wound, 0.6)
-        local amount = SHOP.Gain(fight.sword.worth)
+        local amount = SHOP.Gain(fight.sword.worth * SHOP.Value("megaboss"))
         Float("+" .. FormatKills(amount), x, y, GOLD, true)
         AddVirtualKills(amount)
     end
@@ -3011,11 +3132,11 @@ end
 -- its last level leaves the list unless "Show owned items" is checked (user's wish, 2026-12-03);
 -- the window keeps its size and the list scrolls (mouse wheel or the bar on the right).
 
--- An item's next level: its price (nil at the last level), and whether it can be bought now (shop
--- unlocked, the item it requires bought, the balance covering the price).
+-- An item's next level: its price (nil at the last level the milestones reached open), and whether
+-- it can be bought now (shop unlocked, the item it requires bought, the balance covering the price).
 function SHOP.Next(item)
     local level = db.shop[item.key] or 0
-    local price = item.prices[level + 1]
+    local price = level < SHOP.Levels(item) and item.prices[level + 1] or nil
     local ready = not item.requires or (db.shop[item.requires] or 0) > 0
     return price, price ~= nil and ready and Unlocked("shop") and SHOP.Balance() >= price
 end
@@ -3125,7 +3246,9 @@ do
             local item = row.item
             local level = db.shop[item.key] or 0
             local price, canBuy = SHOP.Next(item)
-            local listed = price ~= nil or db.showOwned == true
+            local levels = SHOP.Levels(item)
+            -- Items of a milestone not reached yet stay out of the list (the 1B ones are the secret's).
+            local listed = levels > 0 and (price ~= nil or db.showOwned == true)
             row:SetShown(listed)
             if listed then
                 row:ClearAllPoints()
@@ -3134,7 +3257,7 @@ do
             end
             local needs = item.requires and (db.shop[item.requires] or 0) == 0
                 and ("  |cffff2020(needs " .. SHOP.items[item.requires].name .. ")|r") or ""
-            row.name:SetText(item.name .. "  |cff808080level " .. level .. "/" .. #item.prices .. "|r" .. needs)
+            row.name:SetText(item.name .. "  |cff808080level " .. level .. "/" .. levels .. "|r" .. needs)
             local now = item.Describe(SHOP.Value(item.key))
             if price then
                 row.info:SetText(now .. "  |cff808080->|r  |cff1eff00" .. item.Describe(item.values[level + 2]) .. "|r")

@@ -268,7 +268,13 @@ it is here.
   since animations were cut off in the square (user, 2026-11-28; untested since): `companion.box`
   is the old square, centered, holding the props, and clicks (`SetHitRectInsets`),
   screen clamping and `db.companionAt` keep to it (`companion.margin`); roars on rep gains; since
-  2026-11-28, user's wish, untested in game: a left drag moves it. Since 2026-12-03 (user's wish,
+  2026-11-28, user's wish, untested in game: a left drag moves it (since 2026-12-05, branch
+  `fix/companion-drag-fall`, user's wish, untested in game: it plays the free fall while dragged,
+  `COMPANION.drag.anims`, Fall 40 else Jump 38, and sits down where dropped; it leans with the
+  drag's horizontal speed, the user's "inertia", through the model's `SetRoll` in pcall, eased:
+  tested in game by the user: the lean shows; `tilt` -0.001 and `maxTilt` 1 set by the user with
+  the dev command `tilt` (the first, positive sign leaned the wrong way); `ease` 10 is the
+  assistant's). Since 2026-12-03 (user's wish,
   untested in game) it is NOT TIED TO THE WINDOW: a child of UIParent (window's strata, level
   above `decor`), placed at `db.companionAt` (box's bottom left corner from the screen's bottom
   left), shown by `Refresh` before its early return, so it stays while the window is hidden, and
@@ -559,7 +565,8 @@ it is here.
   (that golden event now), `bosssound attack|blow|wound|come|block|bleed|miss <id>` (boss fight sound, session only), `rush [speed]`
   (the companion rushes at furbolgs from now on, session only, at that speed), `fur <npc>|off`
   (the companion as that NPC for the session, to pick the shop's furs), `anim <id>` (plays that
-  animation on the companion for 10 s and says whether the model has it), `vkills <n>`, `capseen <standing>|off`
+  animation on the companion for 10 s and says whether the model has it), `tilt <factor> <max>`
+  (the drag's lean for the session; a negative factor leans the other way), `vkills <n>`, `capseen <standing>|off`
   (sets the kill cap seen for the faction shown).
 
 ## Calculation

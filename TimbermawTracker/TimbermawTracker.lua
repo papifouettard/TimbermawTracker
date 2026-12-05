@@ -171,7 +171,14 @@ local COMPANION = {
     -- plays it again only once it is over: `time` is its length (3.24 s, from its MP3 header) plus
     -- a little margin.
     talk = { file = "CompanionTalk.mp3", time = 3.3 },
-    walk = { distance = 60, speed = 30, anims = { 4, 5 } }, -- pixels, pixels per second
+    -- While it is dragged it plays the free fall (AnimationData Fall 40, else Jump 38; the user's
+    -- wish, 2026-12-05), then sits down again where it is dropped. It leans with the motion (the
+    -- user's "inertia": leaning right while going right) through the model's roll: `tilt` radians
+    -- per pixel per second of horizontal speed, at most `maxTilt`, eased in at `ease` per second.
+    -- `tilt` and `maxTilt` set by the user in game with the dev command `tilt` (2026-12-05; a
+    -- positive tilt leaned the wrong way); `ease` is the assistant's.
+    drag = { anims = { 40, 38 }, tilt = -0.001, maxTilt = 1, ease = 10 },
+    walk ={ distance = 60, speed = 30, anims = { 4, 5 } }, -- pixels, pixels per second
     -- Sleep: SleepDown 99, chosen by the user in game with the dev command `anim` (2026-11-28; the
     -- Sleep 100 / EmoteSleep 71 picks glitched, Death 1 then Dead 6 was a stopgap).
     sleep = { time = 8, anim = 99 },
@@ -1785,7 +1792,8 @@ local function Cheer()
     After(scene, 2, StopIdle)
 end
 
--- A left drag moves the companion anywhere on the screen.
+-- A left drag moves the companion anywhere on the screen, falling freely (COMPANION.drag) until it is
+-- dropped.
 companion:SetMovable(true)
 companion:SetClampedToScreen(true)
 companion:EnableMouse(true)
@@ -1793,7 +1801,23 @@ companion:RegisterForDrag("LeftButton")
 companion:SetScript("OnDragStart", function(self)
     StopIdle()
     self.dragging, self.dragged = true, true
+    local set = COMPANION.drag
+    Pose(self, COMPANION.facing, PickAnim(self, set.anims))
     self:StartMoving()
+    -- Leans with its horizontal speed, eased so it swings like a weight.
+    self.dragX, self.roll = self:GetCenter(), 0
+    self:SetScript("OnUpdate", function(model, elapsed)
+        local x = model:GetCenter()
+        if elapsed <= 0 or not x then
+            return
+        end
+        local goal = math.max(-set.maxTilt, math.min(set.maxTilt, (x - model.dragX) / elapsed * set.tilt))
+        model.dragX = x
+        model.roll = model.roll + (goal - model.roll) * math.min(1, elapsed * set.ease)
+        if model.SetRoll then
+            pcall(model.SetRoll, model, model.roll)
+        end
+    end)
 end)
 
 -- A left click (a press and release with no drag between) makes it talk, from the secret reward:
@@ -1814,9 +1838,15 @@ end)
 companion:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     self.dragging = false
+    self:SetScript("OnUpdate", nil)
+    self.roll = 0
+    if self.SetRoll then
+        pcall(self.SetRoll, self, 0)
+    end
     db.companionAt = { math.floor(self:GetLeft() + self.margin + 0.5), math.floor(self:GetBottom() + self.margin + 0.5) }
     db.companion = nil
     PlaceCompanion()
+    Pose(self, COMPANION.facing, ANIM.sit)
 end)
 
 -- Wander (reward at 10000): every COMPANION.wander.delay seconds the companion walks to a new spot,
@@ -4481,6 +4511,16 @@ SlashCmdList[SLASH_KEY] = function(input)
                 Print("flag at x " .. set.x .. ", y " .. set.y .. ", after " .. set.delay
                     .. " s, on animation " .. tostring(companion.anim) .. ".")
             end
+        end
+    elseif DEV_MODE and cmd == "tilt" and arg:match("^%S+%s+%S+$") then
+        -- Session only: the drag's lean (COMPANION.drag.tilt, negative to lean the other way, and
+        -- maxTilt in radians); report the values that feel right so they become the defaults.
+        local tilt, max = arg:match("^(%S+)%s+(%S+)$")
+        if tonumber(tilt) and tonumber(max) then
+            local set = COMPANION.drag
+            set.tilt, set.maxTilt = tonumber(tilt), tonumber(max)
+            Print("drag tilt " .. set.tilt .. ", at most " .. set.maxTilt .. " radians"
+                .. (companion.SetRoll and "." or ": this client has no SetRoll on models, no lean."))
         end
     elseif DEV_MODE and cmd == "anim" and tonumber(arg) then
         -- Plays one AnimationData ID on the companion for 10 seconds, as a scene (no idle scene

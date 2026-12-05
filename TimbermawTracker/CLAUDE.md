@@ -8,8 +8,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch `feat/spells` (2026-12-05, minor, not released, untested in game): spells at 500M (see
-  "Spells" below).
+- Version 2.9.0 (2026-12-06, released at the user's request, "push", with no in-game test
+  reported), branch `feat/spells`: spells at 500M, a mana bar up to 200 (+1 every 2 minutes),
+  six spells that fizzle 1 time in 5 (see "Spells" below).
 - Version 2.8.16 (2026-12-05, tested in game by the user after the rebase on 2.8.15, released at
   their request, "Testé, push"), branch `fix/frenzy-price`: Swarm Frenzy level 3 costs 200B (was 5B).
 - Version 2.8.15 (2026-12-05, released at the user's request, "tu peux push", with no in-game

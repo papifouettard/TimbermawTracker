@@ -8,6 +8,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.8.8 (2026-12-05, released at the user's request, "push en prod", with no in-game
+  test reported), branch `fix/swarm-frenzy-level2`: Swarm Frenzy level 2 gives x1.3 per catch
+  (was x1.4) and costs 150M (was 10M).
 - Version 2.8.7 (2026-12-05, released at the user's request, "push", with no in-game test
   reported; level patch, the user's "take it as a fix"), branch `fix/swarm-frenzy`: shop item
   Swarm Frenzy, three levels (see the shop below).

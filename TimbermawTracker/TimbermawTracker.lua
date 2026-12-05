@@ -222,7 +222,7 @@ local SWARM = {
     odds = 15,
     size = { 55, 65 },
     time = 10,
-    frenzy = { factors = { 1.2, 1.4, 1.6 }, time = 3 },
+    frenzy = { factors = { 1.2, 1.3, 1.6 }, time = 3 },
     runTime = { 1, 3 },
     goldenOdds = 10,
     allGoldenOdds = 6,
@@ -334,7 +334,7 @@ local SHOP = {
         -- (x1.2, x1.44, x1.728... at level 1), and swarms last SWARM.frenzy.time seconds longer
         -- per level. Companion catches count too (user's choice). Level 2 comes with 1M, 3 with 1B.
         { key = "frenzy", name = "Swarm Frenzy", text = "Each furbolg caught in a swarm is worth more than the one before, and swarms last longer.",
-          prices = { 3000, 10000000, 5000000000 }, values = { 0, 1, 2, 3 }, unlocks = { nil, "upgrades", "secret" },
+          prices = { 3000, 150000000, 5000000000 }, values = { 0, 1, 2, 3 }, unlocks = { nil, "upgrades", "secret" },
           Describe = function(v)
               return v == 0 and "no frenzy"
                   or ("x" .. SWARM.frenzy.factors[v] .. " per catch, swarms last "

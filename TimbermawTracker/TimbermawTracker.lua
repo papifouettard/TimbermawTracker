@@ -349,7 +349,7 @@ local SHOP = {
               return "Each swarm catch worth x" .. SWARM.frenzy.factors[v] .. " the last; swarms last "
                   .. SWARM.time + SWARM.frenzy.time * v .. " s."
           end,
-          prices = { 3000, 150000000, 5000000000 }, values = { 0, 1, 2, 3 }, unlocks = { nil, "upgrades", "secret" },
+          prices = { 3000, 150000000, 200000000000 }, values = { 0, 1, 2, 3 }, unlocks = { nil, "upgrades", "secret" },
           Describe = function(v)
               return v == 0 and "no frenzy"
                   or ("x" .. SWARM.frenzy.factors[v] .. " per catch, swarms last "

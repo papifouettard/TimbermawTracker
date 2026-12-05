@@ -365,8 +365,8 @@ it is here.
   in `ScheduleRun`), Golden Eye (single pops golden 1 in 6/5/4; swarms keep `SWARM.goldenOdds`),
   Pure Gold (golden worth 10/15/20, then 40/80 from 1M, swarms too), Heavy Paws (run time x1/1.5/2, swarms too; 1.25/1.5 at first, the user changed it),
   Swarm Frenzy (key `frenzy`, values = level 0-3; 2026-12-05, the user's design: level 1 for
-  3000 from the shop on, level 2 for 150M from 1M (`upgrades`; 10M at first, the user raised it), level 3 for 5B from 1B
-  (`secret`): the nth furbolg caught in a swarm is worth its base, 1 or the golden value, times
+  3000 from the shop on, level 2 for 150M from 1M (`upgrades`; 10M at first, the user raised it), level 3 for 200B from 1B
+  (`secret`; 5B at first, the user raised it): the nth furbolg caught in a swarm is worth its base, 1 or the golden value, times
   `SWARM.frenzy.factors[level]`^n (1.2, 1.25, 1.35 since 2026-12-05, user; 1.2, 1.3, 1.6 before, level 2 was 1.4 at first) rounded up, before combo and Well Fed; golden
   ones and companion catches count, the user's picks; swarm pops spread over `SWARM.time` +
   `SWARM.frenzy.time` (3 s) per level, so 13, 16, 19 s, each level's 3 s read by the assistant

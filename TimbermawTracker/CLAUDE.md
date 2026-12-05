@@ -369,7 +369,13 @@ it is here.
   20000; the rush at 50000 became that, and 20000 got the golden events; the cosmetics proposed
   were not picked. The shop window
   (`options.NewWindow`, shared with the options window) has one row per item and a Buy button
-  with the price. An item bought to its last level leaves the list unless the "Show owned items"
+  with the price. Hovering a row (its Buy button included) shows its tooltip, `SHOP.Text(item)`
+  (2026-12-05, the user's request, branch `fix/shop-descriptions`, untested in game): an
+  upgrade's `text` is a function of a value, given the next level open's value, or its own level's
+  once none is left, so it describes only the level that can be bought next (the user's rule:
+  "worth 15", then "worth 20" once that level is open); a click on Buy shows the new text at once.
+  Short texts, the user's pick from the assistant's table; Combo, its stacks and the Associate
+  chain get theirs after the `SHOP` table (they read `SHOP.combo.from` and `SHOP.DescribeRush`). An item bought to its last level leaves the list unless the "Show owned items"
   checkbox at the top is checked (`db.showOwned`), and the window keeps a fixed size with 5 rows
   in view: the rows sit in a `ScrollFrame` moved by the mouse wheel and a plain `Slider` on the
   right, shown only when rows are out of view (user's wish, 2026-12-03; 5 rows, the hand-made

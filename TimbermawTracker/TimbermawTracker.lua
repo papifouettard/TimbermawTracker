@@ -301,7 +301,8 @@ local EVENTS = {
 -- spent on upgrades with levels. db.virtualKills stays the lifetime total that unlocks rewards and
 -- db.spent what was spent, so spending never locks a reward; the balance is their difference.
 -- db.shop[key] is an item's level (nil = 0); values[1] is the value without it, values[n + 1] at
--- level n, prices[n] the price of level n. Describe(value) says what a value does. The functions
+-- level n, prices[n] the price of level n. Describe(value) says what a value does. `text`, the
+-- tooltip, is a string or a function(value) given the next level's value (SHOP.Text). The functions
 -- and the window are added further down (Value, Balance, Combo, Gain, Miss, Next, Buy, ShowCombo,
 -- Sync, Toggle).
 -- Combo: from the `combo.from`th catch in a row, gains are multiplied; a normal furbolg getting
@@ -318,82 +319,89 @@ local SHOP = {
     associate = { chain = { "associate", "best" }, radius = 1.5, speed = 1.75 },
     streak = 0, -- catches and giant hits in a row, this session
     items = {
-        { key = "bait", name = "Bait", text = "Furbolgs pop up more often.",
+        { key = "bait", name = "Bait", text = function(v) return "Furbolgs pop up " .. math.floor((1 - v) * 100 + 0.5) .. "% sooner." end,
           prices = { 1000, 7000, 20000, 50000000 }, values = { 1, 0.9, 0.8, 0.7, 0.6 },
           unlocks = { nil, nil, nil, "upgrades" },
           Describe = function(v) return "delay between pops x" .. v end },
-        { key = "eye", name = "Golden Eye", text = "More golden furbolgs.",
+        { key = "eye", name = "Golden Eye", text = function(v) return "1 furbolg in " .. v .. " is golden." end,
           prices = { 2000, 15000 }, values = { GOLDEN.odds, 5, 4 },
           Describe = function(v) return "1 in " .. v .. " is golden" end },
-        { key = "gold", name = "Pure Gold", text = "A golden furbolg is worth more.",
+        { key = "gold", name = "Pure Gold", text = function(v) return "Golden furbolgs worth " .. v .. "." end,
           prices = { 1500, 4000, 20000000, 100000000 }, values = { GOLDEN.kills, 15, 20, 40, 80 },
           unlocks = { nil, nil, "upgrades", "upgrades" },
           Describe = function(v) return "worth " .. v end },
-        { key = "heavy", name = "Heavy Paws", text = "Furbolgs run slower.",
+        { key = "heavy", name = "Heavy Paws", text = function(v) return "Furbolgs run x" .. v .. " slower." end,
           prices = { 1000, 2500 }, values = { 1, 1.5, 2 },
           Describe = function(v) return "run time x" .. v end },
         -- Swarm Frenzy (the user's, 2026-12-05). Value: the level bought (0-3). The nth furbolg
         -- caught in a swarm is worth its base times SWARM.frenzy.factors[level]^n, rounded up
         -- (x1.2, x1.44, x1.728... at level 1), and swarms last SWARM.frenzy.time seconds longer
         -- per level. Companion catches count too (user's choice). Level 2 comes with 1M, 3 with 1B.
-        { key = "frenzy", name = "Swarm Frenzy", text = "Each furbolg caught in a swarm is worth more than the one before, and swarms last longer.",
+        { key = "frenzy", name = "Swarm Frenzy", text = function(v)
+              return "Each swarm catch worth x" .. SWARM.frenzy.factors[v] .. " the last; swarms last "
+                  .. SWARM.time + SWARM.frenzy.time * v .. " s."
+          end,
           prices = { 3000, 150000000, 5000000000 }, values = { 0, 1, 2, 3 }, unlocks = { nil, "upgrades", "secret" },
           Describe = function(v)
               return v == 0 and "no frenzy"
                   or ("x" .. SWARM.frenzy.factors[v] .. " per catch, swarms last "
                       .. SWARM.time + SWARM.frenzy.time * v .. " s")
           end },
-        { key = "combo", name = "Combo", text = "Catches in a row multiply gains (swarms and giants never break it).",
+        -- The texts of Combo and its stacks are set after this table: they read SHOP.combo.from.
+        { key = "combo", name = "Combo",
           prices = { 2000, 10000, 25000 }, values = { 1, 2, 3, 4 },
           Describe = function(v) return v == 1 and "no combo" or ("x" .. v .. " from 5 in a row") end },
         -- The combo multiplier applies once more every `combo.from` catches in a row, up to `value`
         -- times: with Combo x2, x2 from 5, x4 from 10 (the user's numbers; one stack per 5 catches
         -- is the assistant's reading). Needs Combo first (`requires`).
-        { key = "stack", name = "Heavy Combo", text = "The combo multiplies again every 5 catches in a row, up to 2 times.",
+        { key = "stack", name = "Heavy Combo",
           prices = { 50000 }, values = { 1, 2 }, requires = "combo",
           Describe = function(v) return v == 1 and "combo applies once" or ("combo stacks up to " .. v .. " times") end },
         -- Mega and Ultra Combo: the same, up to 3 and 4 times (1M and 1B, the user's).
-        { key = "mega", name = "Mega Combo", text = "The combo multiplies again every 5 catches in a row, up to 3 times.",
+        { key = "mega", name = "Mega Combo",
           prices = { 5000000 }, values = { 2, 3 }, requires = "stack", unlocks = { "upgrades" },
           Describe = function(v) return "combo stacks up to " .. v .. " times" end },
-        { key = "ultra", name = "Ultra Combo", text = "The combo multiplies again every 5 catches in a row, up to 4 times.",
+        { key = "ultra", name = "Ultra Combo",
           prices = { 5000000000 }, values = { 3, 4 }, requires = "mega", unlocks = { "secret" },
           Describe = function(v) return "combo stacks up to " .. v .. " times" end },
-        { key = "giant", name = "Giant Blow", text = "Hits on a giant furbolg go higher.",
+        { key = "giant", name = "Giant Blow", text = function(v) return "Hits on a giant can reach " .. v .. "." end,
           prices = { 1500, 3000 }, values = { GIANT.maxHit, 15, 20 },
           Describe = function(v) return "up to " .. v .. " per hit" end },
         -- Golden events items, from 1M (the user's, 2026-12-04).
         -- Value: the level bought (0-1); the multipliers are EVENTS.boss.mega.
-        { key = "megaboss", name = "Mega-Boss", text = "The boss fight's gains are tripled and its losses quadrupled.",
+        { key = "megaboss", name = "Mega-Boss", text = "Boss fight gains x" .. EVENTS.boss.mega.gain
+              .. ", losses x" .. EVENTS.boss.mega.loss .. ".",
           prices = { 10000000 }, values = { 0, 1 }, unlocks = { "upgrades" },
           Describe = function(v)
               local mega = EVENTS.boss.mega
               return v == 0 and "boss gains and losses x1"
                   or ("boss gains x" .. mega.gain .. ", losses x" .. mega.loss)
           end },
-        { key = "ready", name = "Raid Ready", text = "Raids give twice as much and last " .. EVENTS.raid.readyTime .. " seconds longer.",
+        { key = "ready", name = "Raid Ready", text = function(v)
+              return "Raid kills x" .. v .. "; raids last " .. EVENTS.raid.time + EVENTS.raid.readyTime .. " s."
+          end,
           prices = { 20000000 }, values = { 1, 2 }, unlocks = { "upgrades" },
           Describe = function(v)
               return "raid gains x" .. v .. ", " .. EVENTS.raid.time + (v > 1 and EVENTS.raid.readyTime or 0) .. " s"
           end },
-        { key = "crush", name = "Crushing Blow", text = "In a raid, a click also hits every raider within "
-              .. EVENTS.raid.crush.radius .. " pixels, and every raider killed gives double.",
+        { key = "crush", name = "Crushing Blow", text = "Raid clicks also hit raiders within "
+              .. EVENTS.raid.crush.radius .. " px; every kill gives x" .. EVENTS.raid.crush.factor .. ".",
           prices = { 50000000 }, values = { 0, 1 }, unlocks = { "upgrades" },
           Describe = function(v)
               local set = EVENTS.raid.crush
               return v == 0 and "one raider per click"
                   or ("clicks cleave " .. set.radius .. " px, kills x" .. set.factor)
           end },
-        { key = "fed", name = "Well Fed", text = "Multiplies every gain.",
+        { key = "fed", name = "Well Fed", text = function(v) return "Every gain x" .. v .. ", on top of the combo." end,
           prices = { 20000, 100000, 500000, 4000000, 20000000, 50000000, 4000000000, 20000000000, 50000000000 },
           values = { 1, 2, 3, 5, 7, 9, 12, 15, 18, 24 },
           unlocks = { nil, nil, nil, "upgrades", "upgrades", "upgrades", "secret", "secret", "secret" },
           Describe = function(v) return "gains x" .. v end },
         -- Value: how many items of SHOP.associate.chain are bought (0, 1 or 2); see COMPANION.rush.
-        -- Describe is SHOP.DescribeRush, set where it is defined.
-        { key = "associate", name = "Furbolg Associate", text = "The companion rushes at furbolgs 1.5 times as far away, 1.75 times as fast.",
+        -- Describe and text come from SHOP.DescribeRush, set where it is defined.
+        { key = "associate", name = "Furbolg Associate",
           prices = { 10000000 }, values = { 0, 1 }, unlocks = { "upgrades" } },
-        { key = "best", name = "Best Friend", text = "The companion rushes at furbolgs 1.5 times as far away again, 1.75 times as fast again.",
+        { key = "best", name = "Best Friend",
           prices = { 10000000000 }, values = { 1, 2 }, requires = "associate", unlocks = { "secret" } },
 
         -- Cosmetics (the user's list, names and prices, 2026-12-04): bought once, then used or not
@@ -451,6 +459,15 @@ for _, item in ipairs(SHOP.items) do
     if item.look then
         item.values = { 0, 1 }
         item.Describe = function(v) return v == 1 and "owned" or "not owned" end
+    end
+end
+SHOP.items.combo.text = function(v)
+    return "From " .. SHOP.combo.from .. " catches in a row, gains x" .. v .. "."
+end
+for _, key in ipairs(SHOP.combo.stacks) do
+    SHOP.items[key].text = function(v)
+        return "The combo applies " .. (v == 2 and "twice" or (v .. " times")) .. " from "
+            .. SHOP.combo.from * v .. " in a row."
     end
 end
 -- Sound kit IDs (Wowhead's "Sounds" tab of an NPC lists them; check with /run PlaySound(id)).
@@ -628,8 +645,10 @@ function SHOP.DescribeRush(boost)
     local radius, speed = SHOP.Rush(boost)
     return "rushes within " .. math.floor(radius + 0.5) .. " px at " .. math.floor(speed + 0.5) .. " px/s"
 end
-SHOP.items.associate.Describe = SHOP.DescribeRush
-SHOP.items.best.Describe = SHOP.DescribeRush
+for _, key in ipairs(SHOP.associate.chain) do
+    SHOP.items[key].Describe = SHOP.DescribeRush
+    SHOP.items[key].text = function(boost) return "Your companion " .. SHOP.DescribeRush(boost) .. "." end
+end
 
 -- Virtual kills left to spend.
 function SHOP.Balance()
@@ -3936,6 +3955,16 @@ function SHOP.Next(item)
     return price, price ~= nil and ready and Unlocked("shop") and SHOP.Balance() >= price
 end
 
+-- An item's tooltip text: what its next level open gives, or its own level once none is left
+-- (the user's rule, 2026-12-05: the level after that is described only once it can be bought).
+function SHOP.Text(item)
+    if type(item.text) ~= "function" then
+        return item.text
+    end
+    local level = db.shop[item.key] or 0
+    return item.text(item.values[level + (SHOP.Next(item) and 2 or 1)])
+end
+
 -- Buys the next level of an item, if it can be bought now.
 function SHOP.Buy(key)
     local item = SHOP.items[key]
@@ -4022,15 +4051,23 @@ do
         row.buy = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
         row.buy:SetSize(110, 22)
         row.buy:SetPoint("TOPRIGHT", -4, -6)
+        -- The tooltip shows over the whole row, its Buy button included (the user's wish).
+        local function ShowTip()
+            GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+            GameTooltip:SetText(item.name)
+            GameTooltip:AddLine(SHOP.Text(item), 1, 1, 1, true)
+            GameTooltip:Show()
+        end
         row.buy:SetScript("OnClick", function()
             SHOP.Buy(item.key)
+            if GameTooltip:IsOwned(row) then
+                ShowTip() -- now about the level after the one just bought
+            end
         end)
-        row.buy:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(item.name)
-            GameTooltip:AddLine(item.text, 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
+        row:EnableMouse(true)
+        row:SetScript("OnEnter", ShowTip)
+        row:SetScript("OnLeave", GameTooltip_Hide)
+        row.buy:SetScript("OnEnter", ShowTip)
         row.buy:SetScript("OnLeave", GameTooltip_Hide)
         row.item = item
         rows[i] = row

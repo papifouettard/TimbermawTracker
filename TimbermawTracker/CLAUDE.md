@@ -8,8 +8,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch `fix/swarm-frenzy` (2026-12-05, level patch, the user's "take it as a fix"; untested in
-  game): shop item Swarm Frenzy, three levels (see the shop below).
+- Version 2.8.7 (2026-12-05, released at the user's request, "push", with no in-game test
+  reported; level patch, the user's "take it as a fix"), branch `fix/swarm-frenzy`: shop item
+  Swarm Frenzy, three levels (see the shop below).
 - Version 2.8.6 (2026-12-05, tested in game by the user), branch `fix/secret-nameplate-guid`: a
   nameplate death whose GUID is a secret value is skipped instead of raising "attempted to index
   a table that cannot be indexed with secret keys"; that death is not counted.

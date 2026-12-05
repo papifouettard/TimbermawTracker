@@ -222,7 +222,7 @@ local SWARM = {
     odds = 15,
     size = { 55, 65 },
     time = 10,
-    frenzy = { factors = { 1.2, 1.3, 1.6 }, time = 3 },
+    frenzy = { factors = { 1.2, 1.25, 1.35 }, time = 3 },
     runTime = { 1, 3 },
     goldenOdds = 10,
     allGoldenOdds = 6,
@@ -267,9 +267,10 @@ local EVENTS = {
     -- the companion's center; when the time is over, those left run away for `flee` seconds.
     -- Shop (user, 2026-12-04): Raid Ready adds `readyTime` seconds (and doubles the gains); with
     -- Crushing Blow a click hits every raider whose center is within `crush.radius` pixels of it
-    -- (the user's 60, measured center to click) and a raider killed gives `factor` times 1 in `odds`.
+    -- (the user's 60, measured center to click) and every raider killed gives `factor` times (user,
+    -- 2026-12-05; x3 one time in 4 until then).
     raid = {
-             readyTime = 10, crush = { radius = 60, odds = 4, factor = 3 }, time = 15, max = 8, spawn = { 0.3, 1 }, every = 1, steal = 12, hits = 3, worth = 350,
+             readyTime = 10, crush = { radius = 60, factor = 2 }, time = 15, max = 8, spawn = { 0.3, 1 }, every = 1, steal = 12, hits = 3, worth = 350,
              from = { 220, 320 }, speed = 140, ring = 46, flee = 1.2,
              anims = { run = { 5, 4 }, attack = { 16, 17 }, wound = { 9, 8, 10 }, guard = { 25, 0 } } },
     -- The player gets `share` of their balance (user: 5%), at least 1 before the multipliers.
@@ -280,7 +281,9 @@ local EVENTS = {
     -- right every 1 to 3 seconds for 1 second (user): a click is a bleeding hit worth `worth` (user:
     -- 2300, was 2500),
     -- otherwise the swing misses. The boss strikes when the shield is clicked or when its blow lands.
-    boss = { npc = 247207, time = 20, size = 260, button = 48, gap = 40,
+    -- With the shop's Mega-Boss, gains are multiplied by `mega.gain` and losses by `mega.loss`
+    -- (user, 2026-12-05; both x3 until then).
+    boss = { npc = 247207, mega = { gain = 3, loss = 4 }, time = 20, size = 260, button = 48, gap = 40,
              shield = { every = { 1, 2 }, show = 1, loss = 200, icon = "Interface\\Icons\\INV_Shield_06" },
              sword = { every = { 1, 3 }, show = 1, worth = 2300, icon = "Interface\\Icons\\INV_Sword_04" },
              anims = { come = { 55, 0 }, ready = { 26, 25, 0 }, strike = { 17, 16, 18 }, wound = { 9, 8, 10 } },
@@ -323,7 +326,7 @@ local SHOP = {
           prices = { 2000, 15000 }, values = { GOLDEN.odds, 5, 4 },
           Describe = function(v) return "1 in " .. v .. " is golden" end },
         { key = "gold", name = "Pure Gold", text = "A golden furbolg is worth more.",
-          prices = { 1500, 4000, 20000000, 100000000 }, values = { GOLDEN.kills, 15, 20, 40, 60 },
+          prices = { 1500, 4000, 20000000, 100000000 }, values = { GOLDEN.kills, 15, 20, 40, 80 },
           unlocks = { nil, nil, "upgrades", "upgrades" },
           Describe = function(v) return "worth " .. v end },
         { key = "heavy", name = "Heavy Paws", text = "Furbolgs run slower.",
@@ -360,21 +363,26 @@ local SHOP = {
           prices = { 1500, 3000 }, values = { GIANT.maxHit, 15, 20 },
           Describe = function(v) return "up to " .. v .. " per hit" end },
         -- Golden events items, from 1M (the user's, 2026-12-04).
-        { key = "megaboss", name = "Mega-Boss", text = "The boss fight's gains and losses are tripled.",
-          prices = { 10000000 }, values = { 1, 3 }, unlocks = { "upgrades" },
-          Describe = function(v) return "boss gains and losses x" .. v end },
+        -- Value: the level bought (0-1); the multipliers are EVENTS.boss.mega.
+        { key = "megaboss", name = "Mega-Boss", text = "The boss fight's gains are tripled and its losses quadrupled.",
+          prices = { 10000000 }, values = { 0, 1 }, unlocks = { "upgrades" },
+          Describe = function(v)
+              local mega = EVENTS.boss.mega
+              return v == 0 and "boss gains and losses x1"
+                  or ("boss gains x" .. mega.gain .. ", losses x" .. mega.loss)
+          end },
         { key = "ready", name = "Raid Ready", text = "Raids give twice as much and last " .. EVENTS.raid.readyTime .. " seconds longer.",
           prices = { 20000000 }, values = { 1, 2 }, unlocks = { "upgrades" },
           Describe = function(v)
               return "raid gains x" .. v .. ", " .. EVENTS.raid.time + (v > 1 and EVENTS.raid.readyTime or 0) .. " s"
           end },
         { key = "crush", name = "Crushing Blow", text = "In a raid, a click also hits every raider within "
-              .. EVENTS.raid.crush.radius .. " pixels, and a raider killed may give triple.",
-          prices = { 15000000 }, values = { 0, 1 }, unlocks = { "upgrades" },
+              .. EVENTS.raid.crush.radius .. " pixels, and every raider killed gives double.",
+          prices = { 50000000 }, values = { 0, 1 }, unlocks = { "upgrades" },
           Describe = function(v)
               local set = EVENTS.raid.crush
               return v == 0 and "one raider per click"
-                  or ("clicks cleave " .. set.radius .. " px, 1 in " .. set.odds .. " kills x" .. set.factor)
+                  or ("clicks cleave " .. set.radius .. " px, kills x" .. set.factor)
           end },
         { key = "fed", name = "Well Fed", text = "Multiplies every gain.",
           prices = { 20000, 100000, 500000, 4000000, 20000000, 50000000, 4000000000, 20000000000, 50000000000 },
@@ -2982,7 +2990,7 @@ do
     end
 
     -- One blow on a foe: a wound, or death on the last one; a dead foe is worth EVENTS.raid.worth
-    -- (x2 with Raid Ready, x3 one time in `crush.odds` with Crushing Blow), and what it stole
+    -- (x2 with Raid Ready, x2 again with Crushing Blow), and what it stole
     -- (foe.stolen, taken off db.spent) comes back as it was taken, with no multiplier again.
     local function Damage(foe)
         foe.hp = foe.hp - 1
@@ -2995,7 +3003,7 @@ do
         foe:EnableMouse(false)
         Pose(foe, foe.facing, ANIM.death)
         PlayCatchSound()
-        local crush = SHOP.Value("crush") > 0 and math.random(set.crush.odds) == 1
+        local crush = SHOP.Value("crush") > 0
         local amount = SHOP.Gain(set.worth * SHOP.Value("ready") * (crush and set.crush.factor or 1))
         local back = math.min(foe.stolen, db.spent)
         db.spent = db.spent - back
@@ -3273,7 +3281,7 @@ do
             return
         end
         BossSound("blow")
-        local lost = Lose(SHOP.Scale(fight.shield.loss * SHOP.Value("megaboss")))
+        local lost = Lose(SHOP.Scale(fight.shield.loss * (SHOP.Value("megaboss") > 0 and fight.mega.loss or 1)))
         Float(lost > 0 and "-" .. FormatKills(lost) or "Hit!", x, y, RED, true)
     end
 
@@ -3288,7 +3296,7 @@ do
         BossSound("bleed")
         BossSound("wound")
         BossAct(fight.anims.wound, 0.6)
-        local amount = SHOP.Gain(fight.sword.worth * SHOP.Value("megaboss"))
+        local amount = SHOP.Gain(fight.sword.worth * (SHOP.Value("megaboss") > 0 and fight.mega.gain or 1))
         Float("+" .. FormatKills(amount), x, y, GOLD, true)
         AddVirtualKills(amount)
     end

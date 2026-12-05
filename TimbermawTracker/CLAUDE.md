@@ -8,6 +8,10 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.8.10 (2026-12-05, released at the user's request, "pousse sur la prod", with no
+  in-game test of the version rebased on 2.8.9; the user gave the shop texts priority in the
+  conflict), branch `fix/shop-descriptions`: shop tooltips describe only the next level that can
+  be bought, in short texts, and show over the whole row (see the shop below).
 - Version 2.8.9 (2026-12-05, released at the user's request, "pousse ça en prod", with no
   in-game test reported), branch `fix/upgrade-tuning`: Pure Gold level 4 worth 80 (was 60), Swarm
   Frenzy x1.2/1.25/1.35 (was 1.2/1.3/1.6), Mega-Boss gains x3 and losses x4 (both x3 before),

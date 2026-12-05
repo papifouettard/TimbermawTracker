@@ -575,28 +575,49 @@ local function Format(n)
 end
 
 -- Virtual kills (and shop prices), short from 10,000 on, as the user asked: at most two decimals,
--- rounded up, no trailing zeros. 12568 -> "12.57k", 12500 -> "12.5k", 999999 -> "1M" (a rounding
--- that reaches 1000 moves to the next unit), then B and T.
-local function FormatKills(n)
-    if n < 10000 then
-        return Format(n)
+-- rounded up, no trailing zeros. 12568 -> "12.57K", 12500 -> "12.5K", 999999 -> "1M" (a rounding
+-- that reaches 1000 moves to the next unit). Units, one per power of 1000 (the user's list):
+-- K M B T q Q s S O N D (10^33); from 10^36 a letter prefix starts the list again from M, each
+-- letter worth 10^30: aM (10^36) ... aD (10^63), bM (10^66) ... A double ends near 10^308 ("j").
+local FormatKills
+do
+    local UNITS = { "K", "M", "B", "T", "q", "Q", "s", "S", "O", "N", "D" }
+
+    -- The unit of 1000^group (group >= 1).
+    local function Unit(group)
+        if group <= #UNITS then
+            return UNITS[group]
+        end
+        local prefix = math.floor((group - 2) / 10) -- 12 (10^36) -> 1 ("a") with M
+        return string.char(96 + prefix) .. UNITS[group - 10 * prefix]
     end
-    local units, unit, size = { "k", "M", "B", "T" }, 1, 1000
-    while unit < #units and n >= size * 1000 do
-        unit, size = unit + 1, size * 1000
+
+    function FormatKills(n)
+        if n < 10000 or n ~= n or n == math.huge then
+            return Format(n)
+        end
+        local group, size = 1, 1000
+        while n >= size * 1000 do
+            group, size = group + 1, size * 1000
+        end
+        -- From 10^24 size is not exact (each * 1000 rounds, at most about 10^-14 off in all): the
+        -- relative margin keeps 10^36 at "1aM", not "1.01aM", and is too small to hide one kill
+        -- while numbers are exact (1,000,000,000,001 still gives "1.01T").
+        local margin = 1 - 1e-13
+        local hundredths = math.ceil(n * 100 / size * margin)
+        if hundredths >= 100000 then
+            group, size = group + 1, size * 1000
+            hundredths = math.ceil(n * 100 / size * margin)
+        end
+        local unit = Unit(group)
+        local whole, cents = math.floor(hundredths / 100), hundredths % 100
+        if cents == 0 then
+            return whole .. unit
+        elseif cents % 10 == 0 then
+            return whole .. "." .. cents / 10 .. unit
+        end
+        return string.format("%d.%02d%s", whole, cents, unit)
     end
-    local hundredths = math.ceil(n * 100 / size)
-    if hundredths >= 100000 and unit < #units then
-        unit, size = unit + 1, size * 1000
-        hundredths = math.ceil(n * 100 / size)
-    end
-    local whole, cents = math.floor(hundredths / 100), hundredths % 100
-    if cents == 0 then
-        return whole .. units[unit]
-    elseif cents % 10 == 0 then
-        return whole .. "." .. cents / 10 .. units[unit]
-    end
-    return string.format("%d.%02d%s", whole, cents, units[unit])
 end
 
 local function Print(msg)

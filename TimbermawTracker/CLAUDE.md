@@ -346,8 +346,13 @@ it is here.
   ("the title X"); code that looks rewards up by key skips them (`REWARD_AT`), and the title
   and the listing test `reward.kills` against `db.virtualKills`. Virtual kills numbers (counter,
   milestones, "+N", shop prices and balance) go through `FormatKills`: unchanged below 10,000,
-  then k/M/B/T with at most two decimals rounded up and no trailing zero (12568 → 12.57k,
-  999999 → 1M; the user's rule, "." as separator); reputation, items and real kills keep `Format`.
+  then a unit per power of 1000 with at most two decimals rounded up and no trailing zero
+  (12568 → 12.57K, 999999 → 1M; the user's rule, "." as separator); reputation, items and real
+  kills keep `Format`. Units (the user's list, 2026-12-05, branch `fix/number-suffixes`; k/M/B/T
+  before): K M B T q Q s S O N D (10^33), then a letter prefix restarts the list from M, each
+  letter worth 10^30: aM (10^36) ... aD (10^63), bM (10^66)... (the user's pick over aM/aB/aT,
+  bM...). A relative margin of 10^-13 in the rounding up absorbs the inexact powers of 1000 past
+  10^21 (10^36 shows 1aM, not 1.01aM). Untested in game; no Lua here to run it either.
   Shop at 5000 (key `shop`; 2026-12-03, the user's design, items, levels and prices;
   untested in game): `SHOP` holds the items (`key`, `name`, `text`, `prices`, `values`,
   `Describe`) and its functions (`Value`, `Balance`, `Combo`, `Gain`, `Miss`, `Next`, `Buy`, `ShowCombo`, `Sync`, `Toggle`; an item may have `requires`, another item that must be bought first).

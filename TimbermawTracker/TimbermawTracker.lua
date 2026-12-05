@@ -216,11 +216,13 @@ local PAW = {
 -- Swarm (reward, the user's design): about one pop in `odds`, at random, is a swarm instead of
 -- one furbolg: `size` furbolgs pop up at random moments during `time` seconds, each running for
 -- `runTime` seconds, golden 1 in `goldenOdds`. One swarm in `allGoldenOdds`, at random, is all
--- golden (user's wish).
+-- golden (user's wish). Each level of the shop's Swarm Frenzy multiplies the catches of a swarm by
+-- its `frenzy.factors` entry and adds `frenzy.time` seconds to `time` (user's numbers).
 local SWARM = {
     odds = 15,
     size = { 55, 65 },
     time = 10,
+    frenzy = { factors = { 1.2, 1.4, 1.6 }, time = 3 },
     runTime = { 1, 3 },
     goldenOdds = 10,
     allGoldenOdds = 6,
@@ -327,6 +329,17 @@ local SHOP = {
         { key = "heavy", name = "Heavy Paws", text = "Furbolgs run slower.",
           prices = { 1000, 2500 }, values = { 1, 1.5, 2 },
           Describe = function(v) return "run time x" .. v end },
+        -- Swarm Frenzy (the user's, 2026-12-05). Value: the level bought (0-3). The nth furbolg
+        -- caught in a swarm is worth its base times SWARM.frenzy.factors[level]^n, rounded up
+        -- (x1.2, x1.44, x1.728... at level 1), and swarms last SWARM.frenzy.time seconds longer
+        -- per level. Companion catches count too (user's choice). Level 2 comes with 1M, 3 with 1B.
+        { key = "frenzy", name = "Swarm Frenzy", text = "Each furbolg caught in a swarm is worth more than the one before, and swarms last longer.",
+          prices = { 3000, 10000000, 5000000000 }, values = { 0, 1, 2, 3 }, unlocks = { nil, "upgrades", "secret" },
+          Describe = function(v)
+              return v == 0 and "no frenzy"
+                  or ("x" .. SWARM.frenzy.factors[v] .. " per catch, swarms last "
+                      .. SWARM.time + SWARM.frenzy.time * v .. " s")
+          end },
         { key = "combo", name = "Combo", text = "Catches in a row multiply gains (swarms and giants never break it).",
           prices = { 2000, 10000, 25000 }, values = { 1, 2, 3, 4 },
           Describe = function(v) return v == 1 and "no combo" or ("x" .. v .. " from 5 in a row") end },
@@ -2326,7 +2339,17 @@ local function CatchRunner(runner, button, byCompanion)
     local catchText = runner.catchText
     catchText:ClearAllPoints()
     catchText:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", centerX, top - 12)
-    local amount = SHOP.Gain(caught.value or (caught.golden and SHOP.Value("gold")) or 1)
+    local base = caught.value or (caught.golden and SHOP.Value("gold")) or 1
+    if caught.swarm then
+        -- Swarm Frenzy: the nth catch of the swarm is worth base x factor^n, rounded up (the small
+        -- margin keeps 10 x 1.2 = 12.000000000000002 at 12).
+        local level = SHOP.Value("frenzy")
+        caught.swarm.caught = caught.swarm.caught + 1
+        if level > 0 then
+            base = math.ceil(base * SWARM.frenzy.factors[level] ^ caught.swarm.caught - 1e-6)
+        end
+    end
+    local amount = SHOP.Gain(base)
     catchText:SetText("+" .. FormatKills(amount))
     if caught.golden then
         catchText:SetTextColor(1, 0.82, 0)
@@ -2769,15 +2792,18 @@ end
 
 -- SWARM.size furbolgs pop up at random moments during SWARM.time. Each pending pop checks that its
 -- swarm is still the current one: StopRuns (or a newer swarm) drops the rest. One swarm in
--- SWARM.allGoldenOdds is all golden; golden: true forces it (dev command).
+-- SWARM.allGoldenOdds is all golden; golden: true forces it (dev command). Each runner keeps its
+-- swarm in run.swarm, whose `caught` counts the catches for Swarm Frenzy (it outlives `swarm`).
 local function StartSwarm(golden)
     local this = {
         pending = math.random(SWARM.size[1], SWARM.size[2]),
         golden = golden or math.random(SWARM.allGoldenOdds) == 1,
+        caught = 0,
     }
     swarm = this
+    local time = SWARM.time + SWARM.frenzy.time * SHOP.Value("frenzy")
     for _ = 1, this.pending do
-        C_Timer.After(math.random() * SWARM.time, function()
+        C_Timer.After(math.random() * time, function()
             if swarm ~= this then
                 return
             end
@@ -2785,7 +2811,10 @@ local function StartSwarm(golden)
             if this.pending == 0 then
                 swarm = nil
             end
-            StartRun(SWARM.runTime, SWARM.goldenOdds, this.golden, true)
+            local run = StartRun(SWARM.runTime, SWARM.goldenOdds, this.golden, true)
+            if run then
+                run.swarm = this
+            end
         end)
     end
 end

@@ -8,6 +8,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Branch `fix/swarm-frenzy` (2026-12-05, level patch, the user's "take it as a fix"; untested in
+  game): shop item Swarm Frenzy, three levels (see the shop below).
 - Version 2.8.6 (2026-12-05, tested in game by the user), branch `fix/secret-nameplate-guid`: a
   nameplate death whose GUID is a secret value is skipped instead of raising "attempted to index
   a table that cannot be indexed with secret keys"; that death is not counted.
@@ -314,6 +316,15 @@ it is here.
   never relocks a reward; levels in `db.shop[key]`. Items: Bait (pop delay x0.9/0.8/0.7, applied
   in `ScheduleRun`), Golden Eye (single pops golden 1 in 6/5/4; swarms keep `SWARM.goldenOdds`),
   Pure Gold (golden worth 10/15/20, swarms too), Heavy Paws (run time x1/1.5/2, swarms too; 1.25/1.5 at first, the user changed it),
+  Swarm Frenzy (key `frenzy`, values = level 0-3; 2026-12-05, the user's design: level 1 for
+  3000 from the shop on, level 2 for 10M from 1M (`upgrades`), level 3 for 5B from 1B
+  (`secret`): the nth furbolg caught in a swarm is worth its base, 1 or the golden value, times
+  `SWARM.frenzy.factors[level]`^n (1.2, 1.4, 1.6) rounded up, before combo and Well Fed; golden
+  ones and companion catches count, the user's picks; swarm pops spread over `SWARM.time` +
+  `SWARM.frenzy.time` (3 s) per level, so 13, 16, 19 s, each level's 3 s read by the assistant
+  as on top of the one before; the count lives in the swarm table, `run.swarm.caught`, so it
+  restarts with each swarm. 60 catches give about 340k at x1.2, 2B at x1.4 and about 5T at x1.6
+  before multipliers; the user was told),
   Combo (x2/x3/x4 from the 5th catch in a row; `SHOP.streak`, session only; every catch and giant
   hit counts in the row, only a normal pop getting away breaks it, `run.event` marks swarm runners:
   the user's "events do not break the combo", the rest is the assistant's reading),

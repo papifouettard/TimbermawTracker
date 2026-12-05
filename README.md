@@ -63,6 +63,7 @@ across all your characters. Virtual kills unlock cosmetic rewards:
 | 20000 | Golden surprises: each lone golden furbolg you click sets off a random event. A chain of 9 more golden furbolgs, each worth 1.9 times the one before, running any way (the first one that gets away ends it); a raid of furbolgs on your companion for 15 seconds, stealing from your balance on every blow until you beat them (3 clicks each, 350 virtual kills each, and what it stole comes back); a bonus of 5% of your balance, with no multiplier; or a boss fight for 20 seconds: click the shield on its left to block its blows, the sword on its right to strike it for 2300. Shop multipliers apply to every other gain and every loss, and losses never go below 0 nor take a reward away |
 | 50000 | The companion hunts: it rushes at any furbolg running near it and catches it for you, but the fastest ones get away, and golden ones are left to you |
 | 1M | New upgrades in the shop: a stronger combo, bigger feasts, richer golden furbolgs, better bait, stronger golden events (boss, raids) and a faster, farther-reaching companion; new cosmetics too, among them the Azshara theme |
+| 500M | Spells: mana fills up while you play (1 point every 2 minutes, up to 200, kept between sessions), and the lightning shield button next to the shop opens your spells. Wake a giant, call a golden swarm, pick the next golden event and double its rewards, plant a totem that makes catches around it worth x10, or let your companion play on its own for an hour. Every spell has a 20% chance to fizzle, unless you focus first |
 
 Each milestone also gives a title, shown before the virtual kills line. Every reward can be
 hidden in the options window, and the pops can be turned off.
@@ -75,6 +76,7 @@ hidden in the options window, and the pops can be turned off.
 | `/grume options` | Options window (also the gear in the window's top right corner): furbolg pops, window theme, which rewards show, which cosmetics bought in the shop are on |
 | `/grume rewards` | Your virtual kills and the rewards unlocked |
 | `/grume shop` | The shop, from 5000 virtual kills (also the coin button next to the gear) |
+| `/grume spells` | Your spells and mana, from 500M virtual kills (also the lightning shield button next to the shop's coin) |
 | `/grume pop`, `/grume pop on`, `/grume pop off` | Toggle, turn on or turn off the furbolg pops |
 | `/grume theme felwood`, `winterspring` or `off` | Window theme, once unlocked (themes bought in the shop work too) |
 | `/grume cap honored` or `/grume cap revered` | For the faction shown: standing at which kills are assumed to stop giving reputation until the addon sees it (default: Revered); what it saw is forgotten |

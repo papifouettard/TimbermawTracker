@@ -479,6 +479,44 @@ for _, key in ipairs(SHOP.combo.stacks) do
             .. SHOP.combo.from * v .. " in a row."
     end
 end
+-- Spells (reward at 500M, the user's design, 2026-12-05): cast with mana from the spells window
+-- (the lightning shield button left of the shop's coin). Mana goes up to `max`, one point every
+-- `regen` seconds while the player is logged in (saved: db.mana, and db.manaTime the seconds toward
+-- the next point). Every spell has `fail` chance to fizzle, its mana spent all the same, unless
+-- Inner Focus was cast before (db.spells.focus). Spells, costs and the 20% are the user's; the
+-- English texts are the assistant's, approved by the user. Effects that last (db.spells.frenzy,
+-- db.spells.totem) count down only while the player is logged in and survive a reload.
+-- frenzy: Companion Frenzy lasts `time` seconds: the rush reaches the whole screen, golden furbolgs
+-- included, at `speed` times its speeds; it hits a raider by it or the giant every `strike` seconds
+-- and clicks the boss's shield and sword `reaction` seconds after they show (the assistant's numbers).
+-- call: Ancestral Call multiplies the gains of the event chosen by `factor` (not its losses).
+-- totem: Totem of Greed stays `time` seconds; catches, giant hits, raiders killed and sword hits
+-- within `radius` pixels of it are worth `factor` times.
+local SPELLS = {
+    max = 200, regen = 120, fail = 0.2,
+    icon = "Interface\\Icons\\Spell_Nature_LightningShield",
+    frenzy = { time = 3600, speed = 2, strike = 0.25, reaction = 0.3 },
+    call = { factor = 2 },
+    totem = { time = 1800, radius = 500, factor = 10, size = 40 },
+    -- Icons are the assistant's picks among the game's own, unverified on this client.
+    list = {
+        { key = "frenzy", name = "Companion Frenzy", cost = 120, icon = "Interface\\Icons\\Spell_Nature_SpiritWolf",
+          text = "For 1 hour, your companion plays on its own: it catches every furbolg, golden ones too, anywhere on screen, twice as fast, and fights off raids and bosses." },
+        { key = "call", name = "Ancestral Call", cost = 30, icon = "Interface\\Icons\\Spell_Nature_Reincarnation",
+          text = "Choose the next golden event. Its rewards are doubled." },
+        { key = "giant", name = "Wake the Giant", cost = 60, icon = "Interface\\Icons\\Spell_Nature_Earthquake",
+          text = "A giant rises at once." },
+        { key = "focus", name = "Inner Focus", cost = 20, icon = "Interface\\Icons\\Spell_Frost_WindWalkOn",
+          text = "Your next spell cannot fail." },
+        { key = "tribe", name = "Call of the Tribe", cost = 200, icon = "Interface\\Icons\\Spell_Nature_BloodLust",
+          text = "A golden swarm comes at once." },
+        { key = "totem", name = "Totem of Greed", cost = 80, icon = "Interface\\Icons\\Spell_Nature_ManaRegenTotem",
+          text = "Plant a totem where you click. For 30 minutes, furbolgs caught within 500 px of it are worth x10." },
+    },
+}
+for _, spell in ipairs(SPELLS.list) do
+    SPELLS.list[spell.key] = spell
+end
 -- Sound kit IDs (Wowhead's "Sounds" tab of an NPC lists them; check with /run PlaySound(id)).
 local SOUNDS = {
     catch = SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120,
@@ -531,7 +569,7 @@ local REWARDS = {
     { kills = 50000000,  title = "Timbermaw Legendary WoodBender", color = "ff8000" },
     { kills = 100000000, title = "Timbermaw Legendary PathFinder", color = "ff8000" },
     { kills = 200000000, title = "Timbermaw Legendary Champion", color = "ff8000" },
-    { kills = 500000000, title = "Timbermaw Legendary Chief", color = "ff8000" },
+    { kills = 500000000, key = "powers", text = "spells: mana fills up over time, cast them with the lightning shield button next to the shop (" .. SLASH .. " spells)", title = "Timbermaw Legendary Chief", color = "ff8000" },
     -- Secret: not listed by /grume rewards nor announced as the next reward until reached.
     { kills = 1000000000, key = "secret", text = "a new furbolg cry and new shop upgrades: Ultra Combo, three more Well Fed levels, Best Friend", title = "Timbermaw Secret God", color = "e6cc80", secret = true },
 }
@@ -560,8 +598,11 @@ local PARTICLES = 12
 -- spent, shop: virtual kills spent and item levels bought in the shop (see SHOP).
 -- looks: the cosmetic in use per `look` (an item key), but for themes, which use `theme`.
 -- faction: the FACTIONS key shown; killCaps: per faction, the kill cap seen or assumed (killCap).
+-- mana, manaTime, spells: the spells' mana, the seconds toward its next point, and the spells in
+-- effect (frenzy: seconds left; totem: { x, y, left }; focus: true), see SPELLS.
 local DEFAULTS = { diplo = 0, shown = true, virtualKills = 0, pop = true, hidden = {},
-                   spent = 0, shop = {}, looks = {}, faction = "timbermaw", killCaps = {} }
+                   spent = 0, shop = {}, looks = {}, faction = "timbermaw", killCaps = {},
+                   mana = 0, manaTime = 0, spells = {} }
 
 local GetCount = (C_Item and C_Item.GetItemCount) or GetItemCount
 local GetIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
@@ -766,6 +807,22 @@ function SHOP.Hue(h)
         return x, 0, 1
     end
     return 1, 0, x
+end
+
+-- Companion Frenzy is in effect (see SPELLS).
+function SPELLS.Frenzy()
+    return db ~= nil and (db.spells.frenzy or 0) > 0
+end
+
+-- The Totem of Greed's multiplier for a gain at (x, y), from the screen's bottom left corner:
+-- SPELLS.totem.factor within its radius while it stands, else 1.
+function SPELLS.Greed(x, y)
+    local planted = db and db.spells.totem
+    local set = SPELLS.totem
+    if planted and (x - planted.x) ^ 2 + (y - planted.y) ^ 2 <= set.radius ^ 2 then
+        return set.factor
+    end
+    return 1
 end
 
 -- Reward visuals the options window can hide (db.hidden[key] = true), each with the reward that
@@ -2146,6 +2203,7 @@ Refresh = function()
     tabs.Sync()
     options.Sync() -- a reward may have unlocked while the options window is open
     SHOP.Sync()    -- the shop button, and the balance while the shop is open
+    SPELLS.Sync()  -- the spells button, the totem, and the spells window while it is open
     if not db.companionAt then
         PlaceCompanion() -- gives it its own place once the window has one
     end
@@ -2405,7 +2463,8 @@ end
 -- A click kills the furbolg: it plays its death, the "+1" (or "+10") rises, then it vanishes.
 -- The "+1" and the burst are placed on the screen, not on the runner, which may run again soon.
 -- run.value, when set (golden chain), is its worth. byCompanion: caught by the companion's rush,
--- which never sets off a golden event; nor does a runner of a swarm or an event.
+-- which never sets off a golden event but during Companion Frenzy (the spell's "plays on its own");
+-- a runner of a swarm or an event never does. The Totem of Greed multiplies a catch within reach.
 local function CatchRunner(runner, button, byCompanion)
     local caught = runner.run
     if button ~= "LeftButton" or not caught or caught.caught then
@@ -2429,7 +2488,7 @@ local function CatchRunner(runner, button, byCompanion)
             base = math.ceil(base * SWARM.frenzy.factors[level] ^ caught.swarm.caught - 1e-6)
         end
     end
-    local amount = SHOP.Gain(base)
+    local amount = SHOP.Gain(base * SPELLS.Greed(centerX, caught.y + RUN.size / 2))
     catchText:SetText("+" .. FormatKills(amount))
     if caught.golden then
         catchText:SetTextColor(1, 0.82, 0)
@@ -2447,7 +2506,7 @@ local function CatchRunner(runner, button, byCompanion)
     AddVirtualKills(amount)
     if caught.onCatch then
         caught.onCatch()
-    elseif caught.golden and not caught.event and not byCompanion and Unlocked("events") then
+    elseif caught.golden and not caught.event and (not byCompanion or SPELLS.Frenzy()) and Unlocked("events") then
         events.Start(caught)
     end
     C_Timer.After(1, function()
@@ -2550,19 +2609,26 @@ do
         return math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
     end
 
-    -- Radius, rush speed and speed back, raised by Furbolg Associate and Best Friend.
+    -- Radius, rush speed and speed back, raised by Furbolg Associate and Best Friend; during
+    -- Companion Frenzy, the whole screen at SPELLS.frenzy.speed times the speeds.
     local function Reach()
-        return SHOP.Rush(SHOP.Chain(SHOP.associate.chain))
+        local radius, speed, back = SHOP.Rush(SHOP.Chain(SHOP.associate.chain))
+        if SPELLS.Frenzy() then
+            return math.huge, speed * SPELLS.frenzy.speed, back * SPELLS.frenzy.speed
+        end
+        return radius, speed, back
     end
 
     -- The runner nearest to (x, y) within the rush radius, running and not caught, or nil. Golden
-    -- runners (single, swarm or chain) are left to the player (user's rule, 2026-12-04).
+    -- runners (single, swarm or chain) are left to the player (user's rule, 2026-12-04), but
+    -- during Companion Frenzy.
     local function Nearest(x, y)
         local best, bestDistance
         local radius = Reach()
+        local golden = SPELLS.Frenzy()
         for _, runner in ipairs(runners) do
             local run = runner.run
-            if run and not run.caught and not run.golden then
+            if run and not run.caught and (golden or not run.golden) then
                 local d = Distance(x, y, run.x + RUN.size / 2, run.y + RUN.size / 2)
                 if d <= radius and (not bestDistance or d < bestDistance) then
                     best, bestDistance = runner, d
@@ -2642,7 +2708,7 @@ do
 
     C_Timer.NewTicker(set.tick, function()
         local scene = companion.scene
-        if not (db and db.companionAt and companion:IsVisible() and (Unlocked("rush") or set.forced))
+        if not (db and db.companionAt and companion:IsVisible() and (Unlocked("rush") or set.forced or SPELLS.Frenzy()))
                 or companion.dragging or (scene and scene.raid)
                 or (scene and scene.rush and (scene.runner or scene.striking)) then
             return
@@ -2794,14 +2860,20 @@ do
         end
     end
 
-    model:SetScript("OnMouseDown", function(_, button)
-        if button ~= "LeftButton" or not giant.active or giant.leaving then
+    -- One hit at (x, y), from the screen's bottom left corner: the cursor, or the giant's center
+    -- for the companion's hits during Companion Frenzy (nil x). The "+N" rises there, and the Totem
+    -- of Greed multiplies it within reach.
+    function giant.Hit(x, y)
+        if not giant.active or giant.leaving then
             return
+        end
+        if not x then
+            x, y = model:GetCenter()
         end
         giant.combo = giant.combo + 1
         local maxHit = SHOP.Value("giant")
         local hit = math.min(giant.combo, maxHit)
-        local amount = SHOP.Gain(hit)
+        local amount = SHOP.Gain(hit * SPELLS.Greed(x, y))
         -- Through Stand first, so a hit during a hit starts again.
         Pose(model, 0, ANIM.stand)
         Pose(model, 0, PickAnim(model, GIANT.anims.hit))
@@ -2812,10 +2884,8 @@ do
 
         textIndex = textIndex % #texts + 1
         local text = texts[textIndex]
-        local x, y = GetCursorPosition()
-        local scale = text:GetEffectiveScale()
         text:ClearAllPoints()
-        text:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+        text:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x, y)
         text:SetText("+" .. FormatKills(amount))
         if hit >= maxHit then
             text:SetTextColor(1, 0.82, 0)
@@ -2826,6 +2896,14 @@ do
         text.anim:Stop()
         text.anim:Play()
         AddVirtualKills(amount)
+    end
+
+    model:SetScript("OnMouseDown", function(_, button)
+        if button == "LeftButton" then
+            local x, y = GetCursorPosition()
+            local scale = UIParent:GetEffectiveScale()
+            giant.Hit(x / scale, y / scale)
+        end
     end)
 
     -- The smoke of a leaving giant is left to finish on its own.
@@ -2924,7 +3002,8 @@ end
 -- events.token changes on every start, end and stop, so the delayed steps of an older event do
 -- nothing. Hiding the window stops them (StopRuns). In a block: Lua's limit of 200 local variables.
 do
-    events.token = 0
+    -- boost: what the event's gains (not its losses) are multiplied by, 2 when Ancestral Call chose it.
+    events.token, events.boost = 0, 1
     local GOLD, GREEN, RED, GREY = { 1, 0.82, 0 }, { 0.4, 1, 0.4 }, { 1, 0.25, 0.2 }, { 0.8, 0.8, 0.8 }
 
     -- Rising "+N", "-N" and words, from a pool of their own, above the furbolgs and the boss.
@@ -2983,7 +3062,7 @@ do
         if events.token ~= token then
             return
         end
-        events.active = false
+        events.active, events.boost = false, 1
         events.token = events.token + 1
         if frame:IsShown() and not Busy() then
             ScheduleRun()
@@ -3008,7 +3087,7 @@ do
                 Finish(token)
                 return
             end
-            run.value = math.floor(SHOP.Value("gold") * set.factor ^ step + 0.5)
+            run.value = math.floor(SHOP.Value("gold") * set.factor ^ step * events.boost + 0.5)
             run.onCatch = function() C_Timer.After(set.gap, Next) end
             run.onEscape = function() Finish(token) end
         end
@@ -3022,7 +3101,7 @@ do
         if caught then
             x, y = caught.x + RUN.size / 2, caught.y + RUN.size + 10
         end
-        local amount = math.max(1, math.floor(SHOP.Balance() * EVENTS.bonus.share))
+        local amount = math.max(1, math.floor(SHOP.Balance() * EVENTS.bonus.share * events.boost))
         Float("Lucky find! +" .. FormatKills(amount), x, y, GOLD, true)
         PlaySound(SOUNDS.catch)
         AddVirtualKills(amount)
@@ -3078,7 +3157,8 @@ do
         local crush = SHOP.Value("crush") > 0
         local lucky = crush and math.random(set.crush.odds) == 1
         local amount = SHOP.Gain(set.worth * SHOP.Value("ready") * (crush and set.crush.factor or 1)
-            * (lucky and set.crush.lucky or 1))
+            * (lucky and set.crush.lucky or 1) * events.boost
+            * SPELLS.Greed(foe.x + RUN.size / 2, foe.y + RUN.size / 2))
         local back = math.min(foe.stolen, db.spent)
         db.spent = db.spent - back
         Float("+" .. FormatKills(amount + back) .. (lucky and " x" .. set.crush.lucky .. "!" or ""),
@@ -3370,7 +3450,8 @@ do
         BossSound("bleed")
         BossSound("wound")
         BossAct(fight.anims.wound, 0.6)
-        local amount = SHOP.Gain(fight.sword.worth * (SHOP.Value("megaboss") > 0 and fight.mega.gain or 1))
+        local amount = SHOP.Gain(fight.sword.worth * (SHOP.Value("megaboss") > 0 and fight.mega.gain or 1)
+            * events.boost * SPELLS.Greed(x, y))
         Float("+" .. FormatKills(amount), x, y, GOLD, true)
         AddVirtualKills(amount)
     end
@@ -3406,7 +3487,7 @@ do
         local y = (math.random() - 0.5) * (fight.size - fight.button)
         button:ClearAllPoints()
         button:SetPoint("CENTER", boss, "CENTER", x, y)
-        local showing = { live = true }
+        local showing = { live = true, at = GetTime() }
         button.current = showing
         button:Show()
         C_Timer.After(item.show, function()
@@ -3456,7 +3537,7 @@ do
 
     -- Everything of the current event goes, at once (window hidden, pops off, a new event).
     function events.Stop()
-        events.active = false
+        events.active, events.boost = false, 1
         events.token = events.token + 1
         raid:SetScript("OnUpdate", nil)
         for _, foe in ipairs(raid.foes) do
@@ -3473,11 +3554,46 @@ do
     end
 
     -- kind: an EVENTS key (also the dev command `event`); caught: the run of the golden furbolg
-    -- that set it off, if any.
-    function events.Play(kind, caught)
+    -- that set it off, if any; boost: what its gains are multiplied by (Ancestral Call), 1 if nil.
+    function events.Play(kind, caught, boost)
         events.Stop()
-        events.active = true
+        events.active, events.boost = true, boost or 1
         starters[kind](events.token, caught)
+    end
+
+    -- Companion Frenzy (spell): the companion fights the event in progress for the player, called
+    -- every tenth of a second while it is in effect. It hits a raider standing by it every
+    -- SPELLS.frenzy.strike seconds, as a click would (no cleave), turning to it with a strike, and
+    -- clicks the boss's shield and sword SPELLS.frenzy.reaction seconds after they show.
+    function events.CompanionFight(now)
+        if not events.active then
+            return
+        end
+        local frenzy = SPELLS.frenzy
+        if boss.fighting then
+            for _, button in ipairs({ shield, sword }) do
+                local showing = button.current
+                if showing and showing.live and now - showing.at >= frenzy.reaction then
+                    Settle(button, showing, true)
+                end
+            end
+        end
+        if not raid.scene or now < (raid.strikeAt or 0) then
+            return
+        end
+        for _, foe in ipairs(raid.foes) do
+            if foe.state == "fight" then
+                raid.strikeAt = now + frenzy.strike
+                local scene = raid.scene
+                local right = foe.x + RUN.size / 2 >= companion.Center()
+                Pose(companion, right and RUN.facingRight or -RUN.facingRight, PickAnim(companion, COMPANION.rush.strike))
+                After(scene, frenzy.strike * 0.8, function()
+                    Pose(companion, COMPANION.facing, PickAnim(companion, set.anims.guard))
+                end)
+                Damage(foe)
+                return
+            end
+        end
     end
 
     -- A lone golden furbolg was clicked: one event at random, the raid only while the companion shows.
@@ -4255,8 +4371,9 @@ do
         SyncWindow()
     end)
 
-    -- Coin button left of the gear, shown from the shop reward on.
+    -- Coin button left of the gear, shown from the shop reward on (the spells button sits left of it).
     local button = CreateFrame("Button", nil, decor)
+    SHOP.button = button
     button:SetSize(16, 16)
     button:SetFrameLevel(decor:GetFrameLevel() + 5)
     button:SetPoint("RIGHT", options.gear, "LEFT", -4, 0)
@@ -4381,6 +4498,353 @@ do
     end
 end
 
+-- Spells window -------------------------------------------------------------
+-- Opened by /grume spells or the lightning shield button left of the shop's coin, from 500M (the
+-- user's design, 2026-12-05; see SPELLS). The mana bar on top, then one row per spell: icon, name
+-- and cost, what stops it or what is in effect, and a Cast button; hovering a row shows what the
+-- spell does. Ancestral Call's Cast shows the four events to pick from; Totem of Greed's waits for
+-- a click on the screen (right click or Escape cancels it, and no mana is spent). Layout, colors
+-- and the totem's look are the assistant's. In a block: Lua's limit of 200 local variables.
+do
+    local ROW, TOP, BOTTOM, WIDTH = 50, 96, 14, 420
+    local window = options.NewWindow("Spells", WIDTH, "Timbermaw Spells")
+    window:SetHeight(TOP + #SPELLS.list * ROW + BOTTOM)
+
+    -- "12:05": minutes and seconds.
+    local function Clock(seconds)
+        seconds = math.max(math.ceil(seconds), 0)
+        return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+    end
+
+    -- The mana bar, with the time to the next point under it.
+    local bar = CreateFrame("StatusBar", nil, window)
+    bar:SetSize(WIDTH - 60, 18)
+    bar:SetPoint("TOP", 0, -46)
+    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar:SetStatusBarColor(0, 0.44, 0.87)
+    bar:SetMinMaxValues(0, SPELLS.max)
+    bar.bg = bar:CreateTexture(nil, "BACKGROUND")
+    bar.bg:SetAllPoints()
+    bar.bg:SetColorTexture(0, 0, 0, 0.6)
+    bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    bar.text:SetPoint("CENTER")
+    bar.next = window:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    bar.next:SetPoint("TOP", bar, "BOTTOM", 0, -4)
+
+    -- The Totem of Greed where it was planted: its icon over a pulsing golden glow, the time left
+    -- under it. A child of the window (hidden with it, like the furbolgs), placed on the screen. It
+    -- takes no clicks, so furbolgs running over it can still be caught.
+    local size = SPELLS.totem.size
+    local totem = CreateFrame("Frame", nil, frame)
+    totem:SetSize(size, size)
+    totem:SetFrameLevel(decor:GetFrameLevel() + 3)
+    totem:Hide()
+    totem.glow = totem:CreateTexture(nil, "BACKGROUND")
+    totem.glow:SetTexture(TEXTURES.sparkle)
+    totem.glow:SetBlendMode("ADD")
+    totem.glow:SetVertexColor(1, 0.8, 0.2)
+    totem.glow:SetSize(size * 2.5, size * 2.5)
+    totem.glow:SetPoint("CENTER")
+    totem.glow.anim = totem.glow:CreateAnimationGroup()
+    AddFade(totem.glow.anim, 0.3, 0.9, 1, 1)
+    totem.glow.anim:SetLooping("BOUNCE")
+    totem.icon = totem:CreateTexture(nil, "ARTWORK")
+    totem.icon:SetAllPoints()
+    totem.icon:SetTexture(SPELLS.list.totem.icon)
+    totem.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    totem.left = totem:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    totem.left:SetPoint("TOP", totem, "BOTTOM", 0, -2)
+
+    local function SyncTotem()
+        local planted = db.spells.totem
+        totem:SetShown(planted ~= nil)
+        if not planted then
+            totem.glow.anim:Stop()
+            return
+        end
+        totem:ClearAllPoints()
+        totem:SetPoint("CENTER", UIParent, "BOTTOMLEFT", planted.x, planted.y)
+        totem.left:SetText(Clock(planted.left))
+        if not totem.glow.anim:IsPlaying() then
+            totem.glow.anim:Play()
+        end
+    end
+
+    -- Where to plant the totem: a veil over the whole screen catching the next click.
+    local placer = CreateFrame("Button", ADDON_NAME .. "TotemPlacer", UIParent)
+    placer:SetAllPoints(UIParent)
+    placer:SetFrameStrata("FULLSCREEN_DIALOG")
+    placer:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    placer:Hide()
+    tinsert(UISpecialFrames, placer:GetName()) -- Escape cancels
+    placer.shade = placer:CreateTexture(nil, "BACKGROUND")
+    placer.shade:SetAllPoints()
+    placer.shade:SetColorTexture(0, 0, 0, 0.25)
+    placer.hint = placer:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    placer.hint:SetPoint("TOP", 0, -140)
+    placer.hint:SetText("Click where to plant the " .. SPELLS.list.totem.name
+        .. "\n|cffccccccRight click or Escape to cancel|r")
+    placer:SetScript("OnClick", function(self, button)
+        self:Hide()
+        if button == "LeftButton" then
+            local x, y = GetCursorPosition()
+            local scale = UIParent:GetEffectiveScale()
+            SPELLS.Cast("totem", { x = x / scale, y = y / scale })
+        end
+    end)
+
+    local POPS = { call = true, giant = true, tribe = true } -- spells that bring something on the screen
+
+    -- What a spell shows under its name; whether it can be cast now; whether it is in effect.
+    local function Status(spell)
+        local state, key = db.spells, spell.key
+        if key == "frenzy" and SPELLS.Frenzy() then
+            return "|cff1eff00In effect: " .. Clock(state.frenzy) .. " left.|r", false, true
+        elseif key == "focus" and state.focus then
+            return "|cff1eff00In effect: your next spell cannot fail.|r", false, true
+        elseif key == "frenzy" and not companion:IsVisible() then
+            return "Needs your companion on the screen.", false
+        elseif POPS[key] and not frame:IsShown() then
+            return "Needs the window shown.", false
+        elseif POPS[key] and (swarm or giant.active or events.active) then
+            return "Wait for the swarm, giant or event on the screen to end.", false
+        elseif key == "totem" and state.totem then
+            local ready = db.mana >= spell.cost
+            return "|cff1eff00Planted: " .. Clock(state.totem.left) .. " left.|r"
+                .. (ready and " Casting it again moves it." or ""), ready, true
+        elseif db.mana < spell.cost then
+            return "|cffff2020Not enough mana.|r", false
+        end
+        return state.focus and "|cff1eff00Ready, and it cannot fail.|r" or "|cff1eff00Ready.|r", true
+    end
+
+    -- Casts a spell if it can be cast now: its mana is spent, then it fizzles SPELLS.fail of the
+    -- time unless Inner Focus is in effect (used up either way). choice: the EVENTS key Ancestral
+    -- Call starts (the raid only while the companion shows), or where Totem of Greed goes ({ x, y },
+    -- from the screen's bottom left corner).
+    function SPELLS.Cast(key, choice)
+        local spell = SPELLS.list[key]
+        local _, ready = Status(spell)
+        if not ready or (key == "call" and not (EVENTS[choice] and (choice ~= "raid" or companion:IsVisible())))
+                or (key == "totem" and type(choice) ~= "table") then
+            return
+        end
+        db.mana = db.mana - spell.cost
+        local sure = db.spells.focus
+        db.spells.focus = nil
+        if not sure and math.random() < SPELLS.fail then
+            UIErrorsFrame:AddMessage(spell.name .. " fizzled!", 1, 0.25, 0.2)
+            Print(spell.name .. " fizzled: " .. spell.cost .. " mana lost.")
+            SPELLS.Sync()
+            return
+        end
+        if key == "frenzy" then
+            db.spells.frenzy = SPELLS.frenzy.time
+        elseif key == "call" then
+            -- No pop during the event: the next one is scheduled when it ends, as after a golden one.
+            if runTimer then
+                runTimer:Cancel()
+                runTimer = nil
+            end
+            events.Play(choice, nil, SPELLS.call.factor)
+        elseif key == "giant" then
+            StartPop("giant")
+        elseif key == "focus" then
+            db.spells.focus = true
+        elseif key == "tribe" then
+            StartPop("goldswarm")
+        elseif key == "totem" then
+            db.spells.totem = { x = choice.x, y = choice.y, left = SPELLS.totem.time }
+        end
+        UIErrorsFrame:AddMessage(spell.name .. "!", 0.4, 0.7, 1)
+        PlaySound(SOUNDS.cry)
+        SPELLS.Sync()
+    end
+
+    local rows = {}
+    for i, spell in ipairs(SPELLS.list) do
+        local row = CreateFrame("Frame", nil, window)
+        row:SetSize(WIDTH - 24, ROW)
+        row:SetPoint("TOPLEFT", 12, -TOP - (i - 1) * ROW)
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(36, 36)
+        row.icon:SetPoint("LEFT", 4, 0)
+        row.icon:SetTexture(spell.icon)
+        row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
+        row.name:SetText(spell.name .. "  |cff3fa0ff" .. spell.cost .. " mana|r")
+        row.info = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.info:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
+        row.info:SetWidth(WIDTH - 24 - 48 - 92) -- up to the Cast button
+        row.info:SetJustifyH("LEFT")
+        row.cast = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+        row.cast:SetSize(80, 22)
+        row.cast:SetPoint("RIGHT", -4, 0)
+        row:EnableMouse(true)
+        row:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(spell.name)
+            GameTooltip:AddLine(spell.cost .. " mana, " .. SPELLS.fail * 100 .. "% chance to fizzle", 0.25, 0.63, 1)
+            GameTooltip:AddLine(spell.text, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
+        row.cast:SetScript("OnClick", function()
+            if spell.key == "call" then
+                row.choosing = not row.choosing -- the events show in place of the status
+                SPELLS.Sync()
+            elseif spell.key == "totem" then
+                placer:Show()
+            else
+                SPELLS.Cast(spell.key)
+            end
+        end)
+        row.spell = spell
+        rows[i] = row
+    end
+
+    -- Ancestral Call: one button per event, shown while choosing.
+    local call = rows[1]
+    for _, row in ipairs(rows) do
+        if row.spell.key == "call" then
+            call = row
+        end
+    end
+    call.choices = {}
+    for n, kind in ipairs({ "chain", "raid", "boss", "bonus" }) do
+        local choice = CreateFrame("Button", nil, call, "UIPanelButtonTemplate")
+        choice:SetSize(58, 20)
+        choice:SetPoint("TOPLEFT", call.name, "BOTTOMLEFT", (n - 1) * 62, -2)
+        choice:SetText(kind:sub(1, 1):upper() .. kind:sub(2))
+        choice:SetScript("OnClick", function()
+            call.choosing = false
+            SPELLS.Cast("call", kind)
+            SPELLS.Sync()
+        end)
+        choice.kind = kind
+        choice:Hide()
+        call.choices[n] = choice
+    end
+
+    local function SyncWindow()
+        bar:SetValue(db.mana)
+        bar.text:SetText("Mana: " .. db.mana .. " / " .. SPELLS.max)
+        bar.next:SetText(db.mana >= SPELLS.max and "Full."
+            or ("+1 every " .. SPELLS.regen / 60 .. " minutes while you play, next in "
+                .. Clock(SPELLS.regen - db.manaTime) .. "."))
+        for _, row in ipairs(rows) do
+            local text, ready, active = Status(row.spell)
+            if not ready then
+                row.choosing = false
+            end
+            row.info:SetText(text)
+            row.info:SetShown(not row.choosing)
+            for _, choice in ipairs(row.choices or {}) do
+                choice:SetShown(row.choosing == true)
+                choice:SetEnabled(choice.kind ~= "raid" or companion:IsVisible())
+            end
+            row.cast:SetText(row.choosing and "Cancel" or "Cast")
+            row.cast:SetEnabled(ready)
+            row.icon:SetDesaturated(not ready and not active)
+        end
+    end
+    window:SetScript("OnShow", SyncWindow)
+    window:SetScript("OnHide", function()
+        call.choosing = false
+    end)
+
+    -- Lightning shield button left of the shop's coin (the user's pick of a blue shaman spell),
+    -- shown from 500M.
+    local button = CreateFrame("Button", nil, decor)
+    button:SetSize(16, 16)
+    button:SetFrameLevel(decor:GetFrameLevel() + 5)
+    button:SetPoint("RIGHT", SHOP.button, "LEFT", -4, 0)
+    button:SetNormalTexture(SPELLS.icon)
+    button:GetNormalTexture():SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    button:Hide()
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Spells")
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", GameTooltip_Hide)
+
+    SPELLS.Toggle = function()
+        window:SetShown(Unlocked("powers") and not window:IsShown())
+    end
+    button:SetScript("OnClick", SPELLS.Toggle)
+
+    -- Called by Refresh and every second: the button, the totem, the window while it is open.
+    SPELLS.Sync = function()
+        if not db then
+            return
+        end
+        local unlocked = Unlocked("powers")
+        button:SetShown(unlocked)
+        SyncTotem()
+        if not unlocked then
+            window:Hide()
+            placer:Hide()
+        elseif window:IsShown() then
+            SyncWindow()
+        end
+    end
+
+    -- Every second, from 500M: a mana point every SPELLS.regen seconds of play (up to SPELLS.max;
+    -- none gathers while full), and the spells in effect counting down. GetTime gives the seconds
+    -- really gone since the last tick, a loading screen included.
+    local last = GetTime()
+    C_Timer.NewTicker(1, function()
+        local now = GetTime()
+        local elapsed = now - last
+        last = now
+        if not db or not Unlocked("powers") then
+            return
+        end
+        if db.mana < SPELLS.max then
+            db.manaTime = db.manaTime + elapsed
+            while db.manaTime >= SPELLS.regen and db.mana < SPELLS.max do
+                db.mana, db.manaTime = db.mana + 1, db.manaTime - SPELLS.regen
+            end
+        end
+        if db.mana >= SPELLS.max then
+            db.mana, db.manaTime = SPELLS.max, 0
+        end
+        local state = db.spells
+        if state.frenzy then
+            state.frenzy = state.frenzy - elapsed
+            if state.frenzy <= 0 then
+                state.frenzy = nil
+                Print(SPELLS.list.frenzy.name .. " is over.")
+            end
+        end
+        if state.totem then
+            state.totem.left = state.totem.left - elapsed
+            if state.totem.left <= 0 then
+                state.totem = nil
+                Print(SPELLS.list.totem.name .. " is gone.")
+            end
+        end
+        SPELLS.Sync()
+    end)
+
+    -- Companion Frenzy: the companion fights the golden events and hits the giant while the window
+    -- shows (the rush, in its own block, catches the furbolgs).
+    C_Timer.NewTicker(0.1, function()
+        if not (SPELLS.Frenzy() and frame:IsShown() and companion:IsVisible()) or companion.dragging then
+            return
+        end
+        local now = GetTime()
+        events.CompanionFight(now)
+        if giant.active and now >= (giant.companionAt or 0) then
+            giant.companionAt = now + SPELLS.frenzy.strike
+            giant.Hit()
+        end
+    end)
+end
+
 -- Slash commands ------------------------------------------------------------
 
 local function PrintRewards()
@@ -4447,6 +4911,17 @@ SlashCmdList[SLASH_KEY] = function(input)
         else
             Print("the shop unlocks at " .. FormatKills(REWARD_AT.shop) .. " virtual kills.")
         end
+    elseif cmd == "spells" then
+        if Unlocked("powers") then
+            SPELLS.Toggle()
+        else
+            Print("spells unlock at " .. FormatKills(REWARD_AT.powers) .. " virtual kills.")
+        end
+    elseif DEV_MODE and cmd == "mana" and tonumber(arg) then
+        -- Sets the spells' mana, to test them.
+        db.mana, db.manaTime = math.max(0, math.min(math.floor(tonumber(arg)), SPELLS.max)), 0
+        Print("mana set to " .. db.mana .. ".")
+        Refresh()
     elseif cmd == "pop" and (arg == "" or arg == "on" or arg == "off") then
         if arg == "" then
             options.SetPop(not db.pop)
@@ -4579,6 +5054,7 @@ SlashCmdList[SLASH_KEY] = function(input)
         Print(SLASH .. " diplo [0-5] - your Diplomat legacy perk rank: read from your Legacy Tree, or set here if it cannot be read")
         Print(SLASH .. " rewards - your virtual kills and the rewards unlocked")
         Print(SLASH .. " shop - spend virtual kills on upgrades and cosmetics (from " .. FormatKills(REWARD_AT.shop) .. " virtual kills)")
+        Print(SLASH .. " spells - cast spells with mana (from " .. FormatKills(REWARD_AT.powers) .. " virtual kills)")
         Print(SLASH .. " pop [on|off] - furbolgs popping up on the screen (virtual kills)")
         Print(SLASH .. " theme felwood|winterspring|off - window theme, once unlocked (more in the shop)")
         Print(SLASH .. " reset - move the window back to the center, default size, companion in its place")

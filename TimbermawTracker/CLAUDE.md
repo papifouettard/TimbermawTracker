@@ -8,6 +8,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Branch `feat/spells` (2026-12-05, minor, not released, untested in game): spells at 500M (see
+  "Spells" below).
 - Version 2.8.16 (2026-12-05, tested in game by the user after the rebase on 2.8.15, released at
   their request, "Testé, push"), branch `fix/frenzy-price`: Swarm Frenzy level 3 costs 200B (was 5B).
 - Version 2.8.15 (2026-12-05, released at the user's request, "tu peux push", with no in-game
@@ -197,7 +199,7 @@ it is here.
   earlier build is ignored),
   `virtualKills`, `pop` (furbolgs pop up, default true), `theme` (nil or a `THEMES` key),
   `companionAt` (companion place on the screen { x, y }, nil = computed from the window; an old
-  `companion` key, the offset from the window used until 2026-12-03, is converted once then cleared), `spent`, `shop`, `showOwned` and `looks` (see the shop), `hidden` (set of `TOGGLES` keys and
+  `companion` key, the offset from the window used until 2026-12-03, is converted once then cleared), `spent`, `shop`, `showOwned` and `looks` (see the shop), `mana`, `manaTime` and `spells` (see the spells), `hidden` (set of `TOGGLES` keys and
   `fall`, turned off in the options window). `TimbermawTrackerCharDB` (per character): `kills`
   (Timbermaw) and `barkskinKills` (each faction's `killsKey`).
 - Faction toggle (2026-12-04, the user's wish, untested in game; two tabs at first, merged into
@@ -533,6 +535,41 @@ it is here.
   (SPELL_WR_MORTAL_STRIKE_44_01), miss 369829 (MissWhoosh2Handed); untested in game. Dev command
   `bosssound <key> <id>` changes one for the session. Dev command `event chain|raid|bonus|boss`
   plays one now.
+  Spells at 500M (key `powers`, added to the title-only 500M entry; 2026-12-05, the user's
+  design, branch `feat/spells`, untested in game): constants and texts in `SPELLS`
+  (`SPELLS.list`, also indexed by key), code in the "Spells window" block before the slash
+  commands, `SPELLS.Frenzy()` and `SPELLS.Greed(x, y)` after the shop functions (they need `db`).
+  User's rules: a mana bar up to 200 in the spells window, +1 every 2 minutes, kept across reloads;
+  every spell fizzles 1 time in 5. Spells and costs (user's): Companion Frenzy 120, Ancestral
+  Call 30, Wake the Giant 60, Inner Focus 20, Call of the Tribe 200, Totem of Greed 80 (100 at
+  first, the user lowered it). The English descriptions are the assistant's, approved. The
+  assistant's defaults, all approved by the user before the code (2026-12-05): mana and the
+  durations (frenzy 1 h, totem 30 min) go only while logged in (a 1 s ticker, `GetTime` deltas, so
+  a loading screen counts; window shown or not), the seconds toward the next point are saved
+  (`db.manaTime`), mana starts at 0 at 500M and is account-wide; a fizzle spends the mana ("Fizzled"
+  in `UIErrorsFrame` and chat); Inner Focus can fizzle too, is used up by the next spell cast and is
+  kept across reloads (`db.spells.focus`); Companion Frenzy needs the companion shown, and while it
+  lasts (`db.spells.frenzy`, seconds left) the rush reaches the whole screen (`Reach` gives
+  `math.huge`), golden furbolgs included, at x2 speeds (`SPELLS.frenzy.speed`), a golden one it
+  catches sets off an event (`CatchRunner`'s `byCompanion` no longer stops it then), and a 0.1 s
+  ticker makes it hit the giant (`giant.Hit()`, the click code moved there) and fight events
+  (`events.CompanionFight`: a raider standing by it every 0.25 s, the boss's shield and sword
+  0.3 s after they show, `showing.at`); Ancestral Call starts the event picked at once (Chain, Raid,
+  Boss, Bonus buttons in its row; the raid only while the companion shows), its gains x2 through
+  `events.boost` (chain values, bonus, raid kills, sword hits; not the losses nor the raid refund),
+  and cancels the pending pop like a golden furbolg's event; Wake the Giant, Call of the Tribe
+  (`StartPop("giant")` / `"goldswarm"`, the giant even with giants hidden in the options) and
+  Ancestral Call are disabled while the window is hidden or a swarm, giant or event is on (no mana
+  spent); Totem of Greed: Cast shows a veil over the screen (`<folder>TotemPlacer`, strata
+  FULLSCREEN_DIALOG): a left click plants it there and only then spends the mana, a right click or
+  Escape cancels; one totem, a new cast moves it and restarts its 30 min (`db.spells.totem` =
+  { x, y, left }); catches (player's and companion's), giant hits (at the cursor, or the giant's
+  center for the companion's), raiders killed and sword hits within 500 px of it are x10, before
+  the combo and Well Fed. The totem shows its icon over a pulsing gold glow and its time left, a
+  child of the window, taking no clicks. The spells button (`Spell_Nature_LightningShield`, the
+  user's pick of a blue shaman spell) sits left of the shop's coin (`SHOP.button`). Assistant's
+  picks, unverified: the spell icons (SpiritWolf, Reincarnation, Earthquake, WindWalkOn, BloodLust,
+  ManaRegenTotem), the cast sound (`SOUNDS.cry`), layout and colors. Dev command `mana <n>`.
   Secret reward at 1,000,000,000 (`secret = true`; 5000 until 2026-12-03, when the user moved it
   to 20000 to make room for the shop, then to 100000, then to 1B with its title the same day; a
   player past 5000 loses it, the user accepted that): title Timbermaw Secret God (artifact color
@@ -570,7 +607,7 @@ it is here.
   mark icon), faction ID 2747 (read in game by the user, 2026-12-04). `GetCurrentRep(factionId)` takes the faction since then. The
   shop's scroll list became `options.NewScrollList`, shared by both windows.
 - Slash commands `/grume` and `/timbermaw`: no argument toggles the window; `cap`, `diplo`,
-  `rewards`, `options`, `shop`, `pop [on|off]`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
+  `rewards`, `options`, `shop`, `spells`, `pop [on|off]`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
   (shows a standing's style and flashes), `furbolg [golden|swarm|goldswarm|giant]` (a run, a swarm or a giant now, even before it is unlocked), `idle walk|float|swim|emote|sleep|flag` (that
   companion scene now, once the companion shows, even before the scenes are unlocked), `fog <near> <far>`
   (golden run with that gold fog), `flag <x> <y> <delay>` (places and times the flag, plays the scene, session only),
@@ -579,7 +616,8 @@ it is here.
   (the companion rushes at furbolgs from now on, session only, at that speed), `fur <npc>|off`
   (the companion as that NPC for the session, to pick the shop's furs), `anim <id>` (plays that
   animation on the companion for 10 s and says whether the model has it), `tilt <factor> <max>`
-  (the drag's lean for the session; a negative factor leans the other way), `vkills <n>`, `capseen <standing>|off`
+  (the drag's lean for the session; a negative factor leans the other way), `mana <n>` (the
+  spells' mana), `vkills <n>`, `capseen <standing>|off`
   (sets the kill cap seen for the faction shown).
 
 ## Calculation

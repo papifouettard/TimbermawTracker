@@ -8,6 +8,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.8.15 (2026-12-05, released at the user's request, "tu peux push", with no in-game
+  test reported), branch `fix/number-suffixes`: short virtual kills numbers use K (was k) and
+  units up to D (10^33), then aM, aB... (see `FormatKills` below).
 - Version 2.8.14 (2026-12-05, tested in game by the user, released at their request, "tu peux
   pousser"), branch `fix/companion-drag-fall`: the dragged companion plays the free fall and
   leans with the motion, then sits down where dropped (see the companion below).

@@ -2099,7 +2099,7 @@ Refresh = function()
         PlaceCompanion() -- gives it its own place once the window has one
     end
     SHOP.DressCompanion()
-    ShowModel(companion, Shows("companion"))
+    ShowModel(companion, Shows("companion") and not frame.loading)
     if not frame:IsShown() then
         return
     end
@@ -3531,6 +3531,26 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         SetShown(db.shown)
         return
     end
+    -- From the start of a loading screen to its end, the window and the companion are hidden, so
+    -- no 3D model of the addon is drawn, animated or loaded while the game reloads the world, and
+    -- every OnUpdate (all on the window or the companion) pauses. Suspected cause, unconfirmed:
+    -- players froze on loading screens, the game window flickering (2026-12-05). frame.loading,
+    -- not a local: the main chunk is close to Lua's limit of 200 local variables.
+    if event == "LOADING_SCREEN_ENABLED" then
+        frame.loading = true
+        frame:Hide()
+        ShowModel(companion, false)
+        return
+    end
+    if event == "LOADING_SCREEN_DISABLED" then
+        frame.loading = nil
+        if not db then
+            return
+        end
+        frame:SetShown(db.shown)
+        Refresh() -- shows the companion again, its creature set anew
+        return
+    end
     if event == "PLAYER_ENTERING_WORLD" or event:find("^TRAIT_") then
         diplomat.Update()
     end
@@ -3541,6 +3561,10 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 -- The Legacy Tree loaded or changed (Diplomat rank). In pcall: a client without them refuses them.
 for _, event in ipairs({ "TRAIT_CONFIG_LIST_UPDATED", "TRAIT_CONFIG_UPDATED", "TRAIT_NODE_CHANGED" }) do
+    pcall(frame.RegisterEvent, frame, event)
+end
+-- Loading screens (in pcall too: a client without them refuses them, and nothing is hidden).
+for _, event in ipairs({ "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED" }) do
     pcall(frame.RegisterEvent, frame, event)
 end
 frame:RegisterEvent("UPDATE_FACTION")

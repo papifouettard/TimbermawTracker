@@ -160,6 +160,16 @@ it is here.
 - `Refresh()` runs on ADDON_LOADED, PLAYER_ENTERING_WORLD, UPDATE_FACTION, BAG_UPDATE and
   PLAYERBANKSLOTS_CHANGED. A reputation higher than the last one seen calls `Flash()`: golden
   shimmer on the window, and the kills line blinks green while kills still give reputation.
+- Loading screens (2026-12-05, branch `fix/loading-screen-models`, untested in game): from
+  LOADING_SCREEN_ENABLED to LOADING_SCREEN_DISABLED (both registered in pcall) the window and the
+  companion are hidden (`frame.loading`, which `Refresh` checks before showing the companion), so
+  no PlayerModel of the addon is drawn, animated or loaded and every OnUpdate pauses (all hang on
+  the window or the companion); at the end the window takes `db.shown` again and `Refresh` shows
+  the companion, its creature set anew. Why: three players with the addon froze on loading
+  screens (hearthstone, instance entrance) with the game window flickering, two without it did
+  not; the client stayed alive (Alt+F4 saved the variables cleanly) and logged no Lua error. The
+  addon's always-shown, always-animated 3D models are the suspect, not proven. Timers
+  (`C_Timer`) still run meanwhile: a pop due then shows its runner frozen until the window is back.
 - `ApplyStyle(style)` runs only when the style changes (backdrop, colors, ornaments, glow).
 - Decorations live on the `decor` child frame, above the border: the standing dial (plaque
   centered on the top edge, standing name and progress bar; it takes the mouse and a left drag

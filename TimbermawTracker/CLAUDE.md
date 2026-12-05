@@ -8,6 +8,10 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.8.9 (2026-12-05, released at the user's request, "pousse ça en prod", with no
+  in-game test reported), branch `fix/upgrade-tuning`: Pure Gold level 4 worth 80 (was 60), Swarm
+  Frenzy x1.2/1.25/1.35 (was 1.2/1.3/1.6), Mega-Boss gains x3 and losses x4 (both x3 before),
+  Crushing Blow gives x2 on every kill (was x3 one time in 4) and costs 50M (was 15M).
 - Version 2.8.8 (2026-12-05, released at the user's request, "push en prod", with no in-game
   test reported), branch `fix/swarm-frenzy-level2`: Swarm Frenzy level 2 gives x1.3 per catch
   (was x1.4) and costs 150M (was 10M).

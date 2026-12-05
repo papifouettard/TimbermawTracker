@@ -8,6 +8,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Branch `fix/crushing-blow-bonus` (not released): Crushing Blow keeps x2 on every kill, unsaid
+  in the shop, and gets back its x3 one kill in 4, on top of the x2 (x6 in all).
 - Version 2.8.10 (2026-12-05, released at the user's request, "pousse sur la prod", with no
   in-game test of the version rebased on 2.8.9; the user gave the shop texts priority in the
   conflict), branch `fix/shop-descriptions`: shop tooltips describe only the next level that can
@@ -363,7 +365,10 @@ it is here.
   `EVENTS.raid.readyTime` 10 s longer; the refund of what a raider stole is not doubled) and
   Crushing Blow (`crush`, 50M since 2026-12-05, 15M before: a click on a raider also hits every living raider whose center is
   within `EVENTS.raid.crush.radius` 60 px of the cursor, the user's pick over a 20 px edge reach;
-  every raider killed gives x2, cleave kills too; x3 one time in 4 until 2026-12-05). At 1B (key `secret`): Ultra Combo (`ultra`, 5B, needs
+  every raider killed gives x2, cleave kills too, a bonus the shop texts do not mention (user's
+  wish), and one kill in 4 gives x3 on top of it, so x6, shown as "x3!" in gold (user, 2026-12-05,
+  branch `fix/crushing-blow-bonus`; before 2.8.9: x3 one time in 4 only; 2.8.9-2.8.10: x2 only,
+  a misreading of their request). At 1B (key `secret`): Ultra Combo (`ultra`, 5B, needs
   Mega, up to 4 times), Well Fed 7-9 (x15/x18/x24 for 4B/20B/50B), Best Friend (`best`, 10B,
   needs Associate, x1.5 / x1.75 again). Mega/Ultra and Associate/Best are chains (`SHOP.combo.stacks`,
   `SHOP.associate.chain`): `SHOP.Chain` takes the value of the last one bought; `SHOP.Rush(boost)`

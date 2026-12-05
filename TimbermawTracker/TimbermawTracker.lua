@@ -267,10 +267,11 @@ local EVENTS = {
     -- the companion's center; when the time is over, those left run away for `flee` seconds.
     -- Shop (user, 2026-12-04): Raid Ready adds `readyTime` seconds (and doubles the gains); with
     -- Crushing Blow a click hits every raider whose center is within `crush.radius` pixels of it
-    -- (the user's 60, measured center to click) and every raider killed gives `factor` times (user,
-    -- 2026-12-05; x3 one time in 4 until then).
+    -- (the user's 60, measured center to click), every raider killed gives `factor` times, a bonus
+    -- the shop does not mention, and one in `odds` gives `lucky` times on top of it (user,
+    -- 2026-12-05: x2 then x3, so x6; x3 one time in 4 only until 2.8.9, x2 only in 2.8.9-2.8.10).
     raid = {
-             readyTime = 10, crush = { radius = 60, factor = 2 }, time = 15, max = 8, spawn = { 0.3, 1 }, every = 1, steal = 12, hits = 3, worth = 350,
+             readyTime = 10, crush = { radius = 60, factor = 2, odds = 4, lucky = 3 }, time = 15, max = 8, spawn = { 0.3, 1 }, every = 1, steal = 12, hits = 3, worth = 350,
              from = { 220, 320 }, speed = 140, ring = 46, flee = 1.2,
              anims = { run = { 5, 4 }, attack = { 16, 17 }, wound = { 9, 8, 10 }, guard = { 25, 0 } } },
     -- The player gets `share` of their balance (user: 5%), at least 1 before the multipliers.
@@ -385,12 +386,13 @@ local SHOP = {
               return "raid gains x" .. v .. ", " .. EVENTS.raid.time + (v > 1 and EVENTS.raid.readyTime or 0) .. " s"
           end },
         { key = "crush", name = "Crushing Blow", text = "Raid clicks also hit raiders within "
-              .. EVENTS.raid.crush.radius .. " px; every kill gives x" .. EVENTS.raid.crush.factor .. ".",
+              .. EVENTS.raid.crush.radius .. " px; 1 kill in " .. EVENTS.raid.crush.odds .. " gives x"
+              .. EVENTS.raid.crush.lucky .. ".",
           prices = { 50000000 }, values = { 0, 1 }, unlocks = { "upgrades" },
           Describe = function(v)
               local set = EVENTS.raid.crush
               return v == 0 and "one raider per click"
-                  or ("clicks cleave " .. set.radius .. " px, kills x" .. set.factor)
+                  or ("clicks cleave " .. set.radius .. " px, 1 in " .. set.odds .. " kills x" .. set.lucky)
           end },
         { key = "fed", name = "Well Fed", text = function(v) return "Every gain x" .. v .. ", on top of the combo." end,
           prices = { 20000, 100000, 500000, 4000000, 20000000, 50000000, 4000000000, 20000000000, 50000000000 },
@@ -3009,7 +3011,7 @@ do
     end
 
     -- One blow on a foe: a wound, or death on the last one; a dead foe is worth EVENTS.raid.worth
-    -- (x2 with Raid Ready, x2 again with Crushing Blow), and what it stole
+    -- (x2 with Raid Ready, x2 again with Crushing Blow, and x3 more one time in `crush.odds`), and what it stole
     -- (foe.stolen, taken off db.spent) comes back as it was taken, with no multiplier again.
     local function Damage(foe)
         foe.hp = foe.hp - 1
@@ -3023,11 +3025,13 @@ do
         Pose(foe, foe.facing, ANIM.death)
         PlayCatchSound()
         local crush = SHOP.Value("crush") > 0
-        local amount = SHOP.Gain(set.worth * SHOP.Value("ready") * (crush and set.crush.factor or 1))
+        local lucky = crush and math.random(set.crush.odds) == 1
+        local amount = SHOP.Gain(set.worth * SHOP.Value("ready") * (crush and set.crush.factor or 1)
+            * (lucky and set.crush.lucky or 1))
         local back = math.min(foe.stolen, db.spent)
         db.spent = db.spent - back
-        Float("+" .. FormatKills(amount + back) .. (crush and " x" .. set.crush.factor .. "!" or ""),
-            foe.x + RUN.size / 2, foe.y + RUN.size - 12, crush and GOLD or GREEN)
+        Float("+" .. FormatKills(amount + back) .. (lucky and " x" .. set.crush.lucky .. "!" or ""),
+            foe.x + RUN.size / 2, foe.y + RUN.size - 12, lucky and GOLD or GREEN)
         AddVirtualKills(amount)
         C_Timer.After(1, function()
             if foe.state == "dead" then

@@ -8,6 +8,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.8.13 (2026-12-05, released at the user's request, "push en prod", with no in-game
+  test reported), branch `fix/loading-screen-models`: the window and the companion are hidden
+  during loading screens (see "Loading screens" below), against freezes on loading screens.
 - Version 2.8.12 (2026-12-05, released at the user's request, "publier sans test", with no
   in-game test reported), branch `fix/shop-tooltip-delay`: shop tooltips show after 1 s of hover,
   above the row and centered on the cursor (see the shop below).

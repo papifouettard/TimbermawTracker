@@ -8,8 +8,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch `fix/crushing-blow-bonus` (not released): Crushing Blow keeps x2 on every kill, unsaid
-  in the shop, and gets back its x3 one kill in 4, on top of the x2 (x6 in all).
+- Version 2.8.11 (2026-12-05, released at the user's request, "vasy push", with no in-game test
+  reported), branch `fix/crushing-blow-bonus`: Crushing Blow keeps x2 on every kill, unsaid in
+  the shop, and gets back its x3 one kill in 4, on top of the x2 (x6 in all).
 - Version 2.8.10 (2026-12-05, released at the user's request, "pousse sur la prod", with no
   in-game test of the version rebased on 2.8.9; the user gave the shop texts priority in the
   conflict), branch `fix/shop-descriptions`: shop tooltips describe only the next level that can

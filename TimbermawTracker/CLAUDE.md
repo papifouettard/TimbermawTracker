@@ -379,7 +379,10 @@ it is here.
   20000; the rush at 50000 became that, and 20000 got the golden events; the cosmetics proposed
   were not picked. The shop window
   (`options.NewWindow`, shared with the options window) has one row per item and a Buy button
-  with the price. Hovering a row (its Buy button included) shows its tooltip, `SHOP.Text(item)`
+  with the price. Hovering a row (its Buy button included) for 1 s shows its tooltip above the
+  row, centered on the cursor (2026-12-05, the user's request, branch `fix/shop-tooltip-delay`,
+  untested in game; one shared `C_Timer.NewTimer`, and moving between the row and its Buy button
+  neither restarts the wait nor hides the tooltip, through `IsMouseOver`), `SHOP.Text(item)`
   (2026-12-05, the user's request, branch `fix/shop-descriptions`, untested in game): an
   upgrade's `text` is a function of a value, given the next level open's value, or its own level's
   once none is left, so it describes only the level that can be bought next (the user's rule:

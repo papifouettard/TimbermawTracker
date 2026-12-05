@@ -4042,6 +4042,16 @@ do
     local header = list:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     header:SetText("Cosmetics")
 
+    -- A row's tooltip waits a second under the mouse, then shows above the row, centered on the
+    -- cursor (the user's wish). One timer for all rows, since one row is hovered at a time.
+    local TIP_DELAY, tipTimer, tipRow = 1
+    local function CancelTip()
+        if tipTimer then
+            tipTimer:Cancel()
+            tipTimer = nil
+        end
+    end
+
     local rows = {}
     for i, item in ipairs(SHOP.items) do
         local row = CreateFrame("Frame", nil, list)
@@ -4057,7 +4067,11 @@ do
         row.buy:SetPoint("TOPRIGHT", -4, -6)
         -- The tooltip shows over the whole row, its Buy button included (the user's wish).
         local function ShowTip()
-            GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+            GameTooltip:SetOwner(row, "ANCHOR_NONE")
+            -- Cursor and row in screen pixels; the offset is given in the tooltip's own scale.
+            local x = GetCursorPosition() - row:GetLeft() * row:GetEffectiveScale()
+            GameTooltip:ClearAllPoints()
+            GameTooltip:SetPoint("BOTTOM", row, "TOPLEFT", x / GameTooltip:GetEffectiveScale(), 2)
             GameTooltip:SetText(item.name)
             GameTooltip:AddLine(SHOP.Text(item), 1, 1, 1, true)
             GameTooltip:Show()
@@ -4068,11 +4082,37 @@ do
                 ShowTip() -- now about the level after the one just bought
             end
         end)
+        -- Going from the row to its Buy button (or back) leaves one and enters the other: the
+        -- mouse is still over the row, so the wait goes on and a tooltip shown stays.
+        local function Enter()
+            if GameTooltip:IsOwned(row) or (tipTimer and tipRow == row) then
+                return
+            end
+            CancelTip()
+            tipRow = row
+            tipTimer = C_Timer.NewTimer(TIP_DELAY, function()
+                tipTimer = nil
+                if row:IsVisible() and row:IsMouseOver() then
+                    ShowTip()
+                end
+            end)
+        end
+        local function Leave()
+            if row:IsVisible() and row:IsMouseOver() then
+                return
+            end
+            if tipRow == row then
+                CancelTip()
+            end
+            if GameTooltip:IsOwned(row) then
+                GameTooltip:Hide()
+            end
+        end
         row:EnableMouse(true)
-        row:SetScript("OnEnter", ShowTip)
-        row:SetScript("OnLeave", GameTooltip_Hide)
-        row.buy:SetScript("OnEnter", ShowTip)
-        row.buy:SetScript("OnLeave", GameTooltip_Hide)
+        row:SetScript("OnEnter", Enter)
+        row:SetScript("OnLeave", Leave)
+        row.buy:SetScript("OnEnter", Enter)
+        row.buy:SetScript("OnLeave", Leave)
         row.item = item
         rows[i] = row
     end

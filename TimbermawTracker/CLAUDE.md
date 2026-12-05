@@ -8,6 +8,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.8.12 (2026-12-05, released at the user's request, "publier sans test", with no
+  in-game test reported), branch `fix/shop-tooltip-delay`: shop tooltips show after 1 s of hover,
+  above the row and centered on the cursor (see the shop below).
 - Version 2.8.11 (2026-12-05, released at the user's request, "vasy push", with no in-game test
   reported), branch `fix/crushing-blow-bonus`: Crushing Blow keeps x2 on every kill, unsaid in
   the shop, and gets back its x3 one kill in 4, on top of the x2 (x6 in all).

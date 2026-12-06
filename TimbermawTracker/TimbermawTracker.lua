@@ -224,12 +224,15 @@ local PAW = {
 -- one furbolg: `size` furbolgs pop up at random moments during `time` seconds, each running for
 -- `runTime` seconds, golden 1 in `goldenOdds`. One swarm in `allGoldenOdds`, at random, is all
 -- golden (user's wish). Each level of the shop's Swarm Frenzy multiplies the catches of a swarm by
--- its `frenzy.factors` entry and adds `frenzy.time` seconds to `time` (user's numbers).
+-- its `frenzy.factors` entry, and `frenzy.extra[level]` seconds are added to `time` (user's numbers).
 local SWARM = {
     odds = 15,
     size = { 55, 65 },
     time = 10,
-    frenzy = { factors = { 1.2, 1.25, 1.35 }, time = 3 },
+    -- Level 3: x1.30 and no time of its own (user, 2026-12-06; x1.35 and 3 s more until 2.10.0).
+    frenzy = { factors = { 1.2, 1.25, 1.3 }, extra = { [0] = 0, 3, 6, 6 } },
+    dense = 2,          -- Dense Swarm (10Q tier, 1Q, user): that many times SWARM.size furbolgs
+    instinctOdds = 50,  -- Golden Instinct (10q): 1 golden swarm catch in that many sets off an event
     runTime = { 1, 3 },
     goldenOdds = 10,
     allGoldenOdds = 6,
@@ -246,6 +249,10 @@ local GIANT = {
     odds = SWARM.odds * SWARM.allGoldenOdds,
     time = 10,
     maxHit = 10,
+    -- Giant Crush (1B tier, user's): the giant stays `time` seconds longer and the Nth hit is worth
+    -- N x factor^N, with no cap (the user's "x1.15 per click on top of the growing hit", then 1.1
+    -- after their test, 2026-12-06).
+    crush = { time = 5, factor = 1.1 },
     hitTime = 0.5,                          -- seconds of a hit animation
     shadeIn = 2, shadeOut = 1.6,            -- seconds of the shadow effect when it comes and goes
     shade = { 0.22, 0.05, 0.32 },           -- fog and smoke color
@@ -265,7 +272,10 @@ local EVENTS = {
     -- twice until 2026-12-04), rounded, running any way, vertically too (user); the first that gets
     -- away ends the chain (user).
     -- time: seconds a run lasts (longer with Heavy Paws); gap: seconds before the next one pops.
-    chain = { count = 9, factor = 1.9, time = { 2, 5 }, gap = 0.6 },
+    -- Golden Tithe (10q): the nth runner caught also gives n x `tithe` of the balance. Chain of
+    -- Love (10T tier, the user's, 2026-12-06): each runner x`love.factor` the one before, and
+    -- `love.extra` more runners (x2.1 and 2 more at first, then x2.2 and 12 in all, then x2.4, x2.5, x3).
+    chain = { count = 9, factor = 1.9, time = { 2, 5 }, gap = 0.6, tithe = 0.002, love = { factor = 3, extra = 3 } },
     -- Furbolgs pop up for `time` seconds (user: 15), at most `max` at once (user: 8), every `spawn`
     -- seconds, and attack the companion: each strikes every `every` seconds and steals `steal` (user:
     -- 12, was 5), dies after `hits` clicks (user: 3) and is worth `worth` (user: 350, was 250), plus
@@ -280,8 +290,19 @@ local EVENTS = {
     raid = {
              readyTime = 10, crush = { radius = 60, factor = 2, odds = 4, lucky = 3 }, time = 15, max = 8, spawn = { 0.3, 1 }, every = 1, steal = 12, hits = 3, worth = 350,
              from = { 220, 320 }, speed = 140, ring = 46, flee = 1.2,
+             -- AQ20 (1B tier) and AQ40 (10T tier, needs AQ20), the user's: kills worth `worth` times,
+             -- strikes steal `steal` times, each on top of the other; with AQ20 raiders keep coming
+             -- past `max`, sharing the ring's slots; AQ40 adds `time` seconds. Plunder (10q): each
+             -- raider killed also gives `plunder` of the balance. With AQ20 the nth raider killed in a
+             -- raid is also worth `ramp`^n (the user's "per monster killed", 2026-12-06: x1.05, then 1.1).
+             -- AQ40 also brings `crowd` times as many raiders (the user's, 2026-12-06): each wave
+             -- spawns `crowd` of them, and the outer ring's cap `aq20.max` is multiplied too. With
+             -- AQ40 Crushing Blow's crit gives `lucky` times instead of `crush.lucky` (the user's, same day).
+             aq20 = { worth = 4, steal = 8, max = 24, ramp = 1.1 },
+             aq40 = { worth = 4, steal = 8, time = 5, crowd = 2, lucky = 10 }, plunder = 0.0025,
              anims = { run = { 5, 4 }, attack = { 16, 17 }, wound = { 9, 8, 10 }, guard = { 25, 0 } } },
     -- The player gets `share` of their balance (user: 5%), at least 1 before the multipliers.
+    -- Lucky Find (10q tier) raises it: SHOP.Value("lucky").
     bonus = { share = 0.05 },
     -- A boss (user: NPC 247207) faces the player for `time` seconds (user: 20) in the middle of the
     -- screen, `size` pixels. A shield shows on its left every 1 to 2 seconds for 1 second (user): a
@@ -291,7 +312,9 @@ local EVENTS = {
     -- otherwise the swing misses. The boss strikes when the shield is clicked or when its blow lands.
     -- With the shop's Mega-Boss, gains are multiplied by `mega.gain` and losses by `mega.loss`
     -- (user, 2026-12-05; both x3 until then).
-    boss = { npc = 247207, mega = { gain = 3, loss = 4 }, time = 20, size = 260, button = 48, gap = 40,
+    -- World Boss (10T tier, needs Mega-Boss, user's): the nth sword hit of a fight is worth `world`
+    -- ^ (n - 1) times the first. Spoils of War (10q): each sword hit also gives `spoils` of the balance.
+    boss = { npc = 247207, mega = { gain = 3, loss = 4 }, world = 10, spoils = 0.01, time = 20, size = 260, button = 48, gap = 40,
              shield = { every = { 1, 2 }, show = 1, loss = 200, icon = "Interface\\Icons\\INV_Shield_06" },
              sword = { every = { 1, 3 }, show = 1, worth = 2300, icon = "Interface\\Icons\\INV_Sword_04" },
              anims = { come = { 55, 0 }, ready = { 26, 25, 0 }, strike = { 17, 16, 18 }, wound = { 9, 8, 10 } },
@@ -321,7 +344,8 @@ local EVENTS = {
 -- A chain (`combo.stacks`, `associate.chain`) is items each needing the one before: the value of
 -- the last one bought holds (SHOP.Chain), so each item's values[1] is the one before's top value.
 local SHOP = {
-    combo = { from = 5, stacks = { "stack", "mega", "ultra" } },
+    combo = { from = 5, stacks = { "stack", "mega", "ultra", "giga" } },
+    heavy = { "heavy", "thicc" }, -- Heavy Paws, then Thicc Paws: a chain (SHOP.Chain)
     -- The companion's rush: radius x1.5 and speeds x1.75 per item of the chain bought (the user's
     -- x2 / x2.5, then their bonus halved at their request).
     associate = { chain = { "associate", "best" }, radius = 1.5, speed = 1.75 },
@@ -335,29 +359,48 @@ local SHOP = {
           prices = { 2000, 15000 }, values = { GOLDEN.odds, 5, 4 },
           Describe = function(v) return "1 in " .. v .. " is golden" end },
         { key = "gold", name = "Pure Gold", text = function(v) return "Golden furbolgs worth " .. v .. "." end,
-          prices = { 1500, 4000, 20000000, 100000000 }, values = { GOLDEN.kills, 15, 20, 40, 80 },
-          unlocks = { nil, nil, "upgrades", "upgrades" },
+          -- Level 5 (10q tier): 20q, the user's (10T tier for 100T at first, then 1Q).
+          prices = { 1500, 4000, 20000000, 100000000, 2e16 }, values = { GOLDEN.kills, 15, 20, 40, 80, 1000 },
+          unlocks = { nil, nil, "upgrades", "upgrades", "tier5" },
           Describe = function(v) return "worth " .. v end },
         { key = "heavy", name = "Heavy Paws", text = function(v) return "Furbolgs run x" .. v .. " slower." end,
           prices = { 1000, 2500 }, values = { 1, 1.5, 2 },
           Describe = function(v) return "run time x" .. v end },
+        -- Thicc Paws (1B tier, the user's): Heavy Paws from x2 to x3 (SHOP.heavy chain).
+        { key = "thicc", name = "Thicc Paws", text = function(v) return "Furbolgs run x" .. v .. " slower." end,
+          prices = { 100000000000 }, values = { 2, 3 }, requires = "heavy", unlocks = { "secret" },
+          Describe = function(v) return "run time x" .. v end },
         -- Swarm Frenzy (the user's, 2026-12-05). Value: the level bought (0-3). The nth furbolg
         -- caught in a swarm is worth its base times SWARM.frenzy.factors[level]^n, rounded up
-        -- (x1.2, x1.44, x1.728... at level 1), and swarms last SWARM.frenzy.time seconds longer
-        -- per level. Companion catches count too (user's choice). Level 2 comes with 1M, 3 with 1B.
+        -- (x1.2, x1.44, x1.728... at level 1), and swarms last SWARM.frenzy.extra[level] seconds
+        -- longer. Companion catches count too (user's choice). Level 2 comes with 1M, 3 with 1B.
         { key = "frenzy", name = "Swarm Frenzy", text = function(v)
               return "Each swarm catch worth x" .. SWARM.frenzy.factors[v] .. " the last; swarms last "
-                  .. SWARM.time + SWARM.frenzy.time * v .. " s."
+                  .. SWARM.time + SWARM.frenzy.extra[v] .. " s."
           end,
-          prices = { 3000, 150000000, 200000000000 }, values = { 0, 1, 2, 3 }, unlocks = { nil, "upgrades", "secret" },
+          -- Level 3: 1T since 2026-12-06 (200B before, the user's).
+          prices = { 3000, 150000000, 1000000000000 }, values = { 0, 1, 2, 3 }, unlocks = { nil, "upgrades", "secret" },
           Describe = function(v)
               return v == 0 and "no frenzy"
                   or ("x" .. SWARM.frenzy.factors[v] .. " per catch, swarms last "
-                      .. SWARM.time + SWARM.frenzy.time * v .. " s")
+                      .. SWARM.time + SWARM.frenzy.extra[v] .. " s")
           end },
+        -- Dense Swarm (the user's; 10Q tier for 1Q since their test, 10T tier for 200T at first,
+        -- then 20q). Value: what SWARM.size is multiplied by.
+        { key = "dense", name = "Dense Swarm", text = "Swarms bring " .. SWARM.dense .. " times as many furbolgs.",
+          prices = { 1e18 }, values = { 1, SWARM.dense }, unlocks = { "tier6" },
+          Describe = function(v) return v == 1 and "normal swarms" or ("x" .. v .. " furbolgs per swarm") end },
+        -- Golden Instinct (10q tier, the assistant's proposal): 1 golden swarm catch in
+        -- SWARM.instinctOdds sets off a golden event once nothing else is on (events.pending).
+        { key = "instinct", name = "Golden Instinct", text = "1 golden swarm furbolg in " .. SWARM.instinctOdds
+              .. " sets off a golden event after the swarm.",
+          prices = { 2e17 }, values = { 0, 1 }, unlocks = { "tier5" },
+          Describe = function(v) return v == 0 and "swarms set off nothing" or ("1 golden swarm catch in "
+              .. SWARM.instinctOdds .. " sets off an event") end },
         -- The texts of Combo and its stacks are set after this table: they read SHOP.combo.from.
         { key = "combo", name = "Combo",
-          prices = { 2000, 10000, 25000 }, values = { 1, 2, 3, 4 },
+          prices = { 2000, 10000, 25000, 10000000000, 2e13 }, values = { 1, 2, 3, 4, 5, 6 },
+          unlocks = { nil, nil, nil, "secret", "tier4" },
           Describe = function(v) return v == 1 and "no combo" or ("x" .. v .. " from 5 in a row") end },
         -- The combo multiplier applies once more every `combo.from` catches in a row, up to `value`
         -- times: with Combo x2, x2 from 5, x4 from 10 (the user's numbers; one stack per 5 catches
@@ -372,9 +415,19 @@ local SHOP = {
         { key = "ultra", name = "Ultra Combo",
           prices = { 5000000000 }, values = { 3, 4 }, requires = "mega", unlocks = { "secret" },
           Describe = function(v) return "combo stacks up to " .. v .. " times" end },
+        -- Giga Combo (10T tier, the user's "after Mega", read as after Ultra to keep the chain).
+        { key = "giga", name = "Giga Combo",
+          prices = { 1e13 }, values = { 4, 5 }, requires = "ultra", unlocks = { "tier4" },
+          Describe = function(v) return "combo stacks up to " .. v .. " times" end },
         { key = "giant", name = "Giant Blow", text = function(v) return "Hits on a giant can reach " .. v .. "." end,
           prices = { 1500, 3000 }, values = { GIANT.maxHit, 15, 20 },
           Describe = function(v) return "up to " .. v .. " per hit" end },
+        -- Giant Crush (1B tier, the user's): see GIANT.crush.
+        { key = "giantcrush", name = "Giant Crush", text = "Giants stay " .. GIANT.crush.time
+              .. " s longer; hits have no cap and grow x" .. GIANT.crush.factor .. " per click.",
+          prices = { 150000000000 }, values = { 0, 1 }, unlocks = { "secret" }, -- 150B (500B at first, the user lowered it)
+          Describe = function(v) return v == 0 and "giant hits capped"
+              or ("giant hits uncapped, x" .. GIANT.crush.factor .. " per click") end },
         -- Golden events items, from 1M (the user's, 2026-12-04).
         -- Value: the level bought (0-1); the multipliers are EVENTS.boss.mega.
         { key = "megaboss", name = "Mega-Boss", text = "Boss fight gains x" .. EVENTS.boss.mega.gain
@@ -385,6 +438,19 @@ local SHOP = {
               return v == 0 and "boss gains and losses x1"
                   or ("boss gains x" .. mega.gain .. ", losses x" .. mega.loss)
           end },
+        -- World Boss (10T tier, the user's; 10T since their test, 1q the assistant's first guess):
+        -- EVENTS.boss.world.
+        { key = "worldboss", name = "World Boss", text = "Each sword hit of a boss fight is worth x"
+              .. EVENTS.boss.world .. " the one before, until a blow gets past your shield.",
+          prices = { 1e13 }, values = { 0, 1 }, requires = "megaboss", unlocks = { "tier4" },
+          Describe = function(v) return v == 0 and "sword hits all alike"
+              or ("each sword hit x" .. EVENTS.boss.world .. " the one before") end },
+        -- Spoils of War (10q tier, the assistant's proposal): EVENTS.boss.spoils.
+        { key = "spoils", name = "Spoils of War", text = "Each sword hit on a boss also gives "
+              .. EVENTS.boss.spoils * 100 .. "% of your balance.",
+          prices = { 5e16 }, values = { 0, 1 }, unlocks = { "tier5" },
+          Describe = function(v) return v == 0 and "no spoils"
+              or ("sword hits give " .. EVENTS.boss.spoils * 100 .. "% of the balance") end },
         { key = "ready", name = "Raid Ready", text = function(v)
               return "Raid kills x" .. v .. "; raids last " .. EVENTS.raid.time + EVENTS.raid.readyTime .. " s."
           end,
@@ -401,11 +467,57 @@ local SHOP = {
               return v == 0 and "one raider per click"
                   or ("clicks cleave " .. set.radius .. " px, 1 in " .. set.odds .. " kills x" .. set.lucky)
           end },
+        -- AQ20 (1B tier) and AQ40 (10T tier), the user's; prices not given, 500B and 500T the
+        -- assistant's. See EVENTS.raid.aq20 / aq40.
+        { key = "aq20", name = "AQ20", text = "Raiders worth x" .. EVENTS.raid.aq20.worth .. " and steal x"
+              .. EVENTS.raid.aq20.steal .. "; each kill of a raid worth x" .. EVENTS.raid.aq20.ramp
+              .. " the last; they keep coming even when the ring is full.",
+          prices = { 200000000000 }, values = { 0, 1 }, unlocks = { "secret" }, -- 200B, the user's
+          Describe = function(v) return v == 0 and "no AQ20" or ("raiders x" .. EVENTS.raid.aq20.worth
+              .. ", x" .. EVENTS.raid.aq20.ramp .. " per kill, steal x" .. EVENTS.raid.aq20.steal .. ", no limit") end },
+        { key = "aq40", name = "AQ40", text = "Raids last " .. EVENTS.raid.aq40.time .. " s longer and bring x"
+              .. EVENTS.raid.aq40.crowd .. " raiders; raiders worth x"
+              .. EVENTS.raid.aq40.worth .. " and steal x" .. EVENTS.raid.aq40.steal
+              .. " again; Crushing Blow's lucky kills give x" .. EVENTS.raid.aq40.lucky .. ".",
+          prices = { 5e14 }, values = { 0, 1 }, requires = "aq20", unlocks = { "tier4" },
+          Describe = function(v) return v == 0 and "no AQ40" or ("raids +" .. EVENTS.raid.aq40.time .. " s, x"
+              .. EVENTS.raid.aq40.crowd .. " raiders, raiders x"
+              .. EVENTS.raid.aq40.worth .. ", steal x" .. EVENTS.raid.aq40.steal .. " again, lucky kills x"
+              .. EVENTS.raid.aq40.lucky) end },
+        -- Plunder (10q tier, the assistant's proposal): EVENTS.raid.plunder.
+        { key = "plunder", name = "Plunder", text = "Each raider killed also gives "
+              .. EVENTS.raid.plunder * 100 .. "% of your balance.",
+          prices = { 1e17 }, values = { 0, 1 }, unlocks = { "tier5" },
+          Describe = function(v) return v == 0 and "no plunder"
+              or ("raiders give " .. EVENTS.raid.plunder * 100 .. "% of the balance") end },
+        -- Chain of Love (10T tier, 5T, the user's): EVENTS.chain.love.
+        { key = "love", name = "Chain of Love", text = "Golden chains: each furbolg worth x" .. EVENTS.chain.love.factor
+              .. " the one before, and " .. EVENTS.chain.love.extra .. " more furbolgs.",
+          prices = { 5000000000000 }, values = { 0, 1 }, unlocks = { "tier4" },
+          Describe = function(v) return v == 0 and "chains as they are"
+              or ("chains x" .. EVENTS.chain.love.factor .. " per furbolg, "
+                  .. EVENTS.chain.count + EVENTS.chain.love.extra .. " furbolgs") end },
+        -- Golden Tithe (10q tier, the assistant's proposal): EVENTS.chain.tithe.
+        { key = "tithe", name = "Golden Tithe", text = "The nth furbolg of a golden chain also gives n x "
+              .. EVENTS.chain.tithe * 100 .. "% of your balance.",
+          prices = { 2e16 }, values = { 0, 1 }, unlocks = { "tier5" },
+          Describe = function(v) return v == 0 and "no tithe"
+              or ("chain catches give n x " .. EVENTS.chain.tithe * 100 .. "% of the balance") end },
+        -- Lucky Find (10q tier, the assistant's proposal). Value: the bonus event's share.
+        { key = "lucky", name = "Lucky Find", text = function(v) return "The bonus event gives " .. v * 100 .. "% of your balance." end,
+          prices = { 1e16, 1e18 }, values = { EVENTS.bonus.share, 0.1, 0.15 }, unlocks = { "tier5", "tier5" },
+          Describe = function(v) return "bonus " .. v * 100 .. "% of the balance" end },
         { key = "fed", name = "Well Fed", text = function(v) return "Every gain x" .. v .. ", on top of the combo." end,
-          prices = { 20000, 100000, 500000, 4000000, 20000000, 50000000, 4000000000, 20000000000, 50000000000 },
-          values = { 1, 2, 3, 5, 7, 9, 12, 15, 18, 24 },
-          unlocks = { nil, nil, nil, "upgrades", "upgrades", "upgrades", "secret", "secret", "secret" },
+          prices = { 20000, 100000, 500000, 4000000, 20000000, 50000000, 4000000000, 20000000000, 50000000000,
+                     2e13, 1e14, 5e14 },
+          values = { 1, 2, 3, 5, 7, 9, 12, 15, 18, 24, 30, 50, 100 },
+          unlocks = { nil, nil, nil, "upgrades", "upgrades", "upgrades", "secret", "secret", "secret",
+                      "tier4", "tier4", "tier4" },
           Describe = function(v) return "gains x" .. v end },
+        -- Totem of Greeeed (10T tier, the user's; 1q, 1Q at first by a typo):
+        -- SPELLS.totem.greeeed; text and Describe are set after SPELLS, which comes later.
+        { key = "greeeed", name = "Totem of Greeeed",
+          prices = { 1e15 }, values = { 0, 1 }, unlocks = { "tier4" } },
         -- Value: how many items of SHOP.associate.chain are bought (0, 1 or 2); see COMPANION.rush.
         -- Describe and text come from SHOP.DescribeRush, set where it is defined.
         { key = "associate", name = "Furbolg Associate",
@@ -497,7 +609,8 @@ local SPELLS = {
     icon = "Interface\\Icons\\Spell_Nature_LightningShield",
     frenzy = { time = 3600, speed = 2, strike = 0.25, reaction = 0.3 },
     call = { factor = 2 },
-    totem = { time = 1800, radius = 500, factor = 10, size = 40 },
+    -- greeeed: Totem of Greeeed (10T tier shop item, user's) makes it that radius and factor.
+    totem = { time = 1800, radius = 500, factor = 10, size = 40, greeeed = { radius = 800, factor = 100 } },
     -- Icons are the assistant's picks among the game's own, unverified on this client.
     list = {
         { key = "frenzy", name = "Companion Frenzy", cost = 120, icon = "Interface\\Icons\\Spell_Nature_SpiritWolf",
@@ -516,6 +629,13 @@ local SPELLS = {
 }
 for _, spell in ipairs(SPELLS.list) do
     SPELLS.list[spell.key] = spell
+end
+do
+    local greeeed = SPELLS.totem.greeeed
+    SHOP.items.greeeed.text = "Your Totem of Greed gives x" .. greeeed.factor .. " within " .. greeeed.radius .. " px."
+    SHOP.items.greeeed.Describe = function(v)
+        return v == 0 and "totem as it is" or ("totem x" .. greeeed.factor .. " within " .. greeeed.radius .. " px")
+    end
 end
 -- Quests (reward at 5B, the user's design, 2026-12-06): the companion offers a quest, shown by a
 -- "!" over its head, and a click on it takes the quest. The first comes at once; the next one
@@ -659,7 +779,7 @@ local REWARDS = {
     { kills = 5000, key = "shop",         text = "the shop: spend virtual kills on upgrades (" .. SLASH .. " shop)", title = "Timbermaw Great WoodBender", color = "0070dd" },
     { kills = 10000, key = "wander",      text = "the companion wanders to a new spot every " .. COMPANION.wander.delay[1] / 60 .. " to " .. COMPANION.wander.delay[2] / 60 .. " minutes", title = "Timbermaw Great PathFinder", color = "0070dd" },
     { kills = 20000, key = "events",      text = "a lone golden furbolg you click sets off a surprise: a golden chain, a raid on your companion, a bonus or a boss fight", title = "Timbermaw Great Champion", color = "0070dd" },
-    { kills = 50000, key = "rush",        text = "the companion rushes at furbolgs running within " .. COMPANION.rush.radius .. " pixels and catches them (the fastest get away; golden ones are left to you)", title = "Timbermaw Great Chief", color = "0070dd" },
+    { kills = 50000, key = "rush",        text = "the companion rushes at furbolgs running within " .. COMPANION.rush.radius .. " pixels and catches them (the fastest get away; lone golden ones are left to you)", title = "Timbermaw Great Chief", color = "0070dd" },
     { kills = 100000,    title = "Timbermaw Mystic Den Watcher", color = "a335ee" },
     { kills = 200000,    title = "Timbermaw Mystic Warder", color = "a335ee" },
     { kills = 500000,    title = "Timbermaw Mystic WoodBender", color = "a335ee" },
@@ -673,8 +793,14 @@ local REWARDS = {
     { kills = 200000000, title = "Timbermaw Legendary Champion", color = "ff8000" },
     { kills = 500000000, key = "powers", text = "spells: mana fills up over time, cast them with the lightning shield button next to the shop (" .. SLASH .. " spells)", title = "Timbermaw Legendary Chief", color = "ff8000" },
     -- Secret: not listed by /grume rewards nor announced as the next reward until reached.
-    { kills = 1000000000, key = "secret", text = "a new furbolg cry and new shop upgrades: Ultra Combo, three more Well Fed levels, Best Friend", title = "Timbermaw Secret God", color = "e6cc80", secret = true },
+    { kills = 1000000000, key = "secret", text = "a new furbolg cry and new shop upgrades: Ultra Combo, Combo x5, three more Well Fed levels, Best Friend, Thicc Paws, Giant Crush, AQ20", title = "Timbermaw Secret God", color = "e6cc80", secret = true },
     { kills = 5000000000, key = "quests", text = "quests: your companion offers one every " .. QUESTS.delay / 60 .. " minutes, click it when it shows a \"!\"; feathers and beads earned raise every gain (" .. SLASH .. " quests)" },
+    -- Tiers 4, 5 and 6 (2026-12-06, branch feat/shop-tiers): shop upgrades only, no title. Tier 4
+    -- items are the user's list, tier 5 ones mostly the assistant's proposals for the golden events,
+    -- tier 6 the user's (Dense Swarm moved there).
+    { kills = 1e13, key = "tier4", text = "new shop upgrades: Giga Combo, Combo x6, three more Well Fed levels, AQ40, World Boss, Chain of Love, Totem of Greeeed" },
+    { kills = 1e16, key = "tier5", text = "new shop upgrades: Pure Gold 1000, and for the golden events Golden Tithe, Spoils of War, Plunder, Lucky Find, Golden Instinct" },
+    { kills = 1e19, key = "tier6", text = "a new shop upgrade: Dense Swarm" },
 }
 -- fall: what drifts down over the window. size in pixels, colors picked at random per particle,
 -- spin in radians per second (random sign).
@@ -928,10 +1054,14 @@ function SPELLS.Frenzy()
 end
 
 -- The Totem of Greed's multiplier for a gain at (x, y), from the screen's bottom left corner:
--- SPELLS.totem.factor within its radius while it stands, else 1.
+-- SPELLS.totem.factor within its radius while it stands, else 1. The shop's Totem of Greeeed
+-- raises both (SPELLS.totem.greeeed).
 function SPELLS.Greed(x, y)
     local planted = db and db.spells.totem
     local set = SPELLS.totem
+    if planted and SHOP.Value("greeeed") > 0 then
+        set = set.greeeed
+    end
     if planted and (x - planted.x) ^ 2 + (y - planted.y) ^ 2 <= set.radius ^ 2 then
         return set.factor
     end
@@ -2412,6 +2542,14 @@ local function ScheduleRun()
         runTimer:Cancel()
         runTimer = nil
     end
+    -- Golden Instinct: an event a golden swarm catch set off starts once nothing else is on.
+    if events.pending and not events.active then
+        events.pending = nil
+        events.Start()
+        if events.active then
+            return
+        end
+    end
     if not db.pop then
         return
     end
@@ -2628,6 +2766,12 @@ local function CatchRunner(runner, button, byCompanion)
     end
     local amount = SHOP.Gain(base * SPELLS.Greed(centerX, caught.y + RUN.size / 2))
     catchText:SetText("+" .. FormatKills(amount))
+    -- Golden Instinct (shop): the event waits for the swarm to end (ScheduleRun starts it).
+    if caught.swarm and caught.golden and SHOP.Value("instinct") > 0 and Unlocked("events")
+            and not events.pending and math.random(SWARM.instinctOdds) == 1 then
+        events.pending = true
+        catchText:SetText("+" .. FormatKills(amount) .. " Instinct!")
+    end
     if caught.golden then
         catchText:SetTextColor(1, 0.82, 0)
         runner.burst:ClearAllPoints()
@@ -2653,7 +2797,7 @@ local function CatchRunner(runner, button, byCompanion)
         QUESTS.Note("swarmcatch", caught.swarm.caught)
     end
     if caught.onCatch then
-        caught.onCatch()
+        caught.onCatch(caught)
     elseif caught.golden and not caught.event and (not byCompanion or SPELLS.Frenzy()) and Unlocked("events") then
         events.Start(caught)
     end
@@ -2712,7 +2856,7 @@ local function StartRun(time, odds, golden, event, anyWay)
             fromX, dx = fromX + distance, -distance
         end
     end
-    local duration = (time[1] + math.random() * (time[2] - time[1])) * SHOP.Value("heavy")
+    local duration = (time[1] + math.random() * (time[2] - time[1])) * SHOP.Chain(SHOP.heavy)
     local runner = GetRunner()
     local run = {
         x = fromX, y = fromY, pawX = fromX, pawY = fromY, event = event, t = 0, duration = duration,
@@ -2768,15 +2912,15 @@ do
     end
 
     -- The runner nearest to (x, y) within the rush radius, running and not caught, or nil. Golden
-    -- runners (single, swarm or chain) are left to the player (user's rule, 2026-12-04), but
-    -- during Companion Frenzy.
+    -- runners are left to the player (user's rule, 2026-12-04), but those of a swarm (user's rule,
+    -- 2026-12-06) and every one during Companion Frenzy.
     local function Nearest(x, y)
         local best, bestDistance
         local radius = Reach()
         local golden = SPELLS.Frenzy()
         for _, runner in ipairs(runners) do
             local run = runner.run
-            if run and not run.caught and (golden or not run.golden) then
+            if run and not run.caught and (golden or not run.golden or run.swarm) then
                 local d = Distance(x, y, run.x + RUN.size / 2, run.y + RUN.size / 2)
                 if d <= radius and (not bestDistance or d < bestDistance) then
                     best, bestDistance = runner, d
@@ -3025,6 +3169,9 @@ do
         giant.combo = giant.combo + 1
         local maxHit = SHOP.Value("giant")
         local hit = math.min(giant.combo, maxHit)
+        if SHOP.Value("giantcrush") > 0 then -- Giant Crush: no cap, x factor per click
+            hit = math.floor(giant.combo * GIANT.crush.factor ^ giant.combo + 0.5)
+        end
         local amount = SHOP.Gain(hit * SPELLS.Greed(x, y))
         -- Through Stand first, so a hit during a hit starts again.
         Pose(model, 0, ANIM.stand)
@@ -3093,7 +3240,7 @@ do
         Pose(model, 0, PickAnim(model, GIANT.anims.come))
         model:EnableMouse(true)
         C_Timer.After(GIANT.shadeIn + 0.5, function() Idle(token, 0) end)
-        C_Timer.After(GIANT.time, function()
+        C_Timer.After(GIANT.time + (SHOP.Value("giantcrush") > 0 and GIANT.crush.time or 0), function()
             if giant.token == token then
                 Leave()
             end
@@ -3107,7 +3254,7 @@ end
 -- swarm in run.swarm, whose `caught` counts the catches for Swarm Frenzy (it outlives `swarm`).
 local function StartSwarm(golden)
     local this = {
-        pending = math.random(SWARM.size[1], SWARM.size[2]),
+        pending = math.random(SWARM.size[1], SWARM.size[2]) * SHOP.Value("dense"),
         golden = golden or math.random(SWARM.allGoldenOdds) == 1,
         caught = 0,
     }
@@ -3116,7 +3263,7 @@ local function StartSwarm(golden)
     if this.golden then
         QUESTS.Note("goldswarm")
     end
-    local time = SWARM.time + SWARM.frenzy.time * SHOP.Value("frenzy")
+    local time = SWARM.time + SWARM.frenzy.extra[SHOP.Value("frenzy")]
     for _ = 1, this.pending do
         C_Timer.After(math.random() * time, function()
             if swarm ~= this then
@@ -3228,40 +3375,59 @@ do
 
     local starters = {}
 
+    -- `share` of the balance, with the event's boost and no other multiplier: the bonus and the 10q
+    -- tier items (Golden Tithe, Spoils of War, Plunder), which follow the balance as it grows.
+    local function Share(share)
+        return math.floor(SHOP.Balance() * share * events.boost)
+    end
+
     -- Golden chain: EVENTS.chain.count golden furbolgs one after another, running any way, each
     -- worth `factor` times the one before (the clicked one being worth SHOP.Value("gold")); the
     -- next pops once one is caught (by the player or the companion), the first one that gets away
     -- ends the chain.
     function starters.chain(token)
         local set, step = EVENTS.chain, 0
+        -- Chain of Love (shop): a bigger factor and more runners.
+        local love = SHOP.Value("love") > 0
+        local count = set.count + (love and set.love.extra or 0)
+        local factor = love and set.love.factor or set.factor
         local function Next()
             if events.token ~= token then
                 return
             end
             step = step + 1
-            local run = step <= set.count and StartRun(set.time, 1, true, true, true)
+            local run = step <= count and StartRun(set.time, 1, true, true, true)
             if not run then
-                if step > set.count then
+                if step > count then
                     QUESTS.Note("chain") -- every one of them caught
                 end
                 Finish(token)
                 return
             end
-            run.value = math.floor(SHOP.Value("gold") * set.factor ^ step * events.boost + 0.5)
-            run.onCatch = function() C_Timer.After(set.gap, Next) end
+            run.value = math.floor(SHOP.Value("gold") * factor ^ step * events.boost + 0.5)
+            local nth = step
+            run.onCatch = function(caught)
+                -- Golden Tithe (shop): the nth runner also gives n x `tithe` of the balance.
+                local tithe = SHOP.Value("tithe") > 0 and Share(set.tithe * nth) or 0
+                if tithe > 0 then
+                    Float("Tithe +" .. FormatKills(tithe), caught.x + RUN.size / 2, caught.y + RUN.size + 14, GOLD)
+                    AddVirtualKills(tithe)
+                end
+                C_Timer.After(set.gap, Next)
+            end
             run.onEscape = function() Finish(token) end
         end
         Next()
     end
 
     -- Bonus: a share of the balance, rising where the golden furbolg was caught. No multiplier
-    -- (combo, Well Fed): the share alone (user's rule, 2026-12-04).
+    -- (combo, Well Fed): the share alone (user's rule, 2026-12-04), raised by Lucky Find (shop).
     function starters.bonus(token, caught)
         local x, y = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
         if caught then
             x, y = caught.x + RUN.size / 2, caught.y + RUN.size + 10
         end
-        local amount = math.max(1, math.floor(SHOP.Balance() * EVENTS.bonus.share * events.boost))
+        local amount = math.max(1, Share(SHOP.Value("lucky")))
         Float("Lucky find! +" .. FormatKills(amount), x, y, GOLD, true)
         PlaySound(SOUNDS.catch)
         AddVirtualKills(amount)
@@ -3274,7 +3440,7 @@ do
     -- "fight", "dead", "flee", or nil when the model is free. The companion stands guard meanwhile
     -- (a scene, raid.scene, which roars, idle scenes, wanders and rushes leave alone).
     local raid = CreateFrame("Frame", nil, frame)
-    raid.foes, raid.slots = {}, {}
+    raid.foes, raid.slots, raid.kills = {}, {}, 0 -- kills: raiders killed in this raid (AQ20)
     local set = EVENTS.raid
 
     local function PlaceFoe(foe)
@@ -3282,11 +3448,31 @@ do
         foe:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", foe.x, foe.y)
     end
 
-    -- Center of a slot on the ring around the companion.
-    local function SlotPoint(slot)
+    -- Center of a slot on the ring around the companion; `outer`: the AQ20 raiders past
+    -- EVENTS.raid.max stand on a wider ring, between the slots.
+    local function SlotPoint(slot, outer)
         local cx, cy = companion.Center()
-        local angle = (slot - 1) / set.max * 2 * math.pi
-        return cx + math.cos(angle) * set.ring, cy + math.sin(angle) * set.ring
+        local angle = (slot - (outer and 0.5 or 1)) / set.max * 2 * math.pi
+        local ring = set.ring * (outer and 1.8 or 1)
+        return cx + math.cos(angle) * ring, cy + math.sin(angle) * ring
+    end
+
+    -- What AQ20 and AQ40 (shop) multiply a raider's `worth` or `steal` by.
+    local function AQ(field)
+        local mult = 1
+        for _, key in ipairs({ "aq20", "aq40" }) do
+            if SHOP.Value(key) > 0 then
+                mult = mult * set[key][field]
+            end
+        end
+        return mult
+    end
+
+    -- Frees the slot of a foe (an outer AQ20 raider holds none).
+    local function FreeSlot(foe)
+        if raid.slots[foe.slot] == foe then
+            raid.slots[foe.slot] = nil
+        end
     end
 
     -- Plays `anims` on a foe for `time` seconds, then lets the update pose it again.
@@ -3301,7 +3487,7 @@ do
     end
 
     -- One blow on a foe: a wound, or death on the last one; a dead foe is worth EVENTS.raid.worth
-    -- (x2 with Raid Ready, x2 again with Crushing Blow, and x3 more one time in `crush.odds`), and what it stole
+    -- (x2 with Raid Ready, x2 again with Crushing Blow, and x3 more, x10 with AQ40, one time in `crush.odds`), and what it stole
     -- (foe.stolen, taken off db.spent) comes back as it was taken, with no multiplier again.
     local function Damage(foe)
         foe.hp = foe.hp - 1
@@ -3310,18 +3496,24 @@ do
             return
         end
         foe.state = "dead"
-        raid.slots[foe.slot] = nil
+        FreeSlot(foe)
         foe:EnableMouse(false)
         Pose(foe, foe.facing, ANIM.death)
         PlayCatchSound()
         local crush = SHOP.Value("crush") > 0
         local lucky = crush and math.random(set.crush.odds) == 1
+            and (SHOP.Value("aq40") > 0 and set.aq40.lucky or set.crush.lucky) -- the crit's factor, or false
+        -- Plunder (shop): a share of the balance before this kill, refund and gain left out.
+        local plunder = SHOP.Value("plunder") > 0 and Share(set.plunder) or 0
+        -- AQ20: the nth kill of the raid x ramp^n.
+        raid.kills = raid.kills + 1
+        local ramp = SHOP.Value("aq20") > 0 and set.aq20.ramp ^ raid.kills or 1
         local amount = SHOP.Gain(set.worth * SHOP.Value("ready") * (crush and set.crush.factor or 1)
-            * (lucky and set.crush.lucky or 1) * events.boost
-            * SPELLS.Greed(foe.x + RUN.size / 2, foe.y + RUN.size / 2))
+            * (lucky or 1) * AQ("worth") * ramp * events.boost
+            * SPELLS.Greed(foe.x + RUN.size / 2, foe.y + RUN.size / 2)) + plunder
         local back = math.min(foe.stolen, db.spent)
         db.spent = db.spent - back
-        Float("+" .. FormatKills(amount + back) .. (lucky and " x" .. set.crush.lucky .. "!" or ""),
+        Float("+" .. FormatKills(amount + back) .. (lucky and " x" .. lucky .. "!" or ""),
             foe.x + RUN.size / 2, foe.y + RUN.size - 12, lucky and GOLD or GREEN)
         AddVirtualKills(amount)
         QUESTS.Note("raider")
@@ -3361,7 +3553,15 @@ do
                 free[#free + 1] = slot
             end
         end
-        if #free == 0 then
+        -- AQ20: past the full ring, raiders keep coming to the outer ring, up to `aq20.max` alive
+        -- (the assistant's cap: every raider is a 3D model), times `aq40.crowd` with AQ40.
+        local alive = 0
+        for _, model in ipairs(raid.foes) do
+            alive = alive + (Alive(model) and 1 or 0)
+        end
+        local outer = #free == 0
+        local cap = set.aq20.max * (SHOP.Value("aq40") > 0 and set.aq40.crowd or 1)
+        if outer and (SHOP.Value("aq20") == 0 or alive >= cap) then
             return
         end
         local foe
@@ -3382,9 +3582,11 @@ do
         local length = set.from[1] + math.random() * (set.from[2] - set.from[1])
         foe.x = math.min(math.max(cx + math.cos(angle) * length - RUN.size / 2, 0), UIParent:GetWidth() - RUN.size)
         foe.y = math.min(math.max(cy + math.sin(angle) * length - RUN.size / 2, 0), UIParent:GetHeight() - RUN.size)
-        foe.slot = free[math.random(#free)]
+        foe.slot, foe.outer = outer and math.random(set.max) or free[math.random(#free)], outer
         foe.state, foe.hp, foe.pose, foe.busyUntil, foe.stolen = "come", set.hits, nil, 0, 0
-        raid.slots[foe.slot] = foe
+        if not outer then
+            raid.slots[foe.slot] = foe
+        end
         foe:SetAlpha(1)
         PlaceFoe(foe)
         foe:EnableMouse(true)
@@ -3394,7 +3596,7 @@ do
     -- A foe in its slot strikes: the companion loses EVENTS.raid.steal off the balance.
     local function Strike(foe)
         Act(foe, set.anims.attack, 0.6)
-        local lost = Lose(SHOP.Scale(set.steal))
+        local lost = Lose(SHOP.Scale(set.steal * AQ("steal")))
         foe.stolen = foe.stolen + lost
         if lost > 0 then
             local cx, cy = companion.Center()
@@ -3416,14 +3618,14 @@ do
 
     local function RaidUpdate(_, elapsed)
         local now, left = GetTime(), 0
-        local speed = set.speed / SHOP.Value("heavy")
+        local speed = set.speed / SHOP.Chain(SHOP.heavy)
         for _, foe in ipairs(raid.foes) do
             local state = foe.state
             if state then
                 left = left + 1
             end
             if state == "come" or state == "fight" then
-                local tx, ty = SlotPoint(foe.slot)
+                local tx, ty = SlotPoint(foe.slot, foe.outer)
                 local fx, fy = foe.x + RUN.size / 2, foe.y + RUN.size / 2
                 local dx, dy = tx - fx, ty - fy
                 local d = math.sqrt(dx * dx + dy * dy)
@@ -3484,7 +3686,7 @@ do
                 foe.state, foe.clock, foe.facing = "flee", 0, RunFacing(dx, dy)
                 -- What it stole is lost: no "Beat a raid without losing anything" for this raid.
                 raid.lost = raid.lost or foe.stolen > 0
-                raid.slots[foe.slot] = nil
+                FreeSlot(foe)
                 foe:EnableMouse(false)
                 Pose(foe, foe.facing, PickAnim(foe, set.anims.run))
             end
@@ -3492,7 +3694,7 @@ do
     end
 
     function starters.raid(token)
-        raid.token, raid.over, raid.slots, raid.lost = token, false, {}, false
+        raid.token, raid.over, raid.slots, raid.lost, raid.kills = token, false, {}, false, 0
         PlaceCompanion() -- makes db.companionAt if there is none yet
         StopIdle()
         raid.scene = { raid = true }
@@ -3502,12 +3704,15 @@ do
         raid:SetScript("OnUpdate", RaidUpdate)
         local function Wave()
             if events.token == token and not raid.over then
-                Spawn()
+                for _ = 1, SHOP.Value("aq40") > 0 and set.aq40.crowd or 1 do -- AQ40: more per wave
+                    Spawn()
+                end
                 C_Timer.After(set.spawn[1] + math.random() * (set.spawn[2] - set.spawn[1]), Wave)
             end
         end
         Wave()
-        C_Timer.After(set.time + (SHOP.Value("ready") > 1 and set.readyTime or 0), function()
+        C_Timer.After(set.time + (SHOP.Value("ready") > 1 and set.readyTime or 0)
+                + (SHOP.Value("aq40") > 0 and set.aq40.time or 0), function()
             if events.token == token then
                 raid.over = true
                 Flee()
@@ -3602,6 +3807,7 @@ do
             return
         end
         boss.landed = true -- no "Win a boss fight without a blow landing" quest for this fight
+        boss.hits = 0 -- World Boss: a blow that lands breaks the x10 series (user, 2026-12-06)
         BossSound("blow")
         local lost = Lose(SHOP.Scale(fight.shield.loss * (SHOP.Value("megaboss") > 0 and fight.mega.loss or 1)))
         Float(lost > 0 and "-" .. FormatKills(lost) or "Hit!", x, y, RED, true)
@@ -3618,8 +3824,13 @@ do
         BossSound("bleed")
         BossSound("wound")
         BossAct(fight.anims.wound, 0.6)
+        -- World Boss (shop): the nth hit of the series x world^(n - 1); a missed sword does not reset
+        -- it (the assistant's reading), a missed shield does (shield.Resolve, the user's rule). Spoils of War (shop): plus a share of the balance before it.
+        boss.hits = boss.hits + 1
+        local spoils = SHOP.Value("spoils") > 0 and Share(fight.spoils) or 0
         local amount = SHOP.Gain(fight.sword.worth * (SHOP.Value("megaboss") > 0 and fight.mega.gain or 1)
-            * events.boost * SPELLS.Greed(x, y))
+            * (SHOP.Value("worldboss") > 0 and fight.world ^ (boss.hits - 1) or 1)
+            * events.boost * SPELLS.Greed(x, y)) + spoils
         Float("+" .. FormatKills(amount), x, y, GOLD, true)
         AddVirtualKills(amount)
         QUESTS.Note("strike")
@@ -3681,7 +3892,7 @@ do
     end
 
     function starters.boss(token)
-        boss.fighting, boss.endAt, boss.landed = true, GetTime() + fight.time, false
+        boss.fighting, boss.endAt, boss.landed, boss.hits = true, GetTime() + fight.time, false, 0
         boss:SetAlpha(0)
         boss:Show()
         ShowModel(model, true)
@@ -5466,6 +5677,17 @@ SlashCmdList[SLASH_KEY] = function(input)
         db.spent, db.shop = 0, {}
         Print("shop reset: nothing bought, " .. FormatKills(SHOP.Balance()) .. " to spend.")
         Refresh()
+    elseif DEV_MODE and cmd == "shop" and arg:match("^set ") then
+        -- shop set <key> <level>: sets an item's level for free, ignoring milestones and prices.
+        local key, level = arg:match("^set%s+(%S+)%s+(%d+)$")
+        local item = key and SHOP.items[key]
+        if not item then
+            Print("usage: shop set <item key> <level>; keys: bait eye gold heavy thicc frenzy dense instinct combo stack mega ultra giga giant giantcrush megaboss worldboss spoils ready crush aq20 aq40 plunder love tithe lucky fed associate best greeeed")
+        else
+            db.shop[key] = math.min(tonumber(level), #item.prices)
+            Print(item.name .. " set to level " .. db.shop[key] .. ": " .. item.Describe(SHOP.Value(key)) .. ".")
+            Refresh()
+        end
     elseif cmd == "shop" then
         if Unlocked("shop") then
             SHOP.Toggle()

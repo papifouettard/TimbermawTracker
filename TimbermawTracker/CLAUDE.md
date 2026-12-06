@@ -8,6 +8,14 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Branch `feat/shop-tiers` (2026-12-06, not released, minor, untested in game; the user asked it in
+  the Dev slot to test by hand): Swarm Frenzy level 3 x1.30 for 1T, no longer making swarms longer (was x1.35 and 3 s for 200B); 1B tier gets Combo x5
+  (10B), Thicc Paws (100B), Giant Crush (500B), AQ20 (500B); new 10T tier (`tier4`) and 10q tier
+  (`tier5`), see "Shop tiers 4 and 5" below. A progression simulation (assistant, headless Chrome,
+  not in the repository) gave about 8 h of active play to 10T and 30-60 min more to 10q: the
+  swarms (Frenzy) make 92-100% of the gains from 1M on; the user was told. Also on this branch
+  (user, 2026-12-06): the companion's rush catches the golden runners of a swarm too; lone golden
+  ones and the chain's stay the player's, but during Companion Frenzy (unchanged).
 - Version 2.10.0 (2026-12-06, tested in game by the user with the dev commands, released at
   their request, "pousse en prod"), branch `feat/quests`: companion quests at 5B, 28 quests
   giving Timbermaw Feathers and Golden Beads that multiply every gain (see "Quests" below).
@@ -375,10 +383,11 @@ it is here.
   Swarm Frenzy (key `frenzy`, values = level 0-3; 2026-12-05, the user's design: level 1 for
   3000 from the shop on, level 2 for 150M from 1M (`upgrades`; 10M at first, the user raised it), level 3 for 200B from 1B
   (`secret`; 5B at first, the user raised it): the nth furbolg caught in a swarm is worth its base, 1 or the golden value, times
-  `SWARM.frenzy.factors[level]`^n (1.2, 1.25, 1.35 since 2026-12-05, user; 1.2, 1.3, 1.6 before, level 2 was 1.4 at first) rounded up, before combo and Well Fed; golden
+  `SWARM.frenzy.factors[level]`^n (1.2, 1.25, 1.3 on `feat/shop-tiers`, 1.35 for level 3 from 2026-12-05, user; 1.2, 1.3, 1.6 before, level 2 was 1.4 at first) rounded up, before combo and Well Fed; golden
   ones and companion catches count, the user's picks; swarm pops spread over `SWARM.time` +
-  `SWARM.frenzy.time` (3 s) per level, so 13, 16, 19 s, each level's 3 s read by the assistant
-  as on top of the one before; the count lives in the swarm table, `run.swarm.caught`, so it
+  `SWARM.frenzy.extra[level]`, so 13, 16, 16 s (level 3 adds no time since `feat/shop-tiers`,
+  user, 2026-12-06; 19 s before, each level's 3 s read by the assistant as on top of the one
+  before); the count lives in the swarm table, `run.swarm.caught`, so it
   restarts with each swarm. 60 catches give about 340k at x1.2 (30M at x1.3, 5T at x1.6, the old levels)
   before multipliers; the user was told),
   Combo (x2/x3/x4 from the 5th catch in a row; `SHOP.streak`, session only; every catch and giant
@@ -439,6 +448,42 @@ it is here.
   icon is the assistant's choice). Dev command `shop reset` refunds everything. The README only
   says a shop comes at 5000, with no item list (user's rule, 2026-12-03), naming only the kinds
   of cosmetics, and the Azshara theme at 1M.
+  Shop tiers 4 and 5 (2026-12-06, branch `feat/shop-tiers`, untested in game). The user's list, with
+  the assistant's readings they did not answer (told as defaults, then "push it to dev"): Swarm
+  Frenzy level 3 x1.30, then x1.25, then x1.30 again for 1T (see above). At 1B: Combo level 4 (x5, 10B); Thicc Paws (`thicc`, 100B, needs Heavy
+  Paws, run time x3; a chain `SHOP.heavy` read through `SHOP.Chain` wherever Heavy Paws was);
+  Swarm Frenzy level 3 now 1T (was 200B; 5T tried) and x1.30 with no time of its own, swarms
+  staying at level 2's 16 s (the user's, 2026-12-06; x1.25 with its 3 s tried on this branch).
+  Giant Crush (`giantcrush`, 150B since the user's test, 500B at first: giant 5 s longer, Nth hit worth N x 1.1^N rounded (1.15 at first, the user lowered it after a test), no cap,
+  `GIANT.crush`); AQ20 (`aq20`, 200B, the user's after a test; 500B the assistant's first guess: raider kills
+  x4, and the nth kill of a raid x1.1^n on top (1.05 at first) (`aq20.ramp`, `raid.kills`, the user's "1.05 more
+  per monster killed", read as compounding within a raid; AQ40 adds no ramp of its own), steals x8, and past the 8 slots raiders keep coming to an outer ring (`foe.outer`, `SlotPoint`'s
+  `outer`, `FreeSlot`), at most `aq20.max` 24 alive, the assistant's cap for the 3D models). At 10T
+  (REWARDS key `tier4`, no title): Well Fed levels 10-12 (the user's "7-9", x30/x50/x100 for
+  20T/100T/500T), Totem of Greeeed (`greeeed`, 1q; 1Q at first, the user's typo: Totem of Greed
+  x100 within 800 px, `SPELLS.totem.greeeed`, read by `SPELLS.Greed`; its shop texts are set after
+  `SPELLS`), Giga Combo (`giga`, 10T, needs Ultra, the user's "after Mega" read as the chain's next,
+  stacks up to 5), Combo level 5 (x6, 20T), Pure Gold level 5 (1000; moved by the user to the 10q tier for 20q, it was 100T then 1Q at 10T), Dense Swarm (`dense`, moved
+  by the user to a new 10Q tier, REWARDS key `tier6`, no title, for 1Q; it was 200T then 20q at
+  10T; swarms x`SWARM.dense` 2), AQ40 (`aq40`, needs AQ20, price not given, 500T: raids 5 s
+  longer, kills x4 and steals x8 again, so x16 / x64 with AQ20; twice as many raiders, the user's
+  on 2026-12-06: `aq40.crowd` 2 raiders per wave and outer-ring cap `aq20.max` x2, so 48 models
+  at most; Crushing Blow's lucky kills x`aq40.lucky` 10 instead of x3, the user's the same day,
+  read as replacing the x3, not on top of it), World Boss (`worldboss`, needs
+  Mega-Boss, 10T, the user's after a test (1q the assistant's first guess): the nth sword hit of a series x10^(n-1), `boss.hits`, a missed
+  sword does not reset it, a missed shield does, the user's rule), Chain of Love (`love`, 5T, the user's, added after the first tests:
+  golden chain x3 per runner instead of 1.9 and 3 more runners, 12; x2.1 and 11 at first, then
+  x2.2, x2.4, x2.5;
+  `EVENTS.chain.love`). At 10q (REWARDS key `tier5`), the assistant's proposals, coded at the
+  user's request: events paid in a share of the balance, as the bonus, so they keep up with the
+  swarms (`Share` in the events block: the balance before the gain, x `events.boost`, no other
+  multiplier): Golden Tithe (`tithe`, 20q: chain runner n gives n x 0.2%, through `run.onCatch`,
+  which now gets the run), Spoils of War (`spoils`, 50q: each sword hit 1%), Plunder (`plunder`,
+  100q: each raider killed 0.25%; the AQ multipliers were proposed on it but left out, they would
+  give up to 4% a kill), Lucky Find (`lucky`, 10q / 1Q: the bonus 10% / 15%), Golden Instinct
+  (`instinct`, 200q: a golden swarm catch sets off an event 1 in `SWARM.instinctOdds` 50, shown
+  "Instinct!"; `events.pending`, started by `ScheduleRun` once nothing else is on). Dev command
+  `shop set <key> <level>` sets a level for free.
   Shop cosmetics (2026-12-04, the user's list, names and prices; untested in game): SHOP items
   with a `look` (`paws`, `burst`, `combo`, `fur`, `golden`, `theme`), bought once (`values` and
   `Describe` set by the loop after `SHOP.items`), listed after the upgrades under a "Cosmetics"
@@ -484,8 +529,8 @@ it is here.
   now, even before the reward. No options toggle of its own (hiding the companion stops it).
   Rush at 50000 (key `rush`, with the title Timbermaw Great Chief; 2026-12-03, the user's design,
   untested in game): every `COMPANION.rush.tick` (0.1 s) a ticker looks for the nearest runner
-  (single or swarm; not the giant; never a golden one, single, swarm or chain: user's rule,
-  2026-12-04, `run.golden`) within `radius` 400 px of the companion's box center (the
+  (single or swarm; not the giant; never a lone or chain golden one: user's rule, 2026-12-04,
+  `run.golden`; golden swarm runners yes since `feat/shop-tiers`, user, 2026-12-06, `run.swarm`) within `radius` 400 px of the companion's box center (the
   user's number), and the companion rushes at it, homing on its center every frame at `speed`
   (220 px/s, the assistant's starting value: the user said it is to be tuned, "it may miss a
   furbolg too fast"; runners go 36-360 px/s, swarm runners 120-360, slower with Heavy Paws), facing
@@ -668,7 +713,7 @@ it is here.
   (shows a standing's style and flashes), `furbolg [golden|swarm|goldswarm|giant]` (a run, a swarm or a giant now, even before it is unlocked), `idle walk|float|swim|emote|sleep|flag` (that
   companion scene now, once the companion shows, even before the scenes are unlocked), `fog <near> <far>`
   (golden run with that gold fog), `flag <x> <y> <delay>` (places and times the flag, plays the scene, session only),
-  `shop reset` (refunds the shop), `wander` (the companion walks to a new spot now), `event chain|raid|bonus|boss`
+  `shop reset` (refunds the shop), `shop set <key> <level>` (an item's level for free), `wander` (the companion walks to a new spot now), `event chain|raid|bonus|boss`
   (that golden event now), `bosssound attack|blow|wound|come|block|bleed|miss <id>` (boss fight sound, session only), `rush [speed]`
   (the companion rushes at furbolgs from now on, session only, at that speed), `fur <npc>|off`
   (the companion as that NPC for the session, to pick the shop's furs), `anim <id>` (plays that

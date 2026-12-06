@@ -70,6 +70,9 @@ across all your characters. Virtual kills unlock rewards:
 Each milestone also gives a title, shown before the virtual kills line. Every reward can be
 hidden in the options window, and the pops can be turned off.
 
+From the shop on, a "Bank" line under the virtual kills shows what you have left to spend, and
+for a few seconds its last gain or loss (`Bank: 10T +1B`).
+
 ## Commands
 
 | Command | Effect |

@@ -8,6 +8,14 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Branch `feat/bank-total` (2026-12-06, the user's request, untested in game): from the shop
+  (5000), the virtual kills line ends with a second line "Bank: <balance>" (`SHOP.BankLine`,
+  the shop balance, read as the user's "banque" since losses only lower it), followed for
+  `SHOP.bank.show` (3) seconds by its last change in green "+N" or red "-N". `ApplyRewards`
+  compares the balance with the last one it saw (`SHOP.bank.last`), so every change counts:
+  catches, hits, losses, the raid refund (one change with the kill, as its floating text), and
+  purchases too (the assistant's choice, nothing excludes them). Only the last change shows, not
+  a sum. Changes made while the window is hidden show once it is back.
 - Version 2.15.0 (2026-12-06, released at the user's request, "tu peux mettre en prod", with no
   in-game test reported), branch `feat/tier-titles`: the user's titles for
   shop tiers 4 (10T) to 28, the same six ranks per group (`TITLES`, before `REWARDS`; set on the

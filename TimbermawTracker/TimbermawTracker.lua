@@ -1102,6 +1102,12 @@ function SHOP.Balance()
     return math.max(db.virtualKills - db.spent, 0)
 end
 
+-- The "Bank" line under the virtual kills line: the balance and, for `show` seconds, its last
+-- change (a catch, a loss, a purchase). `last` is the balance the window saw last (nil before the
+-- first refresh, so logging in shows no change); `token` changes with every change, so only the
+-- latest one's timer clears `delta`. Filled in by ApplyRewards, read by SHOP.BankLine.
+SHOP.bank = { show = 3, delta = 0, token = 0 }
+
 -- The combo multiplier of the current row (1 when none applies).
 function SHOP.Combo()
     local stacks = math.min(math.floor(SHOP.streak / SHOP.combo.from), SHOP.Chain(SHOP.combo.stacks))
@@ -1275,7 +1281,20 @@ function TITLES.Current()
     return current
 end
 
--- "Timbermaw WoodBender  Virtual kills: 37 (next reward at 50)"
+-- "Bank: 10T +1B", once the shop is unlocked; "" before.
+function SHOP.BankLine()
+    if not Unlocked("shop") then
+        return ""
+    end
+    local bank, change = SHOP.bank, ""
+    if bank.delta ~= 0 then
+        change = bank.delta > 0 and ("  |cff66ff66+" .. FormatKills(bank.delta) .. "|r")
+            or ("  |cffff4033-" .. FormatKills(-bank.delta) .. "|r")
+    end
+    return "\nBank: |cffffd100" .. FormatKills(SHOP.Balance()) .. "|r" .. change
+end
+
+-- "Timbermaw WoodBender  Virtual kills: 37 (next reward at 50)", then the bank line.
 local function VirtualLine()
     local nextReward
     for _, reward in ipairs(REWARDS) do
@@ -1287,7 +1306,7 @@ local function VirtualLine()
     local current = TITLES.Current()
     local title = current and (TITLES.Text(current, GetTime()) .. "  ") or ""
     local goal = nextReward and ("next reward at " .. FormatKills(nextReward)) or "all rewards unlocked"
-    return string.format("%sVirtual kills: %s (%s)", title, FormatKills(db.virtualKills), goal)
+    return string.format("%sVirtual kills: %s (%s)", title, FormatKills(db.virtualKills), goal) .. SHOP.BankLine()
 end
 
 local function StandingName(id)
@@ -2515,6 +2534,20 @@ local function ApplyRewards()
     local showBovine = bovine.loaded and Unlocked("secret") and not db.hidden.head
     bovine:SetShown(showBovine)
     ShowModel(head, Shows("head") and not showBovine)
+    -- A balance other than the one seen last is a change: the bank line shows it for bank.show
+    -- seconds, then is drawn again without it (unless a newer change came meanwhile).
+    local bank, balance = SHOP.bank, SHOP.Balance()
+    if bank.last and balance ~= bank.last then
+        bank.delta, bank.token = balance - bank.last, bank.token + 1
+        local token = bank.token
+        C_Timer.After(bank.show, function()
+            if bank.token == token then
+                bank.delta = 0
+                virtualText:SetText(VirtualLine())
+            end
+        end)
+    end
+    bank.last = balance
     virtualText:SetText(VirtualLine())
     local current = TITLES.Current()
     virtualText.fx:SetShown(current and (current.shine or current.wave) and true or false)

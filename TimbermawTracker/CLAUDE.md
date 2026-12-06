@@ -8,7 +8,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Next version, branch `feat/shop-tiers-28` (2026-12-06, the user's request, untested in game):
+- Version 2.14.0 (2026-12-06, released at the user's request, "push en prod", with no in-game
+  test reported), branch `feat/shop-tiers-28`:
   tiers 21 (10aD) to 28 (10bS), same rules as tiers 6 to 20 (`SHOP.tiers.to` 28); Pure Gold
   50T, 250T, 1q, 5q, 25q, 100q, 500q, 2.5Q; Combo up to x31, Well Fed up to x5e25 (5bO).
   README (the user's rule, same day): the rewards table gives one short line per milestone (what

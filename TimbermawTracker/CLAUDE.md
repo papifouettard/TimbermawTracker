@@ -235,6 +235,14 @@ it is here.
 - Tested in game by the user on 2026-11-27: the window shows, with the French client's standing
   names; the combat log was refused.
 
+## Economy simulation
+- `tools/economy-sim.html` plays whole games of the virtual kills economy and flags design flaws;
+  run it on every branch that changes the economy (root `CLAUDE.md`, "Economy simulation"). It
+  reads prices, values and constants from this addon's Lua, but its rules mirror the code by hand:
+  a change to how gains are made (catch, swarm, giant, golden events, combo, Well Fed, spells,
+  quests) or a new shop effect updates the page in the same commit. The older simulations quoted
+  in Status (scratchpad only) are not comparable with it.
+
 ## Structure (TimbermawTracker.lua)
 - Constants at the top: game values (`FACTIONS`, one entry per faction, and `FACTION_KEYS`, the toggle
   order), standing thresholds in absolute reputation (`THRESHOLDS`,

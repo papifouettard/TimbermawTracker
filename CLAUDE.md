@@ -64,6 +64,31 @@ The user speaks French: answer in French, but write code, comments and in-game t
   tools read as part of the file name.
 - `dist/` and `tools/*-preview*.png` are generated and ignored by git.
 
+## Economy simulation (`tools/economy-sim.html`, the user's decisions of 2026-12-06)
+- A GitHub release is a checkpoint; the CurseForge upload is the players' release, and the user's
+  "release sur CurseForge" means they tested. What guards the design is this simulation.
+- When: on every TimbermawTracker branch that changes the economy (prices, values, unlocks,
+  multipliers, gains, odds, durations: the `SHOP`, `SWARM`, `GIANT`, `EVENTS`, `SPELLS`, `QUESTS`,
+  `RUN`, `GOLDEN` tables or the code that turns them into gains), once the branch is ready to test,
+  and again if its numbers change before release. Not for textures, sounds, texts or UI.
+- How: export main's Lua to the scratchpad (`git show timbermaw/main:TimbermawTracker/TimbermawTracker.lua > <scratchpad>/main.lua`),
+  then run the page from the branch's worktree with headless Chrome (no Python, Node or Lua here):
+  `"/c/Program Files/Google/Chrome/Application/chrome.exe" --headless=new --disable-gpu --no-first-run --allow-file-access-from-files --user-data-dir=<scratchpad>/chrome-profile --virtual-time-budget=900000 --dump-dom "file:///<worktree>/tools/economy-sim.html?base=file:///<scratchpad>/main.lua"`
+  (about a minute) and read the `<pre id="out">` of the dumped page. `seeds=<n>` changes the runs
+  per profile (6).
+- What the user gets, in French: hours to each tier per profile (main → branch) and the alerts:
+  a tier bought out in less than 1 h after reaching it (reference profile "average"), one source
+  making more than 70% of a stretch's gains, a single event worth a whole stretch, an item level
+  bought after the next tier, as a filler or never. Each new alert with its cause and a fix
+  proposed. Alerts inform, they never block a release.
+- The user may accept an alert: then add it to `ACCEPTED` in the page (key as printed, value, date,
+  their reason), in the branch's commits. It stays silent until clearly worse.
+- The page reads every price, value, unlock and constant from the Lua; the RULES (how a catch, a
+  swarm, a raid, a boss... turns them into gains) and the player profiles live in the page. A branch
+  that changes a rule, adds a mechanic or a shop item with a new effect changes the page in the same
+  commit (a value the page cannot read makes it stop with the path it needs). Tooling only: no
+  addon version.
+
 ## Dev mode
 - An addon's .toc may list `Dev.lua` before its main file. `Dev.lua` exists only on the
   development machine (ignored by git) and sets `ns.devMode = true` through the addon namespace

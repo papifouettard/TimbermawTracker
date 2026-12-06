@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TimbermawTracker economy simulation</title>
+<style>
+  body { font: 13px/1.4 Consolas, monospace; margin: 16px; background: #15130f; color: #e8e2d0; }
+  #status { color: #ffd100; }
+  pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<!--
+  Economy simulation of TimbermawTracker (tooling, no addon version; the user's decisions of
+  2026-12-06): simulated players play a whole game, from 0 virtual kills until every shop level is
+  bought, and the report flags design flaws (tiers bought out too fast, one source of gains making
+  nearly all of them, single events worth a whole tier, items not worth buying). Run on every
+  branch that changes the economy, before its release: see root CLAUDE.md, "Economy simulation".
+
+  What comes from the Lua (TimbermawTracker/TimbermawTracker.lua, read as text, never copied
+  here): every shop item's prices, values, unlocks and requirements, the milestones (REWARDS), the
+  tier rules' data (SHOP.tiers) and every game constant the rules below use (RUN, SWARM, GIANT,
+  EVENTS, SPELLS, QUESTS, SHOP.combo). What lives here: the RULES (how a catch, a swarm, a raid...
+  turns constants into gains), which must follow the Lua by hand, and the player profiles. A branch
+  that changes a rule changes it here in the same commit.
+
+  Run (no Python, Node or Lua on this machine; headless Chrome, which needs the file flag to read
+  the Lua next to this page):
+    "/c/Program Files/Google/Chrome/Application/chrome.exe" --headless=new --disable-gpu --no-first-run
+      --allow-file-access-from-files --user-data-dir=<scratch dir>/chrome-profile
+      --virtual-time-budget=900000 --dump-dom "file:///<repo or worktree>/tools/economy-sim.html"
+  Query parameters (all optional): seeds=<runs per profile, default 6>, base=<file URL of another
+  TimbermawTracker.lua, e.g. main's, exported to the scratchpad>: runs both and shows base -> this.
+  Opened in a normal browser without the flag, the page asks for the Lua file instead.
+-->
+<div id="status">Running…</div>
+<div id="pick" hidden>
+  <p>This browser refused to read the Lua file next to this page. Pick
+  <code>TimbermawTracker/TimbermawTracker.lua</code> (and its <code>.toc</code>):</p>
+  <input type="file" id="files" multiple accept=".lua,.toc">
+</div>
+<pre id="out"></pre>
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------------------------
+// Settings of the report (the user's choices, 2026-12-06).
+const ALERTS = {
+  reference: "average",   // profile for "tier too short" and "useless item"
+  tooShortHours: 1,       // a tier whose levels are all bought within this many hours of reaching it
+  dominantShare: 0.7,     // one source making more than this share of a stretch's gains
+  jackpotRunShare: 0.25,  // a single event worth the whole stretch in at least this share of runs
+  uselessRunShare: 0.5,   // a level bought late (after the next tier) or as a filler in this share of runs
+};
+// Alerts the user accepted: silent while not clearly worse than `value` (see `worse`). Add one at
+// the user's word only, with the date and their reason. key: as printed in the report; value:
+// the alert's worst share (dominant), worst share of runs (jackpot), hours (tooShort) or number
+// of levels flagged (useless).
+const ACCEPTED = [
+  // { key: "dominant | regular | swarm", value: 0.95, date: "2026-12-06", reason: "..." },
+];
+const EVAL = { hours: 1, seeds: 2, every: 2 }; // payback measure: sim hours, seeds, re-choice period (h)
+const CAP_HOURS = 3000;   // a run stops there at the latest
+const AFTER_HOURS = 5;    // a run goes on that long after its last purchase
+
+// Player profiles (the user's remarks of 2026-12-06: swarm clicks 60-80% accurate, shields missed
+// often; "average" is the user's typical player). attention: share of pops watched; single: odds
+// to click a watched lone furbolg; swarm: clicks per second in a swarm, swarmAcc their accuracy;
+// giant: clicks per second; chain: odds to catch each chain runner; sword / shield: odds to click
+// them; raid: clicks per second in a raid, raidEscape: raider strikes landing per raid (x5 s);
+// totemCover: share of catches within the totem's radius; qph: quests done per hour.
+const PROFILES = {
+  good:    { attention: 0.9, single: 0.92, swarm: 2.5, swarmAcc: 0.8, giant: 6, chain: 0.85,
+             sword: 0.75, shield: 0.8, raid: 3, raidEscape: 2, totemCover: 0.7, qph: 5 },
+  regular: { attention: 0.75, single: 0.88, swarm: 2, swarmAcc: 0.7, giant: 5, chain: 0.8,
+             sword: 0.65, shield: 0.7, raid: 2.5, raidEscape: 3, totemCover: 0.6, qph: 4 },
+  average: { attention: 0.6, single: 0.85, swarm: 1.2, swarmAcc: 0.6, giant: 4, chain: 0.7,
+             sword: 0.5, shield: 0.55, raid: 1.5, raidEscape: 5, totemCover: 0.4, qph: 3 },
+  casual:  { attention: 0.5, single: 0.85, swarm: 1.5, swarmAcc: 0.6, giant: 4, chain: 0.75,
+             sword: 0.55, shield: 0.6, raid: 2, raidEscape: 4, totemCover: 0.5, qph: 3 },
+};
+// Further assumptions of the rules, unverified in game: the companion's rush catches this share
+// of the lone runners the player misses (by Associate / Best Friend bought) and this many swarm
+// runners per second; a raid kill needs EVENTS.raid.hits clicks, Crushing Blow and each AQ make
+// x1.5 / x1.3 / x1.3 kills per second, at most
+// raidCap kills per second without AQ20 (its ring is full); a run caught takes 1.5 s.
+const ASSUME = { rushSingle: [0.4, 0.6, 0.8], rushSwarm: 0.3, crushKills: 1.5, aqKills: 1.3, raidCap: 1.5, caughtTime: 1.5 };
+const SOURCES = ["single", "golden", "swarm", "giant", "chain", "tithe", "bonus", "boss", "raid"];
+
+// ---------------------------------------------------------------------------------------------
+// Lua reader: tokenizes the file and evaluates the table constructors of top-level tables
+// (`local NAME = { ... }`). Values: numbers, strings, booleans, nil (null), nested tables, and
+// arithmetic on numbers and on paths to other tables' fields (GOLDEN.kills, SWARM.odds * 6).
+// Anything else (functions, string concatenation, calls) reads as null. Tables are objects with
+// Lua keys: positional entries at 1, 2, ... (luaList gives them as an array).
+function tokenize(src) {
+  const toks = [], n = src.length;
+  const NUM = /0[xX][0-9a-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
+  const LONG = /\[(=*)\[/y;
+  let i = 0;
+  while (i < n) {
+    const c = src[i];
+    if (c === "-" && src[i + 1] === "-") {
+      LONG.lastIndex = i + 2;
+      const m = LONG.exec(src);
+      if (m) { const end = src.indexOf("]" + m[1] + "]", i); i = end < 0 ? n : end + m[1].length + 2; }
+      else { const end = src.indexOf("\n", i); i = end < 0 ? n : end; }
+      continue;
+    }
+    if (c === " " || c === "\t" || c === "\r" || c === "\n") { i++; continue; }
+    if (c === '"' || c === "'") {
+      let j = i + 1, s = "";
+      while (j < n && src[j] !== c) { if (src[j] === "\\") { s += src[j + 1]; j += 2; } else s += src[j++]; }
+      toks.push({ t: "str", v: s }); i = j + 1; continue;
+    }
+    if (c === "[") {
+      LONG.lastIndex = i;
+      const m = LONG.exec(src);
+      if (m) {
+        const end = src.indexOf("]" + m[1] + "]", i);
+        toks.push({ t: "str", v: src.slice(i + m[0].length, end) }); i = end + m[1].length + 2; continue;
+      }
+    }
+    if (/[A-Za-z_]/.test(c)) {
+      let j = i + 1;
+      while (j < n && /[A-Za-z0-9_]/.test(src[j])) j++;
+      toks.push({ t: "name", v: src.slice(i, j) }); i = j; continue;
+    }
+    if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(src[i + 1]))) {
+      NUM.lastIndex = i;
+      const m = NUM.exec(src);
+      toks.push({ t: "num", v: Number(m[0]) }); i += m[0].length; continue;
+    }
+    const two = src.substr(i, 2);
+    if (src.substr(i, 3) === "...") { toks.push({ t: "op", v: "..." }); i += 3; continue; }
+    if (["==", "~=", "<=", ">=", "..", "::"].includes(two)) { toks.push({ t: "op", v: two }); i += 2; continue; }
+    toks.push({ t: "op", v: c }); i++;
+  }
+  return toks;
+}
+
+const FAIL = {};
+const OPEN = { "(": ")", "[": "]", "{": "}" };
+const BLOCK_OPEN = new Set(["function", "if", "do", "repeat"]);
+const BLOCK_CLOSE = new Set(["end", "until"]);
+
+class LuaFile {
+  constructor(src) { this.toks = tokenize(src); this.cache = {}; }
+  top(name) {
+    if (name in this.cache) return this.cache[name] === FAIL ? undefined : this.cache[name];
+    const T = this.toks;
+    for (let i = 0; i + 2 < T.length; i++) {
+      if (T[i].t === "name" && T[i].v === name && T[i + 1].v === "=" && T[i + 2].v === "{"
+          && !(i > 0 && T[i - 1].v === ".")) {
+        this.cache[name] = FAIL; // parsing: a reference to itself reads as unknown
+        const p = { i: i + 2 };
+        return this.cache[name] = this.table(p);
+      }
+    }
+    this.cache[name] = FAIL; // not a table of this file (a game global such as SOUNDKIT)
+    return undefined;
+  }
+  get(path) {
+    const parts = path.split(".");
+    let v = this.top(parts[0]);
+    for (const k of parts.slice(1)) {
+      if (v == null || typeof v !== "object") return undefined;
+      v = v[/^\d+$/.test(k) ? +k : k];
+    }
+    return v;
+  }
+  // Skips tokens from p.i up to a top-level "," ";" or "}" (not consumed); returns them.
+  slice(p) {
+    const T = this.toks, out = [], stack = [];
+    let blocks = 0;
+    for (; p.i < T.length; p.i++) {
+      const t = T[p.i];
+      if (t.t === "name" && BLOCK_OPEN.has(t.v)) blocks++;
+      else if (t.t === "name" && BLOCK_CLOSE.has(t.v)) blocks--;
+      else if (t.t === "op" && OPEN[t.v]) stack.push(OPEN[t.v]);
+      else if (t.t === "op" && stack.length && t.v === stack[stack.length - 1]) stack.pop();
+      else if (t.t === "op" && !stack.length && !blocks && (t.v === "," || t.v === ";" || t.v === "}")) break;
+      out.push(t);
+    }
+    return out;
+  }
+  value(p) {
+    if (this.toks[p.i].v === "{") return this.table(p);
+    return this.expr(this.slice(p));
+  }
+  table(p) {
+    const T = this.toks, obj = {};
+    let pos = 0;
+    p.i++; // "{"
+    while (T[p.i].v !== "}") {
+      let key;
+      if (T[p.i].t === "op" && T[p.i].v === "[") {
+        p.i++;
+        const keyToks = [];
+        let depth = 0;
+        while (!(depth === 0 && T[p.i].v === "]")) { if (T[p.i].v === "[") depth++; if (T[p.i].v === "]") depth--; keyToks.push(T[p.i++]); }
+        p.i += 2; // "]" "="
+        key = this.expr(keyToks);
+      } else if (T[p.i].t === "name" && T[p.i + 1].t === "op" && T[p.i + 1].v === "=") {
+        key = T[p.i].v; p.i += 2;
+      } else {
+        key = ++pos;
+      }
+      obj[key] = this.value(p);
+      if (T[p.i].v === "," || T[p.i].v === ";") p.i++;
+    }
+    p.i++; // "}"
+    Object.defineProperty(obj, "luaN", { value: pos });
+    return obj;
+  }
+  // Numbers, strings, nil, booleans, paths, + - * / % ^ and parentheses; null for anything else.
+  expr(toks) {
+    let i = 0;
+    const PREC = { "+": 1, "-": 1, "*": 2, "/": 2, "%": 2, "^": 4 };
+    const num = v => { if (typeof v !== "number") throw FAIL; return v; };
+    const primary = () => {
+      const t = toks[i++];
+      if (!t) throw FAIL;
+      if (t.t === "num" || t.t === "str") return t.v;
+      if (t.t === "op" && t.v === "(") { const v = expr(0); if (!toks[i] || toks[i++].v !== ")") throw FAIL; return v; }
+      if (t.t !== "name") throw FAIL;
+      if (t.v === "nil") return null;
+      if (t.v === "true" || t.v === "false") return t.v === "true";
+      if (["and", "or", "not", "function"].includes(t.v)) throw FAIL;
+      let path = t.v;
+      while (toks[i] && toks[i].t === "op" && (toks[i].v === "." || toks[i].v === "[")) {
+        if (toks[i].v === ".") { path += "." + toks[i + 1].v; i += 2; }
+        else if (toks[i + 1] && toks[i + 1].t === "num" && toks[i + 2] && toks[i + 2].v === "]") { path += "." + toks[i + 1].v; i += 3; }
+        else throw FAIL;
+      }
+      if (toks[i] && toks[i].t === "op" && (toks[i].v === "(" || toks[i].v === ":")) throw FAIL;
+      const v = path === "math.pi" ? Math.PI : path === "math.huge" ? Infinity : this.get(path);
+      if (v === undefined) throw FAIL;
+      return v;
+    };
+    const unary = () => {
+      if (toks[i] && toks[i].t === "op" && toks[i].v === "-") { i++; return -num(expr(3)); }
+      return primary();
+    };
+    const expr = min => {
+      let left = unary();
+      for (;;) {
+        const t = toks[i], prec = t && t.t === "op" ? PREC[t.v] : undefined;
+        if (prec === undefined || prec < min) break;
+        i++;
+        const right = num(expr(t.v === "^" ? prec : prec + 1));
+        left = num(left);
+        left = t.v === "+" ? left + right : t.v === "-" ? left - right : t.v === "*" ? left * right
+             : t.v === "/" ? left / right : t.v === "%" ? left % right : Math.pow(left, right);
+      }
+      return left;
+    };
+    try {
+      const v = expr(0);
+      return i === toks.length ? v : null;
+    } catch (e) {
+      if (e === FAIL) return null;
+      throw e;
+    }
+  }
+}
+const luaList = t => { const out = []; for (let k = 1; k <= (t.luaN || 0); k++) out.push(t[k] === undefined ? null : t[k]); return out; };
+
+// ---------------------------------------------------------------------------------------------
+// The game as the Lua defines it: items, milestones and constants.
+function readGame(src, toc) {
+  const L = new LuaFile(src);
+  const need = path => {
+    const v = L.get(path);
+    if (v === undefined || v === null) throw new Error("No value for " + path + " in the Lua file: update the simulation.");
+    return v;
+  };
+  const list = path => luaList(need(path));
+
+  const items = {};
+  for (const rec of list("SHOP.items")) {
+    if (rec.look) continue; // cosmetics give nothing
+    items[rec.key] = { key: rec.key, name: rec.name, prices: luaList(rec.prices), values: luaList(rec.values),
+                       unlocks: rec.unlocks ? luaList(rec.unlocks) : [], requires: rec.requires || null };
+  }
+  const unlockAt = {};
+  for (const r of list("REWARDS")) if (r.key) unlockAt[r.key] = r.kills;
+  // Tiers from..to: mirrors the `do` block after FormatKills in the Lua (AddLevel).
+  const tiers = need("SHOP.tiers"), fed = luaList(tiers.fed), fedPrices = luaList(tiers.fedPrices), gold = luaList(tiers.gold);
+  const addLevel = (item, price, value, key) => { item.prices.push(price); item.values.push(value); item.unlocks[item.prices.length - 1] = key; };
+  for (let n = tiers.from; n <= tiers.to; n++) {
+    const key = "tier" + n, unit = Math.pow(1000, n);
+    addLevel(items.gold, 100 * unit, gold[n - tiers.from], key);
+    fed.forEach((f, i) => addLevel(items.fed, fedPrices[i] * unit, f * Math.pow(10, n - 3), key));
+    addLevel(items.combo, 500 * unit, n + 3, key);
+    unlockAt[key] = 10 * unit;
+  }
+  for (const k in items) {
+    const it = items[k];
+    while (it.unlocks.length < it.prices.length) it.unlocks.push(null);
+    for (const u of it.unlocks) if (u && !(u in unlockAt)) throw new Error("Unknown milestone " + u + " for " + k);
+    if (it.values.length !== it.prices.length + 1) throw new Error("Item " + k + ": values and prices do not match.");
+    it.values.forEach((v, i) => { if (typeof v !== "number") throw new Error("Item " + k + ": value " + (i + 1) + " unreadable."); });
+  }
+
+  const quests = list("QUESTS.list").map(q => {
+    const odds = q.odds || need("QUESTS.tiers")[q.tier];
+    if (!odds) throw new Error("Quest " + q.key + " has no odds.");
+    return Object.entries(odds).filter(([k]) => k !== "luaN");
+  });
+  const questBonus = {};
+  for (const it of list("QUESTS.items")) questBonus[it.key] = it.bonus;
+  const totemSpell = list("SPELLS.list").find(s => s.key === "totem");
+
+  const range = path => { const r = list(path); return [r[0], r[1]]; };
+  const C = {
+    runDelay: range("RUN.delay"), runTime: range("RUN.time"),
+    comboFrom: need("SHOP.combo.from"),
+    swarm: { odds: need("SWARM.odds"), size: range("SWARM.size"), time: need("SWARM.time"),
+             factors: list("SWARM.frenzy.factors"), extra: need("SWARM.frenzy.extra"),
+             runTime: range("SWARM.runTime"), goldenOdds: need("SWARM.goldenOdds"), allGoldenOdds: need("SWARM.allGoldenOdds") },
+    giant: { odds: need("GIANT.odds"), time: need("GIANT.time"), crushTime: need("GIANT.crush.time"), crushFactor: need("GIANT.crush.factor") },
+    chain: { count: need("EVENTS.chain.count"), factor: need("EVENTS.chain.factor"), time: range("EVENTS.chain.time"),
+             gap: need("EVENTS.chain.gap"), tithe: need("EVENTS.chain.tithe"),
+             loveFactor: need("EVENTS.chain.love.factor"), loveExtra: need("EVENTS.chain.love.extra") },
+    raid: { time: need("EVENTS.raid.time"), readyTime: need("EVENTS.raid.readyTime"), hits: need("EVENTS.raid.hits"),
+            max: need("EVENTS.raid.max"), worth: need("EVENTS.raid.worth"), steal: need("EVENTS.raid.steal"),
+            flee: need("EVENTS.raid.flee"), crushFactor: need("EVENTS.raid.crush.factor"), crushOdds: need("EVENTS.raid.crush.odds"),
+            crushLucky: need("EVENTS.raid.crush.lucky"), aq20Worth: need("EVENTS.raid.aq20.worth"),
+            aq20Steal: need("EVENTS.raid.aq20.steal"), aq20Ramp: need("EVENTS.raid.aq20.ramp"),
+            aq40Worth: need("EVENTS.raid.aq40.worth"), aq40Steal: need("EVENTS.raid.aq40.steal"),
+            aq40Time: need("EVENTS.raid.aq40.time"), aq40Lucky: need("EVENTS.raid.aq40.lucky") },
+    tribute: { share: need("EVENTS.tribute.share"), from: need("EVENTS.tribute.from"), odds: need("EVENTS.tribute.odds") },
+    boss: { time: need("EVENTS.boss.time"), megaGain: need("EVENTS.boss.mega.gain"), megaLoss: need("EVENTS.boss.mega.loss"),
+            world: need("EVENTS.boss.world"), shieldEvery: range("EVENTS.boss.shield.every"), shieldShow: need("EVENTS.boss.shield.show"),
+            loss: need("EVENTS.boss.shield.loss"), swordEvery: range("EVENTS.boss.sword.every"), worth: need("EVENTS.boss.sword.worth") },
+    spells: { max: need("SPELLS.max"), regen: need("SPELLS.regen"), innervate: need("SPELLS.innervate"), fail: need("SPELLS.fail"),
+              totemCost: totemSpell.cost, totemTime: need("SPELLS.totem.time"), totemFactor: need("SPELLS.totem.factor"),
+              greeeedFactor: need("SPELLS.totem.greeeed.factor") },
+    questDelay: need("QUESTS.delay"),
+  };
+  for (const p in PROFILES) if (PROFILES[p].qph > 3600 / C.questDelay) throw new Error("Profile " + p + " does quests faster than QUESTS.delay allows.");
+
+  // Milestones that open shop levels, in order: the stretches of the report.
+  const opens = new Set(["shop"]);
+  for (const k in items) for (const u of items[k].unlocks) if (u) opens.add(u);
+  const stretches = [...opens].map(k => ({ key: k, at: unlockAt[k] })).sort((a, b) => a.at - b.at);
+  const version = ((toc || "").match(/^## Version:\s*(\S+)/m) || [])[1] || "?";
+  return { items, unlockAt, quests, questBonus, C, stretches, version };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The rules: one pop at a time, as the addon plays it (see TimbermawTracker/CLAUDE.md).
+// S is the whole state of a run (plain data, so a copy of it measures a purchase); T records the
+// report's figures, null while measuring.
+function rng(S) { // mulberry32, its state kept in S
+  S.seed = S.seed + 0x6D2B79F5 | 0;
+  let t = Math.imul(S.seed ^ S.seed >>> 15, 1 | S.seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+}
+const U = (S, a, b) => a + rng(S) * (b - a);
+const RI = (S, a, b) => a + Math.floor(rng(S) * (b - a + 1));
+
+function newState(G, seed) {
+  const lvl = {};
+  for (const k in G.items) lvl[k] = 0;
+  return { seed, lvl, total: 0, spent: 0, income: 0, t: 0, streak: 0, qmult: 1, mana: 0, totemLeft: 0, questClock: 0 };
+}
+const cloneState = S => ({ ...S, lvl: { ...S.lvl } });
+
+function play(G, P, S, T) {
+  const C = G.C, items = G.items;
+  const has = k => S.total >= G.unlockAt[k];
+  const val = k => items[k].values[S.lvl[k]];
+  const owned = k => S.lvl[k] > 0;
+  const chain = keys => { let v = val(keys[0]); for (let i = 1; i < keys.length; i++) if (owned(keys[i])) v = val(keys[i]); return v; };
+  const combo = () => Math.pow(val("combo"), Math.min(Math.floor(S.streak / C.comboFrom), chain(["stack", "mega", "ultra", "giga"])));
+  const balance = () => Math.max(S.total - S.spent, 0);
+  const heavy = () => chain(["heavy", "thicc"]);
+  const rush = () => has("rush") ? chain(["associate", "best"]) : -1;
+  const greed = () => (S.totemLeft <= 0 || rng(S) >= P.totemCover) ? 1
+    : owned("greeeed") ? C.spells.greeeedFactor : C.spells.totemFactor;
+  const credit = (g, src) => { S.total += g; S.income += g; if (T) T.gain(S, g, src); };
+  const gain = (base, src) => { S.streak++; credit(Math.ceil(base * combo() * val("fed") * S.qmult), src); };
+  const lose = amount => { const l = Math.min(amount, balance()); S.spent += l; S.income -= l; };
+  const scale = base => base * combo() * val("fed");
+  const share = s => Math.floor(balance() * s);
+  const advance = dt => {
+    S.t += dt;
+    if (has("powers")) { // the player plants a Totem of Greed whenever it is down and mana allows
+      S.mana = Math.min(C.spells.max, S.mana + dt / (owned("innervate") ? C.spells.innervate : C.spells.regen));
+      S.totemLeft -= dt;
+      if (S.totemLeft <= 0 && S.mana >= C.spells.totemCost) {
+        S.mana -= C.spells.totemCost;
+        if (rng(S) >= C.spells.fail) S.totemLeft = C.spells.totemTime;
+      }
+    }
+    if (has("quests")) { // a quest done every 1/qph hours, drawn among all, its item by its odds
+      S.questClock += dt;
+      const every = 3600 / P.qph;
+      while (S.questClock >= every) {
+        S.questClock -= every;
+        const odds = G.quests[RI(S, 0, G.quests.length - 1)];
+        let r = rng(S) * 100;
+        for (const [k, o] of odds) { r -= o; if (r < 0) { S.qmult *= 1 + G.questBonus[k]; break; } }
+      }
+    }
+  };
+
+  function event() {
+    if (has(C.tribute.from) && rng(S) < C.tribute.odds) { lose(share(C.tribute.share)); return; }
+    const kind = ["chain", "bonus", "boss", "raid"][RI(S, 0, 3)]; // the companion always shows
+    if (T) T.begin(kind);
+    if (kind === "chain") {
+      const love = owned("love");
+      const count = C.chain.count + (love ? C.chain.loveExtra : 0), f = love ? C.chain.loveFactor : C.chain.factor;
+      for (let step = 1; step <= count; step++) {
+        if (rng(S) >= P.chain) { advance((C.chain.time[0] + C.chain.time[1]) / 2 * heavy()); break; }
+        if (owned("tithe")) credit(share(C.chain.tithe), "tithe");
+        gain(Math.round(val("gold") * Math.pow(f, step)) * greed(), "chain");
+        advance(1.5 + C.chain.gap);
+      }
+    } else if (kind === "bonus") {
+      credit(Math.max(1, Math.floor(balance() * val("lucky"))), "bonus");
+    } else if (kind === "boss") {
+      const B = C.boss, mega = owned("megaboss"), world = owned("worldboss");
+      const evs = [];
+      for (let t = U(S, ...B.swordEvery); t + 1 <= B.time; t += U(S, ...B.swordEvery)) evs.push([t, "sword"]);
+      for (let t = U(S, ...B.shieldEvery); t + B.shieldShow <= B.time; t += U(S, ...B.shieldEvery)) evs.push([t, "shield"]);
+      evs.sort((a, b) => a[0] - b[0]);
+      let hits = 0, walled = false;
+      for (const [, e] of evs) {
+        if (e === "sword") {
+          if (rng(S) < P.sword) {
+            hits++;
+            gain(B.worth * (mega ? B.megaGain : 1) * (world ? Math.pow(B.world, hits - 1) : 1) * greed(), "boss");
+          }
+        } else if (rng(S) >= P.shield) {
+          if (hits > 0 && !walled && owned("wall")) { walled = true; continue; }
+          hits = 0;
+          lose(scale(B.loss * (mega ? B.megaLoss : 1)));
+        }
+      }
+      advance(B.time);
+    } else {
+      const R = C.raid, aq20 = owned("aq20"), aq40 = owned("aq40"), crush = owned("crush");
+      const time = R.time + (val("ready") > 1 ? R.readyTime : 0) + (aq40 ? R.aq40Time : 0);
+      let rate = P.raid / R.hits * (crush ? ASSUME.crushKills : 1) * (aq20 ? ASSUME.aqKills : 1) * (aq40 ? ASSUME.aqKills : 1);
+      if (!aq20) rate = Math.min(rate, ASSUME.raidCap);
+      const kills = Math.floor(rate * time + rng(S));
+      for (let i = 1; i <= kills; i++) {
+        const lucky = crush && RI(S, 1, R.crushOdds) === 1;
+        gain(R.worth * val("ready") * (crush ? R.crushFactor : 1) * (lucky ? (aq40 ? R.aq40Lucky : R.crushLucky) : 1)
+             * (aq20 ? R.aq20Worth : 1) * (aq40 ? R.aq40Worth : 1) * (aq20 ? Math.pow(R.aq20Ramp, i) : 1) * greed(), "raid");
+      }
+      lose(scale(R.steal * (aq20 ? R.aq20Steal : 1) * (aq40 ? R.aq40Steal : 1)) * 5 * P.raidEscape);
+      advance(time + R.flee);
+    }
+    if (T) T.end(S);
+  }
+
+  // One pop: wait for it, then a giant, a swarm or a lone furbolg.
+  advance(U(S, ...C.runDelay) * val("bait"));
+  const watch = rng(S) < P.attention;
+  if (has("giant") && RI(S, 1, C.giant.odds) === 1) {
+    const crush = owned("giantcrush"), time = C.giant.time + (crush ? C.giant.crushTime : 0);
+    if (T) T.begin("giant");
+    if (watch) {
+      const clicks = Math.floor(P.giant * (time - 2) * U(S, 0.85, 1.15));
+      for (let i = 1; i <= clicks; i++) {
+        const hit = crush ? Math.round(i * Math.pow(C.giant.crushFactor, i)) : Math.min(i, val("giant"));
+        gain(hit * greed(), "giant");
+      }
+    }
+    if (T) T.end(S);
+    advance(time);
+  } else if (has("swarm") && RI(S, 1, C.swarm.odds) === 1) {
+    const W = C.swarm, n = RI(S, ...W.size) * val("dense"), allGold = RI(S, 1, W.allGoldenOdds) === 1;
+    const level = val("frenzy"), f = level > 0 ? W.factors[level - 1] : 1;
+    const time = W.time + (W.extra[level] || 0), runs = (W.runTime[0] + W.runTime[1]) / 2 * heavy();
+    const rate = (watch ? P.swarm * P.swarmAcc : 0) + (rush() >= 0 ? ASSUME.rushSwarm * (1 + rush()) : 0);
+    const caught = Math.min(n, Math.floor(rate * (time + runs)));
+    if (T) T.begin("swarm");
+    for (let i = 1; i <= caught; i++) {
+      let base = allGold || RI(S, 1, W.goldenOdds) === 1 ? val("gold") : 1;
+      if (level > 0) base = Math.ceil(base * Math.pow(f, i) - 1e-6);
+      gain(base * greed(), "swarm");
+    }
+    if (T) T.end(S);
+    advance(time + runs);
+  } else {
+    const golden = RI(S, 1, val("eye")) === 1;
+    const byPlayer = watch && rng(S) < P.single;
+    const byRush = !byPlayer && !golden && rush() >= 0 && rng(S) < ASSUME.rushSingle[rush()];
+    if (byPlayer || byRush) {
+      gain((golden ? val("gold") : 1) * greed(), golden ? "golden" : "single");
+      advance(ASSUME.caughtTime);
+      if (golden && byPlayer && has("events")) event();
+    } else {
+      S.streak = 0;
+      advance(U(S, ...C.runTime) * heavy());
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Purchases: the player buys the level that pays back soonest, counting the wait to afford it:
+// wait + price / (income it adds). The income a level adds is measured by playing EVAL.hours on a
+// copy of the run, with and without it, on the same seeds. A level that adds nothing measurable
+// is bought only when nothing else is left, as a "filler".
+function available(G, S) {
+  const out = [];
+  for (const k in G.items) {
+    const it = G.items[k], n = S.lvl[k];
+    if (n >= it.prices.length) continue;
+    const u = it.unlocks[n];
+    if (u && S.total < G.unlockAt[u]) continue;
+    if (it.requires && S.lvl[it.requires] === 0) continue;
+    out.push({ key: k, level: n + 1, price: it.prices[n] });
+  }
+  return out;
+}
+function measure(G, P, S, key, salt) {
+  let sum = 0;
+  for (let s = 0; s < EVAL.seeds; s++) {
+    const C = cloneState(S);
+    if (key) C.lvl[key]++;
+    C.seed = (salt * 7919 + s * 104729) | 0;
+    C.income = 0;
+    const end = C.t + EVAL.hours * 3600;
+    while (C.t < end) play(G, P, C, null);
+    sum += C.income / (C.t - S.t);
+  }
+  return sum / EVAL.seeds;
+}
+function choose(G, P, S, salt) {
+  const cands = available(G, S);
+  if (!cands.length) return null;
+  const base = measure(G, P, S, null, salt);
+  const balance = Math.max(S.total - S.spent, 0);
+  let best = null;
+  for (const c of cands) {
+    c.delta = measure(G, P, S, c.key, salt) - base;
+    c.score = c.delta > 0 ? Math.max(0, c.price - balance) / Math.max(base, 1e-9) + c.price / c.delta : Infinity;
+    if (!best || c.score < best.score || (c.score === best.score && c.price < best.price)) best = c;
+  }
+  best.filler = !isFinite(best.score);
+  return best;
+}
+
+// ---------------------------------------------------------------------------------------------
+// One run, recorded for the report.
+function run(G, P, seed) {
+  const S = newState(G, seed);
+  const stretches = G.stretches;
+  const rec = { reached: {}, bought: [], income: stretches.map(() => ({})), best: stretches.map(() => ({})) };
+  let phase = -1; // index of the last stretch reached
+  const T = {
+    ev: null, evGain: 0,
+    gain(S, g, src) {
+      while (phase + 1 < stretches.length && S.total >= stretches[phase + 1].at) {
+        phase++;
+        rec.reached[stretches[phase].key] = S.t / 3600;
+      }
+      if (phase >= 0) rec.income[phase][src] = (rec.income[phase][src] || 0) + g;
+      if (this.ev) this.evGain += g;
+    },
+    begin(kind) { if (!this.ev) { this.ev = kind; this.evGain = 0; this.evPhase = phase; } },
+    end() {
+      if (!this.ev) return;
+      const at = Math.max(this.evPhase, 0), b = rec.best[at];
+      b[this.ev] = Math.max(b[this.ev] || 0, this.evGain);
+      this.ev = null;
+    },
+  };
+  let target = null, chooseAt = 0, opened = 0, lastBuy = null, salt = seed;
+  const allLevels = Object.values(G.items).reduce((a, it) => a + it.prices.length, 0);
+  const cap = CAP_HOURS * 3600;
+  while (S.t < cap) {
+    if (S.total >= G.unlockAt.shop) {
+      const open = available(G, S).length + Object.values(S.lvl).reduce((a, b) => a + b, 0);
+      if (!target || S.t >= chooseAt || open !== opened) {
+        target = choose(G, P, S, ++salt); chooseAt = S.t + EVAL.every * 3600; opened = open;
+      }
+      while (target && S.total - S.spent >= target.price) {
+        S.spent += target.price; S.lvl[target.key]++;
+        lastBuy = S.t;
+        rec.bought.push({ key: target.key, level: target.level, at: S.t / 3600, filler: target.filler });
+        target = choose(G, P, S, ++salt); chooseAt = S.t + EVAL.every * 3600;
+        opened = available(G, S).length + Object.values(S.lvl).reduce((a, b) => a + b, 0);
+      }
+      if (rec.bought.length === allLevels && S.t > lastBuy + AFTER_HOURS * 3600) break;
+    }
+    play(G, P, S, T);
+  }
+  rec.hours = S.t / 3600;
+  rec.complete = rec.bought.length === allLevels;
+  return rec;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Figures and alerts.
+const median = a => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : NaN; };
+const UNITS = ["", "K", "M", "B", "T", "q", "Q", "s", "S", "O", "N", "D"];
+const LATER = ["M", "B", "T", "q", "Q", "s", "S", "O", "N", "D"];
+function fmtKills(n) { // FormatKills' units, without its decimals rule
+  if (!isFinite(n)) return String(n);
+  if (n < 10000) return String(Math.round(n));
+  const g = Math.floor(Math.log10(n) / 3 + 1e-9);
+  const unit = g < UNITS.length ? UNITS[g] : "abcdefghijklmnopqrstuvwxyz"[Math.floor((g - 12) / 10)] + LATER[(g - 12) % 10];
+  const v = n / Math.pow(1000, g);
+  return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") + unit;
+}
+const fmtH = h => !isFinite(h) || h == null ? "never" : h < 1 ? Math.round(h * 60) + " min" : h < 100 ? h.toFixed(1) + " h" : Math.round(h) + " h";
+const pct = x => Math.round(x * 100) + "%";
+const stretchName = (G, i) => fmtKills(G.stretches[i].at) + " → " + (i + 1 < G.stretches.length ? fmtKills(G.stretches[i + 1].at) : "end");
+
+function analyse(G, runsBy) {
+  const A = { times: {}, alerts: [], sources: {}, late: [] };
+  const S = G.stretches;
+  for (const p in runsBy) {
+    const runs = runsBy[p];
+    A.times[p] = S.map((s, i) => ({
+      at: median(runs.map(r => r.reached[s.key] ?? Infinity)),
+      span: median(runs.map(r => (r.reached[s.key] ?? Infinity) - (i ? r.reached[S[i - 1].key] ?? Infinity : 0)).map(x => isNaN(x) ? Infinity : x)),
+    }));
+    A.times[p].end = median(runs.map(r => r.complete ? Math.max(...r.bought.map(b => b.at)) : Infinity));
+    A.sources[p] = S.map((s, i) => {
+      const shares = {};
+      for (const src of SOURCES) shares[src] = median(runs.map(r => {
+        const inc = r.income[i], total = Object.values(inc).reduce((a, b) => a + b, 0);
+        return total > 0 ? (inc[src] || 0) / total : 0;
+      }));
+      return shares;
+    });
+    // One alert per profile and source, listing the stretches where it shows; its value is the
+    // worst of them.
+    for (const src of SOURCES) {
+      const dominant = [], jackpot = [];
+      S.forEach((s, i) => {
+        if (A.times[p][i].at === Infinity) return;
+        const share = A.sources[p][i][src];
+        if (share > ALERTS.dominantShare) dominant.push({ i, value: share, text: stretchName(G, i) + " " + pct(share) });
+        if (i + 1 < S.length) {
+          const width = S[i + 1].at - s.at;
+          const hits = runs.filter(r => (r.best[i][src] || 0) >= width).length / runs.length;
+          if (hits >= ALERTS.jackpotRunShare)
+            jackpot.push({ i, value: hits, text: stretchName(G, i) + " (" + pct(hits) + " of runs, best "
+                           + fmtKills(median(runs.map(r => r.best[i][src] || 0))) + ")" });
+        }
+      });
+      const push = (kind, found, what) => {
+        if (found.length) A.alerts.push({ kind, key: [kind, p, src].join(" | "), value: Math.max(...found.map(f => f.value)),
+                                          text: what + ": " + found.map(f => f.text).join(", ") });
+      };
+      push("dominant", dominant, src + " makes more than " + pct(ALERTS.dominantShare) + " of the gains");
+      push("jackpot", jackpot, "one " + src + " is worth a whole stretch");
+    }
+  }
+  // Reference profile: tiers bought out too fast, levels bought late or as fillers.
+  const ref = ALERTS.reference, runs = runsBy[ref];
+  const useless = {}; // by item: the levels flagged
+  S.forEach((s, i) => {
+    const levels = [];
+    for (const k in G.items) G.items[k].unlocks.forEach((u, n) => { if ((u || "shop") === s.key) levels.push(k + " " + (n + 1)); });
+    if (!levels.length) return;
+    const life = median(runs.map(r => {
+      const t0 = r.reached[s.key];
+      if (t0 === undefined) return Infinity;
+      const times = levels.map(l => { const b = r.bought.find(b => b.key + " " + b.level === l); return b ? b.at : Infinity; });
+      return Math.max(...times) - t0;
+    }));
+    if (life < ALERTS.tooShortHours)
+      A.alerts.push({ kind: "tooShort", key: ["tooShort", ref, fmtKills(s.at)].join(" | "), value: life,
+                      text: "every level of the " + fmtKills(s.at) + " tier is bought " + fmtH(life) + " after reaching it" });
+    for (const l of levels) {
+      const [key, level] = l.split(" ");
+      const next = S[i + 1];
+      const late = runs.filter(r => {
+        const b = r.bought.find(b => b.key === key && b.level === +level);
+        return !b || b.filler || (next && r.reached[next.key] !== undefined && b.at > r.reached[next.key]);
+      }).length / runs.length;
+      if (late >= ALERTS.uselessRunShare)
+        (useless[key] = useless[key] || []).push("level " + level + " (" + fmtKills(G.items[key].prices[level - 1])
+                                                 + ", " + fmtKills(s.at) + " tier) " + pct(late));
+    }
+  });
+  for (const key in useless)
+    A.alerts.push({ kind: "useless", key: ["useless", ref, key].join(" | "), value: useless[key].length,
+                    text: G.items[key].name + " bought after the next tier, as a filler or never (share of runs): "
+                        + useless[key].join(", ") });
+  return A;
+}
+// Is an alert clearly worse than when it was accepted? (useless: its value is how many levels)
+function worse(alert, accepted) {
+  if (alert.kind === "tooShort") return alert.value < accepted.value * 0.75;
+  if (alert.kind === "dominant") return alert.value > accepted.value + 0.05;
+  if (alert.kind === "useless") return alert.value > accepted.value;
+  return alert.value > accepted.value + 0.25;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Report.
+function report(G, A, base, BA, seeds) {
+  const lines = [];
+  const say = s => lines.push(s);
+  say("TimbermawTracker " + G.version + " economy simulation" + (base ? ", compared with " + base.version + " (base → this)" : "")
+      + ", " + seeds + " runs per profile, reference profile: " + ALERTS.reference + ".");
+  say("");
+  say("== Hours of play: to reach each tier (from the previous one)");
+  const profs = Object.keys(PROFILES);
+  say(["tier"].concat(profs).join(" | "));
+  const cell = (A, p, i) => fmtH(A.times[p][i].at) + " (" + fmtH(A.times[p][i].span) + ")";
+  G.stretches.forEach((s, i) => {
+    const bi = base ? base.stretches.findIndex(b => b.key === s.key) : -1;
+    say([fmtKills(s.at)].concat(profs.map(p => (bi >= 0 ? cell(BA, p, bi) + " → " : base ? "new → " : "") + cell(A, p, i))).join(" | "));
+  });
+  say(["all bought"].concat(profs.map(p => (base ? fmtH(BA.times[p].end) + " → " : "") + fmtH(A.times[p].end))).join(" | "));
+  say("");
+
+  const fresh = [], silenced = [];
+  for (const a of A.alerts) {
+    const acc = ACCEPTED.find(x => x.key === a.key);
+    if (acc && !worse(a, acc)) silenced.push([a, acc]);
+    else fresh.push([a, acc]);
+  }
+  say("== Alerts (" + fresh.length + ")");
+  if (!fresh.length) say("none");
+  for (const [a, acc] of fresh) {
+    const onBase = base && BA.alerts.some(b => b.key === a.key) ? " (already on the base)" : base ? " (NEW)" : "";
+    say("- [" + a.key + "] " + a.text + onBase + (acc ? "; WORSE than when accepted on " + acc.date : ""));
+  }
+  say("");
+  say("== Accepted alerts, silent (" + silenced.length + ")");
+  for (const [a, acc] of silenced) say("- [" + a.key + "] " + a.text + "; accepted " + acc.date + ": " + acc.reason);
+  say("");
+
+  say("== Sources of gains by stretch (median shares, " + ALERTS.reference + ")");
+  say(["stretch"].concat(SOURCES).join(" | "));
+  G.stretches.forEach((s, i) => {
+    if (A.times[ALERTS.reference][i].at === Infinity) return;
+    say([stretchName(G, i)].concat(SOURCES.map(src => pct(A.sources[ALERTS.reference][i][src]))).join(" | "));
+  });
+  say("");
+  say("== Not modelled: Companion Frenzy, Ancestral Call, Wake the Giant, Call of the Tribe (the player only plants");
+  say("   Totems of Greed), quest goals (a quest is done every 1/qph hours), the raid's companion slots and AQ40's crowd");
+  say("   beyond the kill rate assumptions, the Diplomat bonus (reputation only). Assumptions: PROFILES and ASSUME in this page.");
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------------------------------------
+function simulateAll(G, seeds) {
+  const runsBy = {};
+  for (const p in PROFILES) runsBy[p] = Array.from({ length: seeds }, (_, s) => run(G, PROFILES[p], 1000 + s));
+  return analyse(G, runsBy);
+}
+function main(src, toc, baseSrc) {
+  const q = new URLSearchParams(location.search);
+  const seeds = Math.max(1, +(q.get("seeds") || 6));
+  const G = readGame(src, toc);
+  const A = simulateAll(G, seeds);
+  let base = null, BA = null;
+  if (baseSrc) { base = readGame(baseSrc, ""); base.version = "base"; BA = simulateAll(base, seeds); }
+  document.getElementById("out").textContent = report(G, A, base, BA, seeds);
+  document.getElementById("status").textContent = "done";
+}
+async function load() {
+  const q = new URLSearchParams(location.search);
+  const text = url => fetch(url).then(r => { if (!r.ok) throw new Error(url + ": " + r.status); return r.text(); });
+  try {
+    const [src, toc] = await Promise.all([text("../TimbermawTracker/TimbermawTracker.lua"), text("../TimbermawTracker/TimbermawTracker.toc")]);
+    const baseSrc = q.get("base") ? await text(q.get("base")) : null;
+    main(src, toc, baseSrc);
+  } catch (e) {
+    if (e instanceof TypeError) { // fetch refused: file URL without the flag
+      document.getElementById("status").textContent = "Waiting for the Lua file.";
+      document.getElementById("pick").hidden = false;
+      document.getElementById("files").onchange = async ev => {
+        const files = [...ev.target.files];
+        const lua = files.find(f => f.name.endsWith(".lua")), toc = files.find(f => f.name.endsWith(".toc"));
+        try { main(await lua.text(), toc ? await toc.text() : "", null); }
+        catch (err) { document.getElementById("status").textContent = "ERROR: " + err.message; }
+      };
+    } else {
+      document.getElementById("status").textContent = "ERROR: " + e.message;
+      document.getElementById("out").textContent = e.stack || "";
+    }
+  }
+}
+load();
+</script>
+</body>
+</html>

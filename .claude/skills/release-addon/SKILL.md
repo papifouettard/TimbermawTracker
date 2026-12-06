@@ -48,6 +48,9 @@ folder and any `$(git ...)`, so none is used below.
    ```
    Any difference (code changed after the last install, or another branch installed since): say
    what differs and ask whether to release anyway or to install it for another test.
+   A TimbermawTracker branch that changes the economy: if this conversation has not shown the
+   user the economy simulation of the branch's last numbers, run it now (root `CLAUDE.md`,
+   "Economy simulation") and put its alerts in the final report. They never block the release.
 4. **Rebase on GitHub's main.**
    ```bash
    git fetch timbermaw --prune && git log --oneline "<branch>..timbermaw/main" -- <Name> && git rebase timbermaw/main

@@ -8,6 +8,33 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Branch `feat/shop-tier-rework` (2026-12-06, not released, untested in game; level minor): the
+  user's tier 4 and 5 changes, see "Shop tiers 4 and 5" below. At 10T Innervation and Combo x7;
+  at 10q Shield Wall, Well Fed 13-15 and Dense Swarm (the 10Q tier is gone); Golden Tithe 1% a
+  runner; Spoils of War, Plunder and Golden Instinct removed, refunded at load. The user dropped
+  a golden AQ40 raider they had asked for in the same list. A progression simulation (assistant,
+  headless Chrome, scratchpad only), redone with players who miss (the user's remark: swarm clicks
+  60-80% accurate, a boss fight with no shield missed 0.6-12% of the time): 10q at about 13 h of
+  play for a good player, 27 h regular, 79 h casual, and every 10q item bought within 20 min to
+  2 h after it (T5 has no life of its own). From 10T the World Boss makes 50-65% of a good
+  player's gains, 15-30% of a regular's, about 1% of a casual's, whose gains come from raids
+  (60-85%); World Boss x3 instead of x10 slows nothing. Past the last item, the bonus (a share of
+  a balance nothing is left to spend) makes 60-80% of the gains. Applied at the user's yes: T5
+  prices Combo x7 50q (was 5q), Pure Gold 1000 100q (20q), Shield Wall 100q (10q), Well Fed 13-15
+  1Q/10Q/100Q (5q/20q/100q), Dense Swarm 10Q (1Q), Lucky Find 2 10Q (1Q); T5 then lasts about
+  3 h good, 9 h regular, 14 h casual. Proposed, not applied: a 10q item with many levels as a
+  lasting sink. A 10T item making quests twice as frequent was dropped: the quest multiplier,
+  already x90 for a casual player, reached x1850. The user finds the average player still
+  overrated; a trace of 10T to 10q with the applied prices: regular player 1.2-6 h (median 4.4 h),
+  an "average" profile (swarm 1.2 clicks/s at 60%, raid 1.5 clicks/s, half the swords, 55% of the
+  shields) 6.5-17 h (median 10 h, 10T at 75 h of play). What carries it: the combo multiplier at a
+  gain is x7776 (Combo x6, 5 stacks) for the regular, x625 for the average, on top of Well Fed,
+  and a few jackpot raids (AQ20 ramp, AQ40 crits, totem) give up to 1e16-8e16 at once, a whole
+  tier. Unverified sim assumptions: the companion catches 80% of the lone runners the player
+  misses (so the combo rarely breaks), raid kills per second. AQ20's ramp at 1.05 instead of 1.1
+  (asked by the user, simulated; they kept 1.1): 10T to 10q 4.4 → 5.3 h regular, 10.9 → 13.2 h
+  average; the raids' share of 10T-10q 66 → 44% (regular) and 79 → 69% (average), the best raid
+  of the stretch 8e16 → 7.5e15 (regular); swarms make up most of the difference.
 - Version 2.11.0 (2026-12-06, released at the user's request, "met en prod", after testing it by
   hand in the Dev slot; Giant Crush's crash was fixed during that test), branch `feat/shop-tiers`: Swarm Frenzy level 3 x1.30 for 1T, no longer making swarms longer (was x1.35 and 3 s for 200B); 1B tier gets Combo x5
   (10B), Thicc Paws (100B), Giant Crush (500B), AQ20 (500B); new 10T tier (`tier4`) and 10q tier
@@ -463,9 +490,11 @@ it is here.
   20T/100T/500T), Totem of Greeeed (`greeeed`, 1q; 1Q at first, the user's typo: Totem of Greed
   x100 within 800 px, `SPELLS.totem.greeeed`, read by `SPELLS.Greed`; its shop texts are set after
   `SPELLS`), Giga Combo (`giga`, 10T, needs Ultra, the user's "after Mega" read as the chain's next,
-  stacks up to 5), Combo level 5 (x6, 20T), Pure Gold level 5 (1000; moved by the user to the 10q tier for 20q, it was 100T then 1Q at 10T), Dense Swarm (`dense`, moved
-  by the user to a new 10Q tier, REWARDS key `tier6`, no title, for 1Q; it was 200T then 20q at
-  10T; swarms x`SWARM.dense` 2), AQ40 (`aq40`, needs AQ20, price not given, 500T: raids 5 s
+  stacks up to 5), Combo level 5 (x6, 20T) and level 6 (x7, 50q, branch `feat/shop-tier-rework`; the user's 5q raised after a simulation),
+  Innervation (`innervate`, 2q, same branch: a mana point every `SPELLS.innervate` 60 s instead
+  of `SPELLS.regen` 120, through `SPELLS.Regen()`; texts after `SPELLS`), Pure Gold level 5 (1000; 10q tier, 100q since `feat/shop-tier-rework` (20q the user's before, 100T then 1Q at 10T at first)), Dense Swarm (`dense`, 10Q (1Q the user's, raised after a simulation),
+  at 10q since `feat/shop-tier-rework`; it was 200T then 20q at 10T, then alone in a 10Q tier,
+  REWARDS key `tier6`, now gone; swarms x`SWARM.dense` 2), AQ40 (`aq40`, needs AQ20, price not given, 500T: raids 5 s
   longer, kills x4 and steals x8 again, so x16 / x64 with AQ20; twice as many raiders, the user's
   on 2026-12-06: `aq40.crowd` 2 raiders per wave and outer-ring cap `aq20.max` x2, so 48 models
   at most; Crushing Blow's lucky kills x`aq40.lucky` 10 instead of x3, the user's the same day,
@@ -474,15 +503,21 @@ it is here.
   sword does not reset it, a missed shield does, the user's rule), Chain of Love (`love`, 5T, the user's, added after the first tests:
   golden chain x3 per runner instead of 1.9 and 3 more runners, 12; x2.1 and 11 at first, then
   x2.2, x2.4, x2.5;
-  `EVENTS.chain.love`). At 10q (REWARDS key `tier5`), the assistant's proposals, coded at the
-  user's request: events paid in a share of the balance, as the bonus, so they keep up with the
-  swarms (`Share` in the events block: the balance before the gain, x `events.boost`, no other
-  multiplier): Golden Tithe (`tithe`, 20q: chain runner n gives n x 0.2%, through `run.onCatch`,
-  which now gets the run), Spoils of War (`spoils`, 50q: each sword hit 1%), Plunder (`plunder`,
-  100q: each raider killed 0.25%; the AQ multipliers were proposed on it but left out, they would
-  give up to 4% a kill), Lucky Find (`lucky`, 10q / 1Q: the bonus 10% / 15%), Golden Instinct
-  (`instinct`, 200q: a golden swarm catch sets off an event 1 in `SWARM.instinctOdds` 50, shown
-  "Instinct!"; `events.pending`, started by `ScheduleRun` once nothing else is on). Dev command
+  `EVENTS.chain.love`). At 10q (REWARDS key `tier5`): Pure Gold 5 and Dense Swarm (above), Well
+  Fed 13-15 (x200/x300/x500 for 1Q/10Q/100Q, the user's levels on `feat/shop-tier-rework`, their 5q/20q/100q raised after a simulation), Shield Wall
+  (`wall`, 100q (10q the user's, raised after a simulation), needs World Boss, the user's, same branch: once a fight (`boss.walled`), a shield
+  missed while `boss.hits` > 0 is blocked, no loss and the series kept, shown by a Divine Shield
+  bubble swelling and fading on the shield's place (`EVENTS.boss.wall`, a frame `bubble` in the
+  boss block; icon `Spell_Holy_DivineIntervention` unverified on this client; once a fight rather
+  than once a series was the user's pick); it does not count as the player's block for quests),
+  and two of the assistant's proposals paid in a share of the balance, as the bonus (`Share` in
+  the events block: the balance before the gain, x `events.boost`, no other multiplier): Golden
+  Tithe (`tithe`, 20q: each chain runner caught gives 1%, the user's change on
+  `feat/shop-tier-rework`; n x 0.2% for the nth before, through `run.onCatch`) and Lucky Find
+  (`lucky`, 10q / 10Q (1Q until the simulation): the bonus 10% / 15%). Removed by the user on `feat/shop-tier-rework`: Spoils
+  of War (50q, each sword hit 1%), Plunder (100q, each raider killed 0.25%) and Golden Instinct
+  (200q, a golden swarm catch set off an event 1 in 50); a level of theirs still saved is refunded
+  once at load (`SHOP.retired`, prices by key, the assistant's choice). Dev command
   `shop set <key> <level>` sets a level for free.
   Shop cosmetics (2026-12-04, the user's list, names and prices; untested in game): SHOP items
   with a `look` (`paws`, `burst`, `combo`, `fur`, `golden`, `theme`), bought once (`values` and
@@ -588,7 +623,8 @@ it is here.
   design, branch `feat/spells`, untested in game): constants and texts in `SPELLS`
   (`SPELLS.list`, also indexed by key), code in the "Spells window" block before the slash
   commands, `SPELLS.Frenzy()` and `SPELLS.Greed(x, y)` after the shop functions (they need `db`).
-  User's rules: a mana bar up to 200 in the spells window, +1 every 2 minutes, kept across reloads;
+  User's rules: a mana bar up to 200 in the spells window, +1 every 2 minutes (every minute with
+  the shop's Innervation, 10T tier), kept across reloads;
   every spell fizzles 1 time in 5. Spells and costs (user's): Companion Frenzy 120, Ancestral
   Call 30, Wake the Giant 60, Inner Focus 20, Call of the Tribe 200, Totem of Greed 80 (100 at
   first, the user lowered it). The English descriptions are the assistant's, approved. The

@@ -782,6 +782,73 @@ SECRET.sounds = {                            -- one at random on each click from
 -- 64x64 frames, 4 per row.
 local BOVINE = { texture = SECRET.dir .. "Bovine", frames = 10, perRow = 4, cell = 64 / 256, frameTime = 0.1 }
 
+-- Titles of the shop tiers (the user's, 2026-12-06): from tier 4 (10T) each tier gives a title,
+-- six ranks per group. Divine in the Secret God's color; Godly the same, shining; Ultimate in
+-- rainbow; Ultimate God of in rainbow, shining; tier 28 rainbow, shining and waving. Effects are
+-- per letter (`TITLES.Text`): `rainbow` a hue per letter, `shine` a bright band sweeping across
+-- the title every `shine.period` seconds, `wave` the hues flowing along it under a ripple of light.
+-- Look and timings are the assistant's.
+local TITLES = {
+    ranks = { "Den Watcher", "Warder", "WoodBender", "PathFinder", "Champion", "Chief" },
+    groups = {
+        { from = 4, name = "Timbermaw Divine %s", color = "e6cc80" },
+        { from = 10, name = "Timbermaw Godly %s", color = "e6cc80", shine = true },
+        { from = 16, name = "Ultimate %s", rainbow = true },
+        { from = 22, name = "Ultimate God of %s", rainbow = true, shine = true },
+    },
+    lastTier = 28, -- a title of its own:
+    last = { title = "Ultimate God Among Gods", rainbow = true, shine = true, wave = true },
+    shine = { period = 3, sweep = 1.2, width = 3 }, -- seconds, seconds, letters
+    spread = 0.85, -- share of the hue circle a rainbow title spans (not 1: red would meet red)
+    pastel = 0.25, -- white mixed into rainbow hues, so blue reads on a dark window
+    flow = 0.3,    -- hue turns per second along a waving title
+    tick = 0.05,   -- seconds between two redraws of an animated title
+}
+
+-- A title in its colors at the time `now` (GetTime), or still when `now` is nil (chat).
+function TITLES.Text(reward, now)
+    local title = reward.title
+    if not (reward.rainbow or reward.shine) then
+        return "|cff" .. reward.color .. title .. "|r"
+    end
+    local shine, length = TITLES.shine, #title
+    -- Where the bright band is along the title; nil between two sweeps.
+    local band
+    if now and reward.shine then
+        local phase = now % shine.period
+        if phase < shine.sweep then
+            band = -shine.width + (length + 2 * shine.width) * phase / shine.sweep
+        end
+    end
+    local r, g, b
+    if not reward.rainbow then
+        r, g, b = tonumber(reward.color:sub(1, 2), 16) / 255, tonumber(reward.color:sub(3, 4), 16) / 255,
+            tonumber(reward.color:sub(5, 6), 16) / 255
+    end
+    local parts = {}
+    for i = 1, length do
+        local cr, cg, cb = r, g, b
+        if reward.rainbow then
+            local hue = (i - 1) / length * TITLES.spread
+            if now and reward.wave then
+                hue = hue - now * TITLES.flow
+            end
+            cr, cg, cb = SHOP.Hue(hue)
+            local p = TITLES.pastel
+            cr, cg, cb = cr + (1 - cr) * p, cg + (1 - cg) * p, cb + (1 - cb) * p
+        end
+        if now and reward.wave then
+            local ripple = 0.8 + 0.2 * math.sin(now * 5 - i * 0.6)
+            cr, cg, cb = cr * ripple, cg * ripple, cb * ripple
+        end
+        local light = band and math.max(0, 1 - math.abs(i - band) / shine.width) or 0
+        cr, cg, cb = cr + (1 - cr) * light, cg + (1 - cg) * light, cb + (1 - cb) * light
+        parts[i] = string.format("|cff%02x%02x%02x%s", math.floor(cr * 255 + 0.5), math.floor(cg * 255 + 0.5),
+            math.floor(cb * 255 + 0.5), title:sub(i, i))
+    end
+    return table.concat(parts) .. "|r"
+end
+
 -- Rewards unlocked by virtual kills, in order. Themes are named after their reward key.
 -- Every milestone but 25 gives a title (titles chosen by the user, 2026-12-03), in item quality
 -- colors: green, then blue (Great) from 1000, purple (Mystic) from 100k, orange (Legendary) from
@@ -949,6 +1016,24 @@ do
                 .. EVENTS.tribute.share * 100 .. "% of your balance"
         end
         table.insert(REWARDS, { kills = 10 * unit, key = key, text = text })
+    end
+
+    -- Tier titles (see TITLES): group by tier, rank by place in the group.
+    for _, reward in ipairs(REWARDS) do
+        local n = reward.key and tonumber(reward.key:match("^tier(%d+)$"))
+        if n == TITLES.lastTier then
+            for field, value in pairs(TITLES.last) do
+                reward[field] = value
+            end
+        elseif n then
+            for _, group in ipairs(TITLES.groups) do
+                local rank = TITLES.ranks[n - group.from + 1]
+                if n >= group.from and rank then
+                    reward.title = string.format(group.name, rank)
+                    reward.color, reward.shine, reward.rainbow = group.color, group.shine, group.rainbow
+                end
+            end
+        end
     end
 end
 
@@ -1174,8 +1259,20 @@ local function RewardText(reward)
     if not reward.title then
         return reward.text
     end
-    local title = "the title |cff" .. reward.color .. reward.title .. "|r"
+    local title = "the title " .. TITLES.Text(reward)
     return reward.text and (reward.text .. " and " .. title) or title
+end
+
+-- The reward whose title shows before the virtual kills line: the last one reached, none while
+-- the title is hidden.
+function TITLES.Current()
+    local current
+    for _, reward in ipairs(REWARDS) do
+        if reward.title and reward.kills <= db.virtualKills and not db.hidden.title then
+            current = reward
+        end
+    end
+    return current
 end
 
 -- "Timbermaw WoodBender  Virtual kills: 37 (next reward at 50)"
@@ -1187,12 +1284,8 @@ local function VirtualLine()
             break
         end
     end
-    local title = ""
-    for _, reward in ipairs(REWARDS) do
-        if reward.title and reward.kills <= db.virtualKills and not db.hidden.title then
-            title = "|cff" .. reward.color .. reward.title .. "|r  "
-        end
-    end
+    local current = TITLES.Current()
+    local title = current and (TITLES.Text(current, GetTime()) .. "  ") or ""
     local goal = nextReward and ("next reward at " .. FormatKills(nextReward)) or "all rewards unlocked"
     return string.format("%sVirtual kills: %s (%s)", title, FormatKills(db.virtualKills), goal)
 end
@@ -2400,6 +2493,19 @@ local function ApplyTheme(style)
     SetFall(theme and not db.hidden.fall and theme.fall or nil)
 end
 
+-- An animated title (shine, wave) is drawn again every TITLES.tick seconds while it shows; the
+-- frame is hidden otherwise, and with the window.
+virtualText.fx = CreateFrame("Frame", nil, frame)
+virtualText.fx.wait = 0
+virtualText.fx:Hide()
+virtualText.fx:SetScript("OnUpdate", function(self, elapsed)
+    self.wait = self.wait - elapsed
+    if self.wait <= 0 then
+        self.wait = TITLES.tick
+        virtualText:SetText(VirtualLine())
+    end
+end)
+
 -- Reward visuals on the window that do not depend on a run: statuette, head, line. The companion
 -- is not on the window: Refresh shows it even while the window is hidden.
 local function ApplyRewards()
@@ -2410,6 +2516,8 @@ local function ApplyRewards()
     bovine:SetShown(showBovine)
     ShowModel(head, Shows("head") and not showBovine)
     virtualText:SetText(VirtualLine())
+    local current = TITLES.Current()
+    virtualText.fx:SetShown(current and (current.shine or current.wave) and true or false)
 end
 
 -- Lays the text out for a text width: font and head scaled to it, the virtual kills line making

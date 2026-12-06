@@ -8,6 +8,16 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Branch `feat/tier-titles` (2026-12-06, unreleased, untested in game): the user's titles for
+  shop tiers 4 (10T) to 28, the same six ranks per group (`TITLES`, before `REWARDS`; set on the
+  `tier<n>` entries after the tier loop): Timbermaw Divine <rank> (4-9, Secret God color
+  e6cc80), Timbermaw Godly <rank> (10-15, same color, shining), Ultimate <rank> (16-21, rainbow),
+  Ultimate God of <rank> (22-27, rainbow, shining), Ultimate God Among Gods (28, rainbow, shining,
+  waving). The user wrote "Gost", then confirmed "Gods". Effects are per
+  letter color codes in the virtual kills line (`TITLES.Text`), redrawn every 0.05 s by
+  `virtualText.fx` while an animated title shows: shine = a white band sweeping the title every
+  3 s; wave = the rainbow hues flowing along the title under a ripple of light (the letters do
+  not move: the title is inline in a wrapping line). Chat texts get the still colors.
 - Version 2.14.0 (2026-12-06, released at the user's request, "push en prod", with no in-game
   test reported), branch `feat/shop-tiers-28`:
   tiers 21 (10aD) to 28 (10bS), same rules as tiers 6 to 20 (`SHOP.tiers.to` 28); Pure Gold

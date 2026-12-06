@@ -517,6 +517,108 @@ local SPELLS = {
 for _, spell in ipairs(SPELLS.list) do
     SPELLS.list[spell.key] = spell
 end
+-- Quests (reward at 5B, the user's design, 2026-12-06): the companion offers a quest, shown by a
+-- "!" over its head, and a click on it takes the quest. The first comes at once; the next one
+-- `delay` seconds of play (8 minutes) after the last quest taken, and only once that one was taken
+-- (no click, no new quest) and while fewer than `max` quests are in the log. A quest is drawn at
+-- random among those not in the log; abandoning one frees its place. A quest done gives one item,
+-- drawn by its `odds` (percents, by item key); every item owned multiplies every gain by
+-- 1 + its `bonus`, so they stack multiplicatively (all the user's numbers). A quest with a `tier`
+-- takes that tier's odds (`tiers`: easy, medium, hard; the user's second list of quests, picked
+-- from the assistant's proposals, 2026-12-06). The quest `kind`s, counted by QUESTS.Note from the
+-- moment the quest is taken (QUESTS.best: the progress is the best value seen, not a sum):
+-- event (a golden event), spell (a spell cast that did not fizzle), boss (a boss fight), giant
+-- (clicks of the player on one giant), giants (a giant rising), swarm (any swarm, golden ones
+-- too), goldswarm (an all-golden swarm), all (every one of `all` at least once), earn (virtual
+-- kills earned: `goal` times the balance when it is taken, or the lifetime total with `total`;
+-- the text shows the amount, not the factor), catch (a furbolg caught, by the player or the
+-- companion), goldcatch (a golden one),
+-- companioncatch (caught by the companion), swarmcatch (catches in one swarm), raider (a raider
+-- killed), block (a boss blow blocked), strike (a sword hit on the boss), combo (catches and hits
+-- in a row, SHOP.streak), chain (a golden chain caught to its end), flawlessboss (a boss fight
+-- with no blow landing), flawlessraid (a raid that ends with nothing lost: every raider who
+-- stole was killed, so all came back).
+-- Names, icons and sounds are the assistant's; the sound kit
+-- fallback IDs are unverified on this client. `accept` was the quest window's opening sound
+-- (IG_QUEST_LIST_OPEN), "not the right sound" (user, 2026-12-06): now the sound of the quest
+-- window closing, which the game plays when Accept is clicked. Try others in game with the dev
+-- command `questsound <key> <id>`.
+local QUESTS = {
+    delay = 480, max = 4,
+    icon = "Interface\\Icons\\INV_Scroll_03",
+    marker = "Interface\\GossipFrame\\AvailableQuestIcon",
+    sounds = {
+        accept = SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_CLOSE or 876,
+        done = SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_COMPLETE or 878,
+        abandon = SOUNDKIT and SOUNDKIT.IG_QUEST_LOG_ABANDON_QUEST or 846,
+    },
+    items = {
+        { key = "green", name = "Green Timbermaw Feather", bonus = 0.01, color = "1eff00", texture = TEXTURES.feather },
+        { key = "blue", name = "Blue Timbermaw Feather", bonus = 0.025, color = "0070dd", texture = TEXTURES.feather },
+        { key = "purple", name = "Purple Timbermaw Feather", bonus = 0.05, color = "a335ee", texture = TEXTURES.feather },
+        { key = "orange", name = "Orange Timbermaw Feather", bonus = 0.1, color = "ff8000", texture = TEXTURES.feather },
+        { key = "beads", name = "Golden Beads", bonus = 0.25, color = "e6cc80", texture = TEXTURES.bead },
+    },
+    tiers = {
+        easy = { green = 85, blue = 10, purple = 4, orange = 1 },
+        medium = { green = 75, blue = 18, purple = 6, orange = 1 },
+        hard = { green = 50, blue = 30, purple = 15, orange = 5 },
+    },
+    best = { giant = "clicks on one giant", combo = "in a row", swarmcatch = "in one swarm" },
+    list = {
+        -- Easy.
+        { key = "events3", kind = "event", goal = 3, name = "Witness 3 golden events", tier = "easy" },
+        { key = "catch50", kind = "catch", goal = 50, name = "Catch 50 furbolgs", tier = "easy" },
+        { key = "gold10", kind = "goldcatch", goal = 10, name = "Catch 10 golden furbolgs", tier = "easy" },
+        { key = "pet20", kind = "companioncatch", goal = 20, name = "Let your companion catch 20 furbolgs", tier = "easy" },
+        { key = "raiders20", kind = "raider", goal = 20, name = "Kill 20 raiders", tier = "easy" },
+        { key = "block5", kind = "block", goal = 5, name = "Block 5 boss blows", tier = "easy" },
+        -- Medium.
+        { key = "boss2", kind = "boss", goal = 2, name = "Fight 2 bosses", tier = "medium" },
+        { key = "catch200", kind = "catch", goal = 200, name = "Catch 200 furbolgs", tier = "medium" },
+        { key = "gold30", kind = "goldcatch", goal = 30, name = "Catch 30 golden furbolgs", tier = "medium" },
+        { key = "raiders50", kind = "raider", goal = 50, name = "Kill 50 raiders", tier = "medium" },
+        { key = "strike15", kind = "strike", goal = 15, name = "Strike the boss 15 times", tier = "medium" },
+        { key = "combo20", kind = "combo", goal = 20, name = "Reach a combo of 20", tier = "medium" },
+        { key = "chain", kind = "chain", goal = 1, name = "Catch a whole golden chain", tier = "medium" },
+        -- Hard.
+        { key = "boss5", kind = "boss", goal = 5, name = "Fight 5 bosses", tier = "hard" },
+        { key = "giant40", kind = "giant", goal = 40, name = "Click a giant 40 times", tier = "hard" },
+        { key = "catch500", kind = "catch", goal = 500, name = "Catch 500 furbolgs", tier = "hard" },
+        { key = "swarm40", kind = "swarmcatch", goal = 40, name = "Catch 40 furbolgs in one swarm", tier = "hard" },
+        { key = "flawlessboss", kind = "flawlessboss", goal = 1, name = "Win a boss fight without a blow landing", tier = "hard" },
+        { key = "flawlessraid", kind = "flawlessraid", goal = 1, name = "Beat a raid without losing anything", tier = "hard" },
+        { key = "giants2", kind = "giants", goal = 2, name = "Witness 2 giants", tier = "hard" },
+        -- The user's first list, with odds of their own.
+        { key = "spells2", kind = "spell", goal = 2, name = "Cast 2 spells",
+          odds = { blue = 50, purple = 35, orange = 14, beads = 1 } },
+        { key = "spells5", kind = "spell", goal = 5, name = "Cast 5 spells",
+          odds = { purple = 50, orange = 35, beads = 15 } },
+        { key = "giant60", kind = "giant", goal = 60, name = "Click a giant 60 times",
+          odds = { blue = 50, purple = 35, orange = 14, beads = 1 } },
+        { key = "swarm4", kind = "swarm", goal = 4, name = "Witness 4 swarms",
+          odds = { blue = 50, purple = 35, orange = 14, beads = 1 } },
+        { key = "goldswarm3", kind = "goldswarm", goal = 3, name = "Witness 3 golden swarms",
+          odds = { purple = 50, orange = 35, beads = 15 } },
+        { key = "all", kind = "all", name = "Witness every event",
+          odds = { purple = 50, orange = 35, beads = 15 } },
+        { key = "earn", kind = "earn", goal = 3, name = "Earn %s virtual kills",
+          odds = { orange = 75, beads = 25 } },
+        -- The user's, 2026-12-06: double the lifetime virtual kills, always Golden Beads.
+        { key = "double", kind = "earn", goal = 1, total = true, name = "Double your virtual kills: earn %s",
+          odds = { beads = 100 } },
+    },
+    -- What "Witness every event" asks for, in order, with the names shown.
+    all = { "swarm", "goldswarm", "giant", "chain", "raid", "bonus", "boss" },
+    allNames = { swarm = "Swarm", goldswarm = "Golden swarm", giant = "Giant", chain = "Golden chain",
+                 raid = "Raid", bonus = "Bonus", boss = "Boss" },
+}
+for _, list in ipairs({ QUESTS.items, QUESTS.list }) do
+    for _, entry in ipairs(list) do
+        list[entry.key] = entry
+        entry.odds = entry.odds or (entry.tier and QUESTS.tiers[entry.tier])
+    end
+end
 -- Sound kit IDs (Wowhead's "Sounds" tab of an NPC lists them; check with /run PlaySound(id)).
 local SOUNDS = {
     catch = SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120,
@@ -572,6 +674,7 @@ local REWARDS = {
     { kills = 500000000, key = "powers", text = "spells: mana fills up over time, cast them with the lightning shield button next to the shop (" .. SLASH .. " spells)", title = "Timbermaw Legendary Chief", color = "ff8000" },
     -- Secret: not listed by /grume rewards nor announced as the next reward until reached.
     { kills = 1000000000, key = "secret", text = "a new furbolg cry and new shop upgrades: Ultra Combo, three more Well Fed levels, Best Friend", title = "Timbermaw Secret God", color = "e6cc80", secret = true },
+    { kills = 5000000000, key = "quests", text = "quests: your companion offers one every " .. QUESTS.delay / 60 .. " minutes, click it when it shows a \"!\"; feathers and beads earned raise every gain (" .. SLASH .. " quests)" },
 }
 -- fall: what drifts down over the window. size in pixels, colors picked at random per particle,
 -- spin in radians per second (random sign).
@@ -600,9 +703,12 @@ local PARTICLES = 12
 -- faction: the FACTIONS key shown; killCaps: per faction, the kill cap seen or assumed (killCap).
 -- mana, manaTime, spells: the spells' mana, the seconds toward its next point, and the spells in
 -- effect (frenzy: seconds left; totem: { x, y, left }; focus: true), see SPELLS.
+-- quests: active (the quest log: { key, progress, goal (earn only), seen (all only) }), items
+-- (count owned by QUESTS.items key), wait (seconds of play before the next offer), offered (the
+-- companion has a quest to give), see QUESTS.
 local DEFAULTS = { diplo = 0, shown = true, virtualKills = 0, pop = true, hidden = {},
                    spent = 0, shop = {}, looks = {}, faction = "timbermaw", killCaps = {},
-                   mana = 0, manaTime = 0, spells = {} }
+                   mana = 0, manaTime = 0, spells = {}, quests = {} }
 
 local GetCount = (C_Item and C_Item.GetItemCount) or GetItemCount
 local GetIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
@@ -733,11 +839,18 @@ function SHOP.Combo()
 end
 
 -- A catch or a giant hit worth `base`: counts in the row and returns the gain with the combo and
--- Well Fed multipliers. SHOP.ShowCombo (the shimmering "Combo: xN" line) is set with the window.
+-- Well Fed multipliers, then the quest items' (QUESTS.Mult, rounded up; gains only, never the
+-- losses, which use SHOP.Scale). SHOP.ShowCombo (the shimmering "Combo: xN" line) is set with the
+-- window.
 function SHOP.Gain(base)
     SHOP.streak = SHOP.streak + 1
     SHOP.ShowCombo()
-    return SHOP.Scale(base)
+    QUESTS.Note("combo", SHOP.streak)
+    local gain, mult = SHOP.Scale(base), QUESTS.Mult()
+    if mult > 1 then
+        gain = math.ceil(gain * mult * (1 - 1e-13)) -- the margin keeps a float error from adding 1
+    end
+    return gain
 end
 
 -- `base` with the combo and Well Fed multipliers of the moment, without counting in the row: for
@@ -823,6 +936,26 @@ function SPELLS.Greed(x, y)
         return set.factor
     end
     return 1
+end
+
+-- What the quest items owned multiply every gain by: the product of (1 + bonus) ^ count.
+function QUESTS.Mult()
+    local owned = db and db.quests and db.quests.items
+    local mult = 1
+    for _, item in ipairs(owned and QUESTS.items or {}) do
+        mult = mult * (1 + item.bonus) ^ (owned[item.key] or 0)
+    end
+    return mult
+end
+
+-- QUESTS.Mult as shown: "1.56", rounded up to two decimals (the user's rule), "1.5", "2".
+function QUESTS.MultText()
+    local mult = QUESTS.Mult()
+    if mult >= 10000 then
+        return FormatKills(math.ceil(mult))
+    end
+    local text = string.format("%.2f", math.ceil(mult * 100 - 1e-9) / 100)
+    return (text:gsub("0+$", ""):gsub("%.$", ""))
 end
 
 -- Reward visuals the options window can hide (db.hidden[key] = true), each with the reward that
@@ -1898,14 +2031,17 @@ companion:SetScript("OnDragStart", function(self)
     end)
 end)
 
--- A left click (a press and release with no drag between) makes it talk, from the secret reward:
--- COMPANION.talk's sound, and no other until it is over (self.talking). Without the file
--- PlaySoundFile does not play and nothing is locked.
+-- A left click (a press and release with no drag between) takes the quest it offers (QUESTS), or
+-- else makes it talk, from the secret reward: COMPANION.talk's sound, and no other until it is
+-- over (self.talking). Without the file PlaySoundFile does not play and nothing is locked.
 companion:SetScript("OnMouseDown", function(self)
     self.dragged = false
 end)
 companion:SetScript("OnMouseUp", function(self, button)
-    if button ~= "LeftButton" or self.dragged or self.talking or not Unlocked("secret") then
+    if button ~= "LeftButton" or self.dragged or QUESTS.Accept() then
+        return
+    end
+    if self.talking or not Unlocked("secret") then
         return
     end
     if PlaySoundFile(SECRET.dir .. COMPANION.talk.file, "SFX") then
@@ -2204,6 +2340,7 @@ Refresh = function()
     options.Sync() -- a reward may have unlocked while the options window is open
     SHOP.Sync()    -- the shop button, and the balance while the shop is open
     SPELLS.Sync()  -- the spells button, the totem, and the spells window while it is open
+    QUESTS.Sync()  -- the quests button, the companion's "!", and the quests window while it is open
     if not db.companionAt then
         PlaceCompanion() -- gives it its own place once the window has one
     end
@@ -2448,6 +2585,7 @@ local function AddVirtualKills(amount)
             end
         end
     end
+    QUESTS.Note("earn", amount)
     Refresh()
 end
 
@@ -2504,6 +2642,16 @@ local function CatchRunner(runner, button, byCompanion)
     runner.catchAnim:Play()
     SHOP.Burst(centerX, caught.y + RUN.size / 2)
     AddVirtualKills(amount)
+    QUESTS.Note("catch")
+    if caught.golden then
+        QUESTS.Note("goldcatch")
+    end
+    if byCompanion then
+        QUESTS.Note("companioncatch")
+    end
+    if caught.swarm then
+        QUESTS.Note("swarmcatch", caught.swarm.caught)
+    end
     if caught.onCatch then
         caught.onCatch()
     elseif caught.golden and not caught.event and (not byCompanion or SPELLS.Frenzy()) and Unlocked("events") then
@@ -2862,12 +3010,16 @@ do
 
     -- One hit at (x, y), from the screen's bottom left corner: the cursor, or the giant's center
     -- for the companion's hits during Companion Frenzy (nil x). The "+N" rises there, and the Totem
-    -- of Greed multiplies it within reach.
+    -- of Greed multiplies it within reach. Only the player's clicks count for the quests
+    -- (giant.clicks).
     function giant.Hit(x, y)
         if not giant.active or giant.leaving then
             return
         end
-        if not x then
+        if x then
+            giant.clicks = giant.clicks + 1
+            QUESTS.Note("giant", giant.clicks)
+        else
             x, y = model:GetCenter()
         end
         giant.combo = giant.combo + 1
@@ -2931,8 +3083,9 @@ do
 
     function giant.Start()
         giant.Stop()
-        giant.active, giant.combo, giant.hitId = true, 0, 0
+        giant.active, giant.combo, giant.hitId, giant.clicks = true, 0, 0, 0
         local token = giant.token
+        QUESTS.Note("giants")
         StartSmoke(GIANT.shadeIn)
         ShowModel(model, true)
         SetShade(0)
@@ -2959,6 +3112,10 @@ local function StartSwarm(golden)
         caught = 0,
     }
     swarm = this
+    QUESTS.Note("swarm", this.golden)
+    if this.golden then
+        QUESTS.Note("goldswarm")
+    end
     local time = SWARM.time + SWARM.frenzy.time * SHOP.Value("frenzy")
     for _ = 1, this.pending do
         C_Timer.After(math.random() * time, function()
@@ -3084,6 +3241,9 @@ do
             step = step + 1
             local run = step <= set.count and StartRun(set.time, 1, true, true, true)
             if not run then
+                if step > set.count then
+                    QUESTS.Note("chain") -- every one of them caught
+                end
                 Finish(token)
                 return
             end
@@ -3164,6 +3324,7 @@ do
         Float("+" .. FormatKills(amount + back) .. (lucky and " x" .. set.crush.lucky .. "!" or ""),
             foe.x + RUN.size / 2, foe.y + RUN.size - 12, lucky and GOLD or GREEN)
         AddVirtualKills(amount)
+        QUESTS.Note("raider")
         C_Timer.After(1, function()
             if foe.state == "dead" then
                 foe.state = nil
@@ -3247,6 +3408,9 @@ do
             StopIdle()
         end
         raid.scene = nil
+        if not raid.lost then
+            QUESTS.Note("flawlessraid")
+        end
         Finish(raid.token)
     end
 
@@ -3318,6 +3482,8 @@ do
                 local d = math.max(math.sqrt(dx * dx + dy * dy), 1)
                 foe.vx, foe.vy = dx / d * speed, dy / d * speed
                 foe.state, foe.clock, foe.facing = "flee", 0, RunFacing(dx, dy)
+                -- What it stole is lost: no "Beat a raid without losing anything" for this raid.
+                raid.lost = raid.lost or foe.stolen > 0
                 raid.slots[foe.slot] = nil
                 foe:EnableMouse(false)
                 Pose(foe, foe.facing, PickAnim(foe, set.anims.run))
@@ -3326,7 +3492,7 @@ do
     end
 
     function starters.raid(token)
-        raid.token, raid.over, raid.slots = token, false, {}
+        raid.token, raid.over, raid.slots, raid.lost = token, false, {}, false
         PlaceCompanion() -- makes db.companionAt if there is none yet
         StopIdle()
         raid.scene = { raid = true }
@@ -3432,8 +3598,10 @@ do
             BossSound("attack")
             BossSound("block")
             Float("Blocked!", x, y, GREY, true)
+            QUESTS.Note("block")
             return
         end
+        boss.landed = true -- no "Win a boss fight without a blow landing" quest for this fight
         BossSound("blow")
         local lost = Lose(SHOP.Scale(fight.shield.loss * (SHOP.Value("megaboss") > 0 and fight.mega.loss or 1)))
         Float(lost > 0 and "-" .. FormatKills(lost) or "Hit!", x, y, RED, true)
@@ -3454,6 +3622,7 @@ do
             * events.boost * SPELLS.Greed(x, y))
         Float("+" .. FormatKills(amount), x, y, GOLD, true)
         AddVirtualKills(amount)
+        QUESTS.Note("strike")
     end
 
     local function Settle(button, showing, clicked)
@@ -3512,7 +3681,7 @@ do
     end
 
     function starters.boss(token)
-        boss.fighting, boss.endAt = true, GetTime() + fight.time
+        boss.fighting, boss.endAt, boss.landed = true, GetTime() + fight.time, false
         boss:SetAlpha(0)
         boss:Show()
         ShowModel(model, true)
@@ -3527,6 +3696,9 @@ do
         C_Timer.After(fight.time, function()
             if events.token == token then
                 boss.fighting = false
+                if not boss.landed then
+                    QUESTS.Note("flawlessboss")
+                end
                 boss.fade = { t = 0, duration = 1, out = true, done = function()
                     HideBoss()
                     Finish(token)
@@ -3558,6 +3730,10 @@ do
     function events.Play(kind, caught, boost)
         events.Stop()
         events.active, events.boost = true, boost or 1
+        QUESTS.Note("event", kind)
+        if kind == "boss" then
+            QUESTS.Note("boss")
+        end
         starters[kind](events.token, caught)
     end
 
@@ -4658,6 +4834,7 @@ do
         end
         UIErrorsFrame:AddMessage(spell.name .. "!", 0.4, 0.7, 1)
         PlaySound(SOUNDS.cry)
+        QUESTS.Note("spell")
         SPELLS.Sync()
     end
 
@@ -4770,6 +4947,7 @@ do
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", GameTooltip_Hide)
+    SPELLS.button = button -- the quests button sits left of it
 
     SPELLS.Toggle = function()
         window:SetShown(Unlocked("powers") and not window:IsShown())
@@ -4845,6 +5023,389 @@ do
     end)
 end
 
+-- Quests window ---------------------------------------------------------------
+-- Opened by /grume quests or the scroll button left of the spells' lightning shield, from 5B (the
+-- user's design, 2026-12-06; see QUESTS): what the companion has to give (or when it will), the
+-- quest log (up to QUESTS.max quests, each with its progress and an Abandon button; hovering one
+-- shows its reward odds), then the items owned and the multiplier they give every gain. The
+-- companion shows a bobbing "!" over its head while it has a quest to give. Layout, colors, icon
+-- and texts are the assistant's. In a block: Lua's limit of 200 local variables.
+do
+    local ROW, TOP, LINE, WIDTH = 46, 70, 18, 380
+    local REWARDS_TOP = TOP + QUESTS.max * ROW + 10
+    local window = options.NewWindow("Quests", WIDTH, "Timbermaw Quests")
+    window:SetHeight(REWARDS_TOP + 22 + #QUESTS.items * LINE + 34)
+
+    -- db.quests, with its parts made on first use. A quest of the log that no longer exists (a
+    -- quest renamed or removed by an update, e.g. "swarm3" became "swarm4") leaves it.
+    local function State()
+        local state = db.quests
+        state.active = state.active or {}
+        state.items = state.items or {}
+        state.wait = state.wait or 0
+        for i = #state.active, 1, -1 do
+            if not QUESTS.list[state.active[i].key] then
+                table.remove(state.active, i)
+            end
+        end
+        return state
+    end
+
+    local function Goal(entry)
+        local quest = QUESTS.list[entry.key]
+        return entry.goal or quest.goal or #QUESTS.all
+    end
+
+    local function Name(entry)
+        local quest = QUESTS.list[entry.key]
+        return quest.kind == "earn" and string.format(quest.name, FormatKills(entry.goal)) or quest.name
+    end
+
+    -- What a quest in the log shows under its name.
+    local function ProgressText(entry)
+        local kind = QUESTS.list[entry.key].kind
+        if kind == "all" then
+            local parts = {}
+            for _, key in ipairs(QUESTS.all) do
+                parts[#parts + 1] = (entry.seen[key] and "|cff1eff00" or "|cff808080") .. QUESTS.allNames[key] .. "|r"
+            end
+            return table.concat(parts, ", ")
+        elseif kind == "earn" then
+            return FormatKills(math.min(entry.progress, entry.goal)) .. " / " .. FormatKills(entry.goal)
+        elseif QUESTS.best[kind] then
+            return "Best: " .. entry.progress .. " / " .. Goal(entry) .. " " .. QUESTS.best[kind]
+        end
+        return entry.progress .. " / " .. Goal(entry)
+    end
+
+    -- One item drawn by a quest's odds (percents adding up to 100).
+    local function Draw(odds)
+        local roll, sum = math.random() * 100, 0
+        local last
+        for _, item in ipairs(QUESTS.items) do
+            if odds[item.key] then
+                sum, last = sum + odds[item.key], item
+                if roll < sum then
+                    return item
+                end
+            end
+        end
+        return last
+    end
+
+    -- Dev command `quest sim <n>`: n quests drawn at random among all of them (log ignored), each
+    -- done at once and its item kept; prints what came, by item, and the multiplier reached.
+    function QUESTS.Simulate(n)
+        local state, got = State(), {}
+        for _ = 1, n do
+            local item = Draw(QUESTS.list[math.random(#QUESTS.list)].odds)
+            got[item.key] = (got[item.key] or 0) + 1
+            state.items[item.key] = (state.items[item.key] or 0) + 1
+        end
+        local parts = {}
+        for _, item in ipairs(QUESTS.items) do
+            local count = got[item.key] or 0
+            parts[#parts + 1] = "|cff" .. item.color .. item.name .. "|r " .. count
+                .. " (" .. math.floor(count / n * 1000 + 0.5) / 10 .. "%)"
+        end
+        Print(n .. " quests done: " .. table.concat(parts, ", ") .. ". Every gain is now x" .. QUESTS.MultText() .. ".")
+        QUESTS.Sync()
+    end
+
+    -- Dev command `quest reset`: no quest in the log, no item, and an offer at once.
+    function QUESTS.Reset()
+        db.quests = { wait = 0 }
+        Print("quests reset: empty log, no feather nor bead, a new offer within a second.")
+        QUESTS.Sync()
+    end
+
+    -- The quest at `index` in the log is done: it leaves the log and gives its item.
+    function QUESTS.Complete(index)
+        local state = State()
+        local entry = table.remove(state.active, index)
+        if not entry then
+            return
+        end
+        local item = Draw(QUESTS.list[entry.key].odds)
+        state.items[item.key] = (state.items[item.key] or 0) + 1
+        PlaySound(QUESTS.sounds.done)
+        UIErrorsFrame:AddMessage("Quest complete: " .. Name(entry), 1, 0.82, 0)
+        Print("quest complete: " .. Name(entry) .. ". Reward: |cff" .. item.color .. item.name
+            .. "|r. Every gain is now x" .. QUESTS.MultText() .. ".")
+        QUESTS.Sync()
+    end
+
+    -- Something a quest may count happened: `what` is a quest kind (see QUESTS), and `value` the
+    -- virtual kills for "earn", the best so far for a QUESTS.best kind, the EVENTS key for "event",
+    -- true for an all-golden "swarm" (what "Witness every event" checks).
+    function QUESTS.Note(what, value)
+        if not db or not Unlocked("quests") then
+            return
+        end
+        local state = State()
+        local changed = false
+        for i = #state.active, 1, -1 do
+            local entry = state.active[i]
+            local kind = QUESTS.list[entry.key].kind
+            local before = entry.progress
+            local function Mark(key)
+                if not entry.seen[key] then
+                    entry.seen[key] = true
+                    entry.progress = entry.progress + 1
+                end
+            end
+            if kind == "all" then
+                if what == "event" then
+                    Mark(value)
+                elseif what == "giants" then
+                    Mark("giant")
+                elseif what == "swarm" then
+                    Mark("swarm")
+                    if value then
+                        Mark("goldswarm")
+                    end
+                end
+            elseif kind == what then
+                if QUESTS.best[kind] then
+                    entry.progress = math.max(entry.progress, value)
+                elseif kind == "earn" then
+                    entry.progress = entry.progress + value
+                else
+                    entry.progress = entry.progress + 1
+                end
+            end
+            if entry.progress ~= before then
+                changed = true
+                if entry.progress >= Goal(entry) then
+                    QUESTS.Complete(i)
+                end
+            end
+        end
+        if changed then
+            QUESTS.Sync()
+        end
+    end
+
+    -- A click on the companion: takes the quest it offers, drawn among those not in the log.
+    -- Returns true when a quest was taken (the click does nothing else then).
+    function QUESTS.Accept()
+        if not db or not Unlocked("quests") then
+            return false
+        end
+        local state = State()
+        if not state.offered or #state.active >= QUESTS.max then
+            return false
+        end
+        local free = {}
+        for _, quest in ipairs(QUESTS.list) do
+            local taken = false
+            for _, entry in ipairs(state.active) do
+                taken = taken or entry.key == quest.key
+            end
+            if not taken then
+                free[#free + 1] = quest
+            end
+        end
+        local quest = free[math.random(#free)]
+        local entry = { key = quest.key, progress = 0 }
+        if quest.kind == "earn" then
+            entry.goal = math.max(1, math.floor((quest.total and db.virtualKills or SHOP.Balance()) * quest.goal))
+        elseif quest.kind == "all" then
+            entry.seen = {}
+        end
+        state.active[#state.active + 1] = entry
+        state.offered, state.wait = false, QUESTS.delay
+        PlaySound(QUESTS.sounds.accept)
+        Print("new quest: " .. Name(entry) .. ".")
+        QUESTS.Sync()
+        return true
+    end
+
+    local function Abandon(index)
+        local entry = table.remove(State().active, index)
+        if entry then
+            PlaySound(QUESTS.sounds.abandon)
+            Print("quest abandoned: " .. Name(entry) .. ".")
+            QUESTS.Sync()
+        end
+    end
+
+    -- "12:05": minutes and seconds.
+    local function Clock(seconds)
+        seconds = math.max(math.ceil(seconds), 0)
+        return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+    end
+
+    -- The "!" over the companion's head, bobbing.
+    local marker = companion.box:CreateTexture(nil, "OVERLAY")
+    marker:SetTexture(QUESTS.marker)
+    marker:SetSize(26, 26)
+    marker:SetPoint("BOTTOM", companion.box, "TOP", 0, 2)
+    marker:Hide()
+    marker.anim = marker:CreateAnimationGroup()
+    marker.anim:SetLooping("BOUNCE")
+    local bob = marker.anim:CreateAnimation("Translation")
+    bob:SetOffset(0, 6)
+    bob:SetDuration(0.6)
+    bob:SetSmoothing("IN_OUT")
+
+    local status = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    status:SetPoint("TOP", 0, -44)
+    status:SetWidth(WIDTH - 40)
+
+    local rows = {}
+    for i = 1, QUESTS.max do
+        local row = CreateFrame("Frame", nil, window)
+        row:SetSize(WIDTH - 24, ROW)
+        row:SetPoint("TOPLEFT", 12, -TOP - (i - 1) * ROW)
+        row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        row.name:SetPoint("TOPLEFT", 4, -4)
+        row.progress = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.progress:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+        row.progress:SetWidth(WIDTH - 24 - 8 - 86) -- up to the Abandon button
+        row.progress:SetJustifyH("LEFT")
+        row.abandon = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+        row.abandon:SetSize(76, 20)
+        row.abandon:SetPoint("RIGHT", -4, 0)
+        row.abandon:SetText("Abandon")
+        row.abandon:SetScript("OnClick", function()
+            Abandon(i)
+        end)
+        row:EnableMouse(true)
+        row:SetScript("OnEnter", function(self)
+            local entry = State().active[i]
+            if not entry then
+                return
+            end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(Name(entry))
+            GameTooltip:AddLine("Reward, one of:", 1, 1, 1)
+            local odds = QUESTS.list[entry.key].odds
+            for _, item in ipairs(QUESTS.items) do
+                if odds[item.key] then
+                    GameTooltip:AddLine(odds[item.key] .. "%  |cff" .. item.color .. item.name .. "|r")
+                end
+            end
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
+        rows[i] = row
+    end
+
+    local heading = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    heading:SetPoint("TOPLEFT", 16, -REWARDS_TOP)
+    heading:SetText("Rewards")
+    local lines = {}
+    for n, item in ipairs(QUESTS.items) do
+        local line = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        line:SetPoint("TOPLEFT", 40, -REWARDS_TOP - 22 - (n - 1) * LINE)
+        line.icon = window:CreateTexture(nil, "ARTWORK")
+        line.icon:SetSize(16, 16)
+        line.icon:SetPoint("RIGHT", line, "LEFT", -4, 0)
+        line.icon:SetTexture(item.texture)
+        local r, g, b = tonumber(item.color:sub(1, 2), 16), tonumber(item.color:sub(3, 4), 16), tonumber(item.color:sub(5, 6), 16)
+        line.icon:SetVertexColor(r / 255, g / 255, b / 255)
+        line.item = item
+        lines[n] = line
+    end
+    local total = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    total:SetPoint("TOPLEFT", 16, -REWARDS_TOP - 22 - #QUESTS.items * LINE - 6)
+
+    local function SyncWindow()
+        local state = State()
+        if #state.active >= QUESTS.max then
+            status:SetText("Your quest log is full (" .. QUESTS.max .. "/" .. QUESTS.max .. ").")
+        elseif state.offered then
+            status:SetText("|cffffd100Your companion has a quest for you: click it.|r")
+        else
+            status:SetText("Next quest from your companion in " .. Clock(state.wait) .. " of play.")
+        end
+        for i, row in ipairs(rows) do
+            local entry = state.active[i]
+            row.abandon:SetShown(entry ~= nil)
+            row.progress:SetShown(entry ~= nil)
+            if entry then
+                row.name:SetText(Name(entry))
+                row.progress:SetText(ProgressText(entry))
+            else
+                row.name:SetText("|cff808080Empty slot|r")
+            end
+        end
+        for _, line in ipairs(lines) do
+            local item, count = line.item, state.items[line.item.key] or 0
+            line:SetText("|cff" .. item.color .. item.name .. "|r: " .. count
+                .. "  |cffaaaaaa(+" .. item.bonus * 100 .. "% gains each)|r")
+            line:SetAlpha(count > 0 and 1 or 0.5)
+            line.icon:SetAlpha(count > 0 and 1 or 0.5)
+        end
+        total:SetText("Every gain: x" .. QUESTS.MultText())
+    end
+    window:SetScript("OnShow", SyncWindow)
+
+    -- Scroll button left of the spells' lightning shield, shown from 5B.
+    local button = CreateFrame("Button", nil, decor)
+    button:SetSize(16, 16)
+    button:SetFrameLevel(decor:GetFrameLevel() + 5)
+    button:SetPoint("RIGHT", SPELLS.button, "LEFT", -4, 0)
+    button:SetNormalTexture(QUESTS.icon)
+    button:GetNormalTexture():SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    button:Hide()
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Quests")
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", GameTooltip_Hide)
+
+    QUESTS.Toggle = function()
+        window:SetShown(Unlocked("quests") and not window:IsShown())
+    end
+    button:SetScript("OnClick", QUESTS.Toggle)
+
+    -- Called by Refresh, every second and on every change: the button, the "!", the open window.
+    QUESTS.Sync = function()
+        if not db then
+            return
+        end
+        local unlocked = Unlocked("quests")
+        local offering = unlocked and State().offered == true
+        button:SetShown(unlocked)
+        marker:SetShown(offering)
+        if offering and not marker.anim:IsPlaying() then
+            marker.anim:Play()
+        elseif not offering then
+            marker.anim:Stop()
+        end
+        if not unlocked then
+            window:Hide()
+        elseif window:IsShown() then
+            SyncWindow()
+        end
+    end
+
+    -- Every second, from 5B: the wait for the next offer runs down while the companion has none to
+    -- give; once it is over and the log has room, the companion offers one, and keeps it until it
+    -- is clicked. GetTime gives the seconds really gone since the last tick.
+    local last = GetTime()
+    C_Timer.NewTicker(1, function()
+        local now = GetTime()
+        local elapsed = now - last
+        last = now
+        if not db or not Unlocked("quests") then
+            return
+        end
+        local state = State()
+        if not state.offered then
+            state.wait = math.max(0, state.wait - elapsed)
+            if state.wait <= 0 and #state.active < QUESTS.max then
+                state.offered = true
+            end
+        end
+        QUESTS.Sync()
+    end)
+end
+
 -- Slash commands ------------------------------------------------------------
 
 local function PrintRewards()
@@ -4916,6 +5477,29 @@ SlashCmdList[SLASH_KEY] = function(input)
             SPELLS.Toggle()
         else
             Print("spells unlock at " .. FormatKills(REWARD_AT.powers) .. " virtual kills.")
+        end
+    elseif cmd == "quests" then
+        if Unlocked("quests") then
+            QUESTS.Toggle()
+        else
+            Print("quests unlock at " .. FormatKills(REWARD_AT.quests) .. " virtual kills.")
+        end
+    elseif DEV_MODE and cmd == "quest" and (arg == "offer" or arg == "finish" or arg == "reset"
+            or (arg:match("^sim%s+%d+$") and tonumber(arg:match("%d+")) > 0)) then
+        -- offer: the companion offers a quest at the next tick (if the log has room); finish:
+        -- every quest in the log is done now, each giving its reward; reset: no quest, no item;
+        -- sim <n>: n random quests done at once, rewards kept and counted.
+        if arg == "offer" then
+            db.quests.wait = 0
+            Print("the companion offers a quest within a second, if the log has room.")
+        elseif arg == "reset" then
+            QUESTS.Reset()
+        elseif arg ~= "finish" then
+            QUESTS.Simulate(math.min(tonumber(arg:match("%d+")), 100000))
+        else
+            for i = #(db.quests.active or {}), 1, -1 do
+                QUESTS.Complete(i)
+            end
         end
     elseif DEV_MODE and cmd == "mana" and tonumber(arg) then
         -- Sets the spells' mana, to test them.
@@ -4994,6 +5578,15 @@ SlashCmdList[SLASH_KEY] = function(input)
             local ok, played = pcall(PlaySound, tonumber(id))
             Print("boss " .. key .. " sound " .. id .. (ok and played and "." or ": nothing played."))
         end
+    elseif DEV_MODE and cmd == "questsound" and arg:match("^%a+%s+%d+$") then
+        -- Session only: a quest sound kit (accept, done, abandon), played once; report the IDs
+        -- that sound right so they become the defaults.
+        local key, id = arg:match("^(%a+)%s+(%d+)$")
+        if QUESTS.sounds[key] then
+            QUESTS.sounds[key] = tonumber(id)
+            local ok, played = pcall(PlaySound, tonumber(id))
+            Print("quest " .. key .. " sound " .. id .. (ok and played and "." or ": nothing played."))
+        end
     elseif DEV_MODE and cmd == "flag" and arg:match("^%S+%s+%S+%s+%S+$") then
         -- Session only: the pole's foot (x, y from the model's center) and when it shows (seconds),
         -- then the flag scene plays; report the values that put it in its hand.
@@ -5055,6 +5648,7 @@ SlashCmdList[SLASH_KEY] = function(input)
         Print(SLASH .. " rewards - your virtual kills and the rewards unlocked")
         Print(SLASH .. " shop - spend virtual kills on upgrades and cosmetics (from " .. FormatKills(REWARD_AT.shop) .. " virtual kills)")
         Print(SLASH .. " spells - cast spells with mana (from " .. FormatKills(REWARD_AT.powers) .. " virtual kills)")
+        Print(SLASH .. " quests - your companion's quests and their rewards (from " .. FormatKills(REWARD_AT.quests) .. " virtual kills)")
         Print(SLASH .. " pop [on|off] - furbolgs popping up on the screen (virtual kills)")
         Print(SLASH .. " theme felwood|winterspring|off - window theme, once unlocked (more in the shop)")
         Print(SLASH .. " reset - move the window back to the center, default size, companion in its place")

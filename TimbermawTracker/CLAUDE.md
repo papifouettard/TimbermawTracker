@@ -8,6 +8,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Branch `feat/quests` (2026-12-06, minor, built on `feat/spells`, not released, untested in
+  game): companion quests at 5B (see "Quests" below).
 - Version 2.9.0 (2026-12-06, released at the user's request, "push", with no in-game test
   reported), branch `feat/spells`: spells at 500M, a mana bar up to 200 (+1 every 2 minutes),
   six spells that fizzle 1 time in 5 (see "Spells" below).
@@ -200,7 +202,7 @@ it is here.
   earlier build is ignored),
   `virtualKills`, `pop` (furbolgs pop up, default true), `theme` (nil or a `THEMES` key),
   `companionAt` (companion place on the screen { x, y }, nil = computed from the window; an old
-  `companion` key, the offset from the window used until 2026-12-03, is converted once then cleared), `spent`, `shop`, `showOwned` and `looks` (see the shop), `mana`, `manaTime` and `spells` (see the spells), `hidden` (set of `TOGGLES` keys and
+  `companion` key, the offset from the window used until 2026-12-03, is converted once then cleared), `spent`, `shop`, `showOwned` and `looks` (see the shop), `mana`, `manaTime` and `spells` (see the spells), `quests` (see the quests: `active`, `items`, `wait`, `offered`), `hidden` (set of `TOGGLES` keys and
   `fall`, turned off in the options window). `TimbermawTrackerCharDB` (per character): `kills`
   (Timbermaw) and `barkskinKills` (each faction's `killsKey`).
 - Faction toggle (2026-12-04, the user's wish, untested in game; two tabs at first, merged into
@@ -571,6 +573,59 @@ it is here.
   user's pick of a blue shaman spell) sits left of the shop's coin (`SHOP.button`). Assistant's
   picks, unverified: the spell icons (SpiritWolf, Reincarnation, Earthquake, WindWalkOn, BloodLust,
   ManaRegenTotem), the cast sound (`SOUNDS.cry`), layout and colors. Dev command `mana <n>`.
+  Quests at 5B (key `quests`, a new `REWARDS` entry with no title, after the secret; 2026-12-06,
+  the user's design, branch `feat/quests` built on `feat/spells`, untested in game): constants in
+  `QUESTS` (after `SPELLS`; `items` and `list` also indexed by key), `QUESTS.Mult` /
+  `QUESTS.MultText` after `SPELLS.Greed`, the rest in the "Quests window" block after the spells
+  window. User's rules: the companion offers a quest, the player takes it by clicking the companion
+  (the quest accept sound plays; that click does not play the secret's talk); the first one comes at
+  once at 5B, the next one 8 minutes (`delay`) after the last one taken, and none comes while the
+  offer is not taken; at most 4 in the log (`max`); a quest can be abandoned (Abandon button, no
+  confirmation), which frees its place until it is drawn again; a quest done gives one item, drawn
+  by its odds: Green / Blue / Purple / Orange Timbermaw Feather (+1% / +2.5% / +5% / +10%) and Golden
+  Beads (+25%), stacking multiplicatively (`(1 + bonus) ^ count` per item; the user first wrote 10
+  green = x1.22, then confirmed 1%); the window lists the log, then the items owned in numbers and
+  the total, rounded up to two decimals ("arrondi au supérieur"). The first 11 quests and odds are the
+  user's (`QUESTS.list`; "Fight 5 bosses" summed to 96%, the user set orange to 5%). After a test the
+  user found too many orange and green rewards and asked for more quests in the three lower reward
+  tables (`QUESTS.tiers`: easy 85/10/4/1, medium 75/18/6/1, hard 50/30/15/5, green/blue/purple/
+  orange): from the assistant's proposals they picked (2026-12-06) easy: catch 50, catch 10 golden,
+  companion catches 20, kill 20 raiders, block 5 boss blows (the counts of 20 and 5 are theirs);
+  medium: catch 200, catch 30 golden, kill 50 raiders, strike the boss 15 times, combo of 20, a whole
+  golden chain (proposed as hard, moved by the user); hard: catch 500, 40 catches in one swarm, a
+  boss fight with no blow landing, a raid with nothing lost, witness 2 giants. 27 quests in all.
+  Assistant's readings for them, kept by the user: the companion's catches count as catches;
+  Companion Frenzy's blocks, sword hits and raider kills count; the combo is `SHOP.streak`, so giant
+  hits count in the row as for the shop's combo (user: "ok"); "no blow landing" is no shield missed.
+  The raid one was "no raider strike at all" first; the user's rule: no virtual kills lost, so a
+  raider who struck must be killed before the end (its theft comes back), `raid.lost` being set by
+  `Flee` when a raider runs away with something. The user's review of their first list (2026-12-06):
+  "Witness 3 swarms" became 4 (`swarm4`; the assistant proposed 5); the "Earn" quest taken right after
+  spending (tiny goal) and 5 Inner Focus casts for "Cast 5 spells" stay possible, the user's choice.
+  A saved quest whose key no longer exists leaves the log (`State`). Added by the user the same day:
+  "Double your virtual kills" (`double`, kind earn with `total`): earn the lifetime total as it is
+  when taken, 100% Golden Beads; 28 quests in all. "Earn X virtual
+  kills" asks 3 times the balance when taken (the user's "Gagner 3B" reading), counting every
+  `AddVirtualKills` from then on, the text showing the amount only. Assistant's readings, approved
+  by the user before the code (2026-12-06): the offer is a bobbing "!" (`QUESTS.marker`, the game's
+  AvailableQuestIcon) over `companion.box`, so the companion must show to take one; the 8 minutes
+  run only while logged in (`db.quests.wait`, a 1 s ticker); a quest is drawn at random among those
+  not in the log; progress counts from the moment it is taken (`QUESTS.Note`, called by
+  `AddVirtualKills`, `SPELLS.Cast` on success, `events.Play`, `StartSwarm`, `giant.Start` and
+  `giant.Hit`); the multiplier applies in `SHOP.Gain` (every catch, giant hit, raid kill, sword hit,
+  chain runner), rounded up, never to losses (`SHOP.Scale`) nor to the 5% bonus; a fizzled spell does
+  not count; golden events count whatever starts them (Ancestral Call too); "40/60 clicks" are the
+  player's clicks on one giant, at least 40 (Companion Frenzy's hits do not count; progress shows the
+  best giant); swarms count golden ones too, golden swarms only all-golden ones (Call of the Tribe
+  counts); "Witness every event" needs swarm, golden swarm, giant (the user added it), golden chain,
+  raid, bonus and boss once each, a golden swarm checking both swarm boxes. The scroll button
+  (`INV_Scroll_03`) sits left of the spells button (`SPELLS.button`). Assistant's picks, unverified:
+  the icon, the marker texture, the sound kits (accept: `IG_QUEST_LIST_OPEN` first, "not the right
+  sound" (user, 2026-12-06), now `IG_QUEST_LIST_CLOSE`, played by the game on Accept, unconfirmed;
+  `IG_QUEST_LIST_COMPLETE`,
+  `IG_QUEST_LOG_ABANDON_QUEST`, fallback IDs 876/878/846), item names, layout and colors (feathers
+  and beads are `Feather.tga` / `Bead.tga` tinted with the item's quality color). Dev command
+  `quest offer|finish|reset|sim <n>`, `questsound accept|done|abandon <id>` (session only).
   Secret reward at 1,000,000,000 (`secret = true`; 5000 until 2026-12-03, when the user moved it
   to 20000 to make room for the shop, then to 100000, then to 1B with its title the same day; a
   player past 5000 loses it, the user accepted that): title Timbermaw Secret God (artifact color
@@ -608,7 +663,7 @@ it is here.
   mark icon), faction ID 2747 (read in game by the user, 2026-12-04). `GetCurrentRep(factionId)` takes the faction since then. The
   shop's scroll list became `options.NewScrollList`, shared by both windows.
 - Slash commands `/grume` and `/timbermaw`: no argument toggles the window; `cap`, `diplo`,
-  `rewards`, `options`, `shop`, `spells`, `pop [on|off]`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
+  `rewards`, `options`, `shop`, `spells`, `quests`, `pop [on|off]`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
   (shows a standing's style and flashes), `furbolg [golden|swarm|goldswarm|giant]` (a run, a swarm or a giant now, even before it is unlocked), `idle walk|float|swim|emote|sleep|flag` (that
   companion scene now, once the companion shows, even before the scenes are unlocked), `fog <near> <far>`
   (golden run with that gold fog), `flag <x> <y> <delay>` (places and times the flag, plays the scene, session only),
@@ -618,7 +673,9 @@ it is here.
   (the companion as that NPC for the session, to pick the shop's furs), `anim <id>` (plays that
   animation on the companion for 10 s and says whether the model has it), `tilt <factor> <max>`
   (the drag's lean for the session; a negative factor leans the other way), `mana <n>` (the
-  spells' mana), `vkills <n>`, `capseen <standing>|off`
+  spells' mana), `quest offer|finish|reset|sim <n>` (the companion offers a quest now; every quest in the log
+  is done now; empty log and no item; n random quests done at once, the items they gave counted in
+  chat and kept), `questsound accept|done|abandon <id>` (a quest sound for the session), `vkills <n>`, `capseen <standing>|off`
   (sets the kill cap seen for the faction shown).
 
 ## Calculation

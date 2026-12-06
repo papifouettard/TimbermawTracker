@@ -8,7 +8,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch `feat/bank-total` (2026-12-06, the user's request, untested in game): from the shop
+- Version 2.16.0 (2026-12-06, tested in game by the user, released at their request, "ok testé,
+  met en prod"), branch `feat/bank-total`: from the shop
   (5000), the virtual kills line ends with a second line "Bank: <balance>" (`SHOP.BankLine`,
   the shop balance, read as the user's "banque" since losses only lower it), followed for
   `SHOP.bank.show` (3) seconds by its last change in green "+N" or red "-N". `ApplyRewards`

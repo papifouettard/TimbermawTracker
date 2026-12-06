@@ -8,8 +8,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch `feat/shop-tiers` (2026-12-06, not released, minor, untested in game; the user asked it in
-  the Dev slot to test by hand): Swarm Frenzy level 3 x1.30 for 1T, no longer making swarms longer (was x1.35 and 3 s for 200B); 1B tier gets Combo x5
+- Version 2.11.0 (2026-12-06, released at the user's request, "met en prod", after testing it by
+  hand in the Dev slot; Giant Crush's crash was fixed during that test), branch `feat/shop-tiers`: Swarm Frenzy level 3 x1.30 for 1T, no longer making swarms longer (was x1.35 and 3 s for 200B); 1B tier gets Combo x5
   (10B), Thicc Paws (100B), Giant Crush (500B), AQ20 (500B); new 10T tier (`tier4`) and 10q tier
   (`tier5`), see "Shop tiers 4 and 5" below. A progression simulation (assistant, headless Chrome,
   not in the repository) gave about 8 h of active play to 10T and 30-60 min more to 10q: the

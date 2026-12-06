@@ -8,7 +8,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch `feat/tier-titles` (2026-12-06, unreleased, untested in game): the user's titles for
+- Version 2.15.0 (2026-12-06, released at the user's request, "tu peux mettre en prod", with no
+  in-game test reported), branch `feat/tier-titles`: the user's titles for
   shop tiers 4 (10T) to 28, the same six ranks per group (`TITLES`, before `REWARDS`; set on the
   `tier<n>` entries after the tier loop): Timbermaw Divine <rank> (4-9, Secret God color
   e6cc80), Timbermaw Godly <rank> (10-15, same color, shining), Ultimate <rank> (16-21, rainbow),

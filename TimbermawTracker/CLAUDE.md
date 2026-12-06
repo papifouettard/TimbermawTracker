@@ -8,7 +8,7 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch `feat/shop-tier-rework` (2026-12-06, not released, untested in game; level minor): the
+- Version 2.12.0 (2026-12-06, released at the user's request, "publie, j'avais déjà test"; the Dev slot still held `feat/shop-tiers` when they asked, so this code's own in-game test is unconfirmed), branch `feat/shop-tier-rework`: the
   user's tier 4 and 5 changes, see "Shop tiers 4 and 5" below. At 10T Innervation and Combo x7;
   at 10q Shield Wall, Well Fed 13-15 and Dense Swarm (the 10Q tier is gone); Golden Tithe 1% a
   runner; Spoils of War, Plunder and Golden Instinct removed, refunded at load. The user dropped

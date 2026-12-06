@@ -8,8 +8,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch `feat/quests` (2026-12-06, minor, built on `feat/spells`, not released, untested in
-  game): companion quests at 5B (see "Quests" below).
+- Version 2.10.0 (2026-12-06, tested in game by the user with the dev commands, released at
+  their request, "pousse en prod"), branch `feat/quests`: companion quests at 5B, 28 quests
+  giving Timbermaw Feathers and Golden Beads that multiply every gain (see "Quests" below).
 - Version 2.9.0 (2026-12-06, released at the user's request, "push", with no in-game test
   reported), branch `feat/spells`: spells at 500M, a mana bar up to 200 (+1 every 2 minutes),
   six spells that fizzle 1 time in 5 (see "Spells" below).

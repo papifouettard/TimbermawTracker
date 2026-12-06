@@ -303,6 +303,10 @@ local EVENTS = {
     -- The player gets `share` of their balance (user: 5%), at least 1 before the multipliers.
     -- Lucky Find (10q tier) raises it: SHOP.Value("lucky").
     bonus = { share = 0.05 },
+    -- Tribute (the user's, 2026-12-06): from tier 7 (`from`, a REWARDS key) a fifth event takes
+    -- `share` of the balance, with no multiplier. It plays `odds` of the time, raid or not, and
+    -- the others share the rest evenly: 15% each, 20% each without the raid.
+    tribute = { share = 0.05, from = "tier7", odds = 0.4 },
     -- A boss (user: NPC 247207) faces the player for `time` seconds (user: 20) in the middle of the
     -- screen, `size` pixels. A shield shows on its left every 1 to 2 seconds for 1 second (user): a
     -- click blocks the blow, otherwise it hits for `loss` (user: 200, was 100). A sword shows on its
@@ -356,6 +360,14 @@ local SHOP = {
     -- Items taken out of the shop, with their prices: a level still saved is refunded once, at
     -- load (the user's removals of 2026-12-06, the refund the assistant's).
     retired = { spoils = { 5e16 }, plunder = { 1e17 }, instinct = { 2e17 } },
+    -- Tiers 6 to 20 (the user's, 2026-12-06): tier n (REWARDS key "tier" .. n, reached at
+    -- 10 x 1000^n) opens a Pure Gold level worth gold[n - from + 1] for 100 x 1000^n, three Well
+    -- Fed levels x fed[i] times 10^(n - 3) for fedPrices[i] x 1000^n (50 / 500 / 5000), and a
+    -- Combo level x(n + 3) for 500 x 1000^n. Added after FormatKills, with their REWARDS
+    -- entries. Pure Gold goes x5 a tier, x4 when x5 would give an uneven number (the user's rule).
+    tiers = { from = 6, to = 20, fed = { 1, 2.5, 5 }, fedPrices = { 50, 500, 5000 },
+              gold = { 5000, 25000, 125000, 500000, 2.5e6, 1e7, 5e7, 2.5e8, 1e9, 5e9, 2.5e10,
+                       1e11, 5e11, 2.5e12, 1e13 } },
     items = {
         { key = "bait", name = "Bait", text = function(v) return "Furbolgs pop up " .. math.floor((1 - v) * 100 + 0.5) .. "% sooner." end,
           prices = { 1000, 7000, 20000, 50000000 }, values = { 1, 0.9, 0.8, 0.7, 0.6 },
@@ -364,11 +376,11 @@ local SHOP = {
         { key = "eye", name = "Golden Eye", text = function(v) return "1 furbolg in " .. v .. " is golden." end,
           prices = { 2000, 15000 }, values = { GOLDEN.odds, 5, 4 },
           Describe = function(v) return "1 in " .. v .. " is golden" end },
-        { key = "gold", name = "Pure Gold", text = function(v) return "Golden furbolgs worth " .. v .. "." end,
+        -- Text and Describe set after FormatKills: values reach 10T. Levels 6+ come with the tiers.
+        { key = "gold", name = "Pure Gold",
           -- Level 5 (10q tier): 100q since 2026-12-06 (assistant's proposal after a simulation, the user's yes; 20q the user's before, 10T tier for 100T at first, then 1Q).
           prices = { 1500, 4000, 20000000, 100000000, 1e17 }, values = { GOLDEN.kills, 15, 20, 40, 80, 1000 },
-          unlocks = { nil, nil, "upgrades", "upgrades", "tier5" },
-          Describe = function(v) return "worth " .. v end },
+          unlocks = { nil, nil, "upgrades", "upgrades", "tier5" } },
         { key = "heavy", name = "Heavy Paws", text = function(v) return "Furbolgs run x" .. v .. " slower." end,
           prices = { 1000, 2500 }, values = { 1, 1.5, 2 },
           Describe = function(v) return "run time x" .. v end },
@@ -398,9 +410,10 @@ local SHOP = {
           Describe = function(v) return v == 1 and "normal swarms" or ("x" .. v .. " furbolgs per swarm") end },
         -- The texts of Combo and its stacks are set after this table: they read SHOP.combo.from.
         -- Level 6 (x7, 10T tier): the user's, 2026-12-06, at 5q, then 50q (assistant's proposal after a simulation, the user's yes).
+        -- Level 7 (x8, 10q tier, 500q): the user's, 2026-12-06. Levels 8+ come with the tiers.
         { key = "combo", name = "Combo",
-          prices = { 2000, 10000, 25000, 10000000000, 2e13, 5e16 }, values = { 1, 2, 3, 4, 5, 6, 7 },
-          unlocks = { nil, nil, nil, "secret", "tier4", "tier4" },
+          prices = { 2000, 10000, 25000, 10000000000, 2e13, 5e16, 5e17 }, values = { 1, 2, 3, 4, 5, 6, 7, 8 },
+          unlocks = { nil, nil, nil, "secret", "tier4", "tier4", "tier5" },
           Describe = function(v) return v == 1 and "no combo" or ("x" .. v .. " from 5 in a row") end },
         -- The combo multiplier applies once more every `combo.from` catches in a row, up to `value`
         -- times: with Combo x2, x2 from 5, x4 from 10 (the user's numbers; one stack per 5 catches
@@ -500,14 +513,14 @@ local SHOP = {
         { key = "lucky", name = "Lucky Find", text = function(v) return "The bonus event gives " .. v * 100 .. "% of your balance." end,
           prices = { 1e16, 1e19 }, values = { EVENTS.bonus.share, 0.1, 0.15 }, unlocks = { "tier5", "tier5" },
           Describe = function(v) return "bonus " .. v * 100 .. "% of the balance" end },
-        { key = "fed", name = "Well Fed", text = function(v) return "Every gain x" .. v .. ", on top of the combo." end,
+        -- Text and Describe set after FormatKills: values reach 5e17. Levels 16+ come with the tiers.
+        { key = "fed", name = "Well Fed",
           prices = { 20000, 100000, 500000, 4000000, 20000000, 50000000, 4000000000, 20000000000, 50000000000,
-                     2e13, 1e14, 5e14, 1e18, 1e19, 1e20 },
+                     2e13, 1e14, 5e14, 5e16, 5e17, 5e18 },
           values = { 1, 2, 3, 5, 7, 9, 12, 15, 18, 24, 30, 50, 100, 200, 300, 500 },
-          -- Levels 13-15 (x200/x300/x500, 10q tier): the user's, 2026-12-06, at 5q/20q/100q, then 1Q/10Q/100Q (assistant's prices after a simulation, the user's yes).
+          -- Levels 13-15 (x200/x300/x500, 10q tier): the user's, 2026-12-06, at 5q/20q/100q, then 1Q/10Q/100Q (assistant's prices after a simulation, the user's yes), then 50q/500q/5Q (the user's, same day).
           unlocks = { nil, nil, nil, "upgrades", "upgrades", "upgrades", "secret", "secret", "secret",
-                      "tier4", "tier4", "tier4", "tier5", "tier5", "tier5" },
-          Describe = function(v) return "gains x" .. v end },
+                      "tier4", "tier4", "tier4", "tier5", "tier5", "tier5" } },
         -- Totem of Greeeed (10T tier, the user's; 1q, 1Q at first by a typo):
         -- SPELLS.totem.greeeed; text and Describe are set after SPELLS, which comes later.
         { key = "greeeed", name = "Totem of Greeeed",
@@ -809,7 +822,8 @@ local REWARDS = {
     -- only, no title. Mostly the user's lists; Golden Tithe and Lucky Find were the assistant's
     -- proposals. A tier 6 (10Q) held only Dense Swarm until the user moved it to tier 5.
     { kills = 1e13, key = "tier4", text = "new shop upgrades: Giga Combo, Combo x6 and x7, three more Well Fed levels, AQ40, World Boss, Chain of Love, Totem of Greeeed, Innervation" },
-    { kills = 1e16, key = "tier5", text = "new shop upgrades: Pure Gold 1000, three more Well Fed levels, Dense Swarm, Shield Wall, and for the golden events Golden Tithe and Lucky Find" },
+    { kills = 1e16, key = "tier5", text = "new shop upgrades: Pure Gold 1000, Combo x8, three more Well Fed levels, Dense Swarm, Shield Wall, and for the golden events Golden Tithe and Lucky Find" },
+    -- Tiers 6 to 20 are added after FormatKills, from SHOP.tiers.
 }
 -- fall: what drifts down over the window. size in pixels, colors picked at random per particle,
 -- spin in radians per second (random sign).
@@ -899,6 +913,41 @@ do
             return whole .. "." .. cents / 10 .. unit
         end
         return string.format("%d.%02d%s", whole, cents, unit)
+    end
+end
+
+-- Pure Gold and Well Fed values grow past what Lua writes without an exponent ("1e+17"), so
+-- their texts go through FormatKills. Then the shop tiers 6 to 20 (see SHOP.tiers): their levels
+-- and their REWARDS entries, in order after tier 5.
+do
+    local items, tiers = SHOP.items, SHOP.tiers
+    local gold, fed, combo = items.gold, items.fed, items.combo
+    gold.text = function(v) return "Golden furbolgs worth " .. FormatKills(v) .. "." end
+    gold.Describe = function(v) return "worth " .. FormatKills(v) end
+    fed.text = function(v) return "Every gain x" .. FormatKills(v) .. ", on top of the combo." end
+    fed.Describe = function(v) return "gains x" .. FormatKills(v) end
+
+    -- One more level of `item` worth `value` for `price`, opened by the milestone `key`.
+    local function AddLevel(item, price, value, key)
+        local n = #item.prices + 1
+        item.prices[n], item.values[n + 1], item.unlocks[n] = price, value, key
+    end
+
+    for n = tiers.from, tiers.to do
+        local key, unit = "tier" .. n, 1000 ^ n
+        local worth = tiers.gold[n - tiers.from + 1]
+        AddLevel(gold, 100 * unit, worth, key)
+        for i, factor in ipairs(tiers.fed) do
+            AddLevel(fed, tiers.fedPrices[i] * unit, factor * 10 ^ (n - 3), key)
+        end
+        AddLevel(combo, 500 * unit, n + 3, key)
+        local text = "new shop upgrades: Pure Gold " .. FormatKills(worth) .. ", Combo x" .. n + 3
+            .. ", three more Well Fed levels"
+        if key == EVENTS.tribute.from then
+            text = text .. "; beware, a golden furbolg may now take a tribute of "
+                .. EVENTS.tribute.share * 100 .. "% of your balance"
+        end
+        table.insert(REWARDS, { kills = 10 * unit, key = key, text = text })
     end
 end
 
@@ -3414,17 +3463,32 @@ do
         Next()
     end
 
+    -- Where the bonus and the tribute rise: over the golden furbolg caught, else the screen's center.
+    local function CaughtPoint(caught)
+        if caught then
+            return caught.x + RUN.size / 2, caught.y + RUN.size + 10
+        end
+        return UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
+    end
+
     -- Bonus: a share of the balance, rising where the golden furbolg was caught. No multiplier
     -- (combo, Well Fed): the share alone (user's rule, 2026-12-04), raised by Lucky Find (shop).
     function starters.bonus(token, caught)
-        local x, y = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
-        if caught then
-            x, y = caught.x + RUN.size / 2, caught.y + RUN.size + 10
-        end
+        local x, y = CaughtPoint(caught)
         local amount = math.max(1, Share(SHOP.Value("lucky")))
         Float("Lucky find! +" .. FormatKills(amount), x, y, GOLD, true)
         PlaySound(SOUNDS.catch)
         AddVirtualKills(amount)
+        Finish(token)
+    end
+
+    -- Tribute: the bonus the other way, EVENTS.tribute.share of the balance taken (never the
+    -- lifetime total), with no multiplier and no boost.
+    function starters.tribute(token, caught)
+        local x, y = CaughtPoint(caught)
+        local lost = Lose(math.floor(SHOP.Balance() * EVENTS.tribute.share))
+        Float("Tribute! -" .. FormatKills(lost), x, y, RED, true)
+        PlaySound(SOUNDS.cry)
         Finish(token)
     end
 
@@ -4013,9 +4077,14 @@ do
         end
     end
 
-    -- A lone golden furbolg was clicked: one event at random, the raid only while the companion shows.
+    -- A lone golden furbolg was clicked: from its tier the tribute EVENTS.tribute.odds of the
+    -- time, else one of the others at random, the raid only while the companion shows.
     function events.Start(caught)
         if events.active or not frame:IsShown() then
+            return
+        end
+        if Unlocked(EVENTS.tribute.from) and math.random() < EVENTS.tribute.odds then
+            events.Play("tribute", caught)
             return
         end
         local kinds = { "chain", "bonus", "boss" }
@@ -5401,8 +5470,9 @@ do
             local entry = state.active[i]
             local kind = QUESTS.list[entry.key].kind
             local before = entry.progress
+            -- Only what the quest asks for counts (not the tribute, for one).
             local function Mark(key)
-                if not entry.seen[key] then
+                if QUESTS.allNames[key] and not entry.seen[key] then
                     entry.seen[key] = true
                     entry.progress = entry.progress + 1
                 end

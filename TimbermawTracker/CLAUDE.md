@@ -8,6 +8,34 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Next version, branch `feat/shop-tiers-20` (2026-12-06, the user's list, untested in game):
+  tier 5 gets Combo level 7 (x8, 500q) and cheaper Well Fed 13-15 (50q/500q/5Q, was
+  1Q/10Q/100Q); tiers 6 (10Q) to 20 (10aN), one every x1000, each with a Pure Gold level, three
+  Well Fed levels and a Combo level, see "Shop tiers 6 to 20" below. Simulation (assistant, the
+  user's request, headless Chrome, sim3's model with World Boss x10, scratchpad only): tiers do
+  NOT get longer: from 10S (P8) each tier takes about the same time, 12-14 h good, 16-18 h regular,
+  21-25 h average or casual (P5 and P6 only 3-12 h); 10aN at 165 h good, 235 h regular, 370 h
+  average. The quest multiplier compounds (x1e14-1e18 at P20) and sets the pace: without the shares
+  of the balance (bonus, Golden Tithe) times barely change; with quests frozen from 10q, P7 takes
+  61 h (regular) and P9 is never reached, since a tier's items give about x10-15 for a x1000 step.
+  The user wants features next that tune that time. Also on this branch (the user's, 2026-12-06):
+  the Tribute golden event from tier 7 (`EVENTS.tribute`, `starters.tribute`): a fifth event in
+  `events.Start`, played `EVENTS.tribute.odds` (40%) of the time whether the raid can play or not,
+  the others sharing the rest evenly: 15% each, 20% each without the raid, 25% each before tier 7
+  (the user's, same day; as likely as the others at first, then 40% among weights that gave it 47%
+  without the raid, which the user refused), taking 5% of the balance with no multiplier nor boost
+  (through `Lose`, so `db.spent` grows and nothing relocks), a red "Tribute! -N" and the furbolg
+  cry; tier 7's reward text warns of it. A new theme at tier 7 is planned by the user for another
+  session, the tribute being one of its effects. Assistant's defaults, unanswered: the name,
+  sound and text; Ancestral Call does not offer it; "Witness every event" does not ask for it (its
+  `Mark` now counts only `QUESTS.allNames` keys, else the tribute would have counted). Simulated:
+  10aN reached 3-6% later (good 165 → 170 h, regular 235 → 248 h, average 372 → 381 h, casual
+  unchanged), per tier within noise: tiers unlock on the lifetime total, which a loss never
+  lowers, so the tribute only slows the bonus, Golden Tithe and shop buys. At 40% (24 runs each):
+  10aN 6-7% later for good (168 → 179 h) and regular (236 → 248 h), 1-2% for average and casual;
+  the stretch 10s → 10S takes 30-50% longer (regular 13 → 19.6 h, average 21.5 → 30.4 h), the
+  later tiers stay flat (the simulation always has the raid, so the fixed 40% changes nothing in
+  it). The dev command `event tribute` plays it.
 - Version 2.12.0 (2026-12-06, released at the user's request, "publie, j'avais déjà test"; the Dev slot still held `feat/shop-tiers` when they asked, so this code's own in-game test is unconfirmed), branch `feat/shop-tier-rework`: the
   user's tier 4 and 5 changes, see "Shop tiers 4 and 5" below. At 10T Innervation and Combo x7;
   at 10q Shield Wall, Well Fed 13-15 and Dense Swarm (the 10Q tier is gone); Golden Tithe 1% a
@@ -519,6 +547,17 @@ it is here.
   (200q, a golden swarm catch set off an event 1 in 50); a level of theirs still saved is refunded
   once at load (`SHOP.retired`, prices by key, the assistant's choice). Dev command
   `shop set <key> <level>` sets a level for free.
+  Shop tiers 6 to 20 (2026-12-06, branch `feat/shop-tiers-20`, untested in game): the user gave
+  tiers 6 to 9 and "so on up to tier 20". Tier n is REWARDS key `tier<n>` at 10 x 1000^n (10Q,
+  10s, 10S, 10O... 10aN), no title, and opens Pure Gold worth `SHOP.tiers.gold[n - 5]` for
+  100 x 1000^n, Well Fed x1 / x2.5 / x5 times 10^(n - 3) for 50 / 500 / 5000 x 1000^n, and Combo
+  x(n + 3) for 500 x 1000^n (so Combo x23 and Well Fed x5e17 at tier 20). Pure Gold goes x5 a
+  tier, x4 when x5 would give an uneven number (the user's rule, given for 125K -> 500K, read by
+  the assistant as "more than two significant digits": 5000, 25K, 125K, 500K, 2.5M, 10M, 50M,
+  250M, 1B, 5B, 25B, 100B, 500B, 2.5T, 10T). The user's "o" is the unit O (10^27). Built at load
+  by a `do` block right after `FormatKills` (levels appended to `gold`, `fed`, `combo`, entries
+  appended to `REWARDS` before `REWARD_AT`); Pure Gold and Well Fed texts are set there too and
+  go through `FormatKills`, since Lua writes 1e17 as "1e+17".
   Shop cosmetics (2026-12-04, the user's list, names and prices; untested in game): SHOP items
   with a `look` (`paws`, `burst`, `combo`, `fur`, `golden`, `theme`), bought once (`values` and
   `Describe` set by the loop after `SHOP.items`), listed after the upgrades under a "Cosmetics"

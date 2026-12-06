@@ -8,7 +8,8 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Next version, branch `feat/shop-tiers-20` (2026-12-06, the user's list, untested in game):
+- Version 2.13.0 (2026-12-06, released at the user's request, "pousse en prod", with no in-game
+  test reported), branch `feat/shop-tiers-20` (the user's list):
   tier 5 gets Combo level 7 (x8, 500q) and cheaper Well Fed 13-15 (50q/500q/5Q, was
   1Q/10Q/100Q); tiers 6 (10Q) to 20 (10aN), one every x1000, each with a Pure Gold level, three
   Well Fed levels and a Combo level, see "Shop tiers 6 to 20" below. Simulation (assistant, the

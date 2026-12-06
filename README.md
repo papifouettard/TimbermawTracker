@@ -46,28 +46,26 @@ Honored, a silver dragon at Revered and a gold one at Exalted.
 
 While the window is shown, a small furbolg pops up somewhere on your screen every 15 to 50 seconds
 and runs for 1 to 10 seconds. Click it before it gets away: each catch is a virtual kill, counted
-across all your characters. Virtual kills unlock cosmetic rewards:
+across all your characters. Virtual kills unlock rewards:
 
 | Virtual kills | Reward |
 |---|---|
 | 10 | Paw prints behind the running furbolg |
-| 25 | Golden furbolgs (1 in 6, with a sound when one pops up), worth 10 virtual kills |
+| 25 | Golden furbolgs, worth more |
 | 50 | A furbolg head |
-| 100 | A furbolg companion that lives on your screen, even with the window hidden, roaring on every Timbermaw gain (drag it anywhere) |
-| 200 | The Felwood theme with falling leaves and furbolg swarms: now and then, about sixty furbolgs rush across the whole screen for 10 seconds |
+| 100 | A furbolg companion on your screen (drag it anywhere) |
+| 200 | The Felwood theme and furbolg swarms |
 | 500 | Furbolg sounds |
-| 1000 | The Winterspring theme with falling snow and giant furbolgs: a furbolg as big as the window rises in front of it, and each click hits harder than the last |
-| 2000 | A golden statuette. The companion comes to life: it walks around, takes naps and waves a Timbermaw flag |
-| 5000 | A shop, where virtual kills are spent on upgrades and on cosmetics: colored paw prints, catch bursts, combo counter styles, companion furs and more |
-| 10000 | The companion goes exploring: every 1 to 3 minutes it walks off to a new spot nearby, and stays there |
-| 20000 | Golden surprises: each lone golden furbolg you click sets off a random event. A chain of 9 more golden furbolgs, each worth 1.9 times the one before, running any way (the first one that gets away ends it); a raid of furbolgs on your companion for 15 seconds, stealing from your balance on every blow until you beat them (3 clicks each, 350 virtual kills each, and what it stole comes back); a bonus of 5% of your balance, with no multiplier; or a boss fight for 20 seconds: click the shield on its left to block its blows, the sword on its right to strike it for 2300. Shop multipliers apply to every other gain and every loss, and losses never go below 0 nor take a reward away |
-| 50000 | The companion hunts: it rushes at any furbolg running near it and catches it for you, but the fastest ones get away, and lone golden ones are left to you (it takes those of a swarm) |
-| 1M | New upgrades in the shop: a stronger combo, bigger feasts, richer golden furbolgs, better bait, stronger golden events (boss, raids) and a faster, farther-reaching companion; new cosmetics too, among them the Azshara theme |
-| 500M | Spells: mana fills up while you play (1 point every 2 minutes, up to 200, kept between sessions), and the lightning shield button next to the shop opens your spells. Wake a giant, call a golden swarm, pick the next golden event and double its rewards, plant a totem that makes catches around it worth x10, or let your companion play on its own for an hour. Every spell has a 20% chance to fizzle, unless you focus first |
-| 5B | Quests: when your companion shows a "!", click it to take a quest (the first one at once, then one every 8 minutes of play after you take the last one; up to 4 at a time, and any can be abandoned). Catch furbolgs, beat raids and bosses, witness swarms and giants, cast spells, earn three times your balance... Each quest done gives a Timbermaw Feather (green +1%, blue +2.5%, purple +5%, orange +10%) or Golden Beads (+25%), and every one you own multiplies all your gains again. The scroll button next to the spells shows your quests and rewards |
-| 10T | New upgrades in the shop: a longer, stronger combo, bigger feasts, longer and richer golden chains, bigger, tougher raids, a world boss, a greedier totem and faster mana |
-| 10q | New upgrades in the shop: far richer golden furbolgs, a stronger combo, even bigger feasts, denser swarms, a shield that saves your world boss series once a fight, golden chains that pay a share of your balance and a bigger bonus |
-| 10Q, 10s, 10S... up to 10aN | Each step of x1000 opens new shop upgrades: richer golden furbolgs, a stronger combo and bigger feasts. From 10s, a lone golden furbolg may also take a tribute of 5% of your balance |
+| 1000 | The Winterspring theme and giant furbolgs |
+| 2000 | A golden statuette, and the companion comes to life |
+| 5000 | The shop: upgrades and cosmetics |
+| 10000 | The companion goes exploring |
+| 20000 | Golden surprises: a lone golden furbolg you click sets off a random event |
+| 50000 | The companion hunts furbolgs for you |
+| 1M | New shop upgrades and cosmetics |
+| 500M | Spells |
+| 5B | Quests from your companion |
+| 10T | And so on... |
 
 Each milestone also gives a title, shown before the virtual kills line. Every reward can be
 hidden in the options window, and the pops can be turned off.
@@ -85,8 +83,6 @@ hidden in the options window, and the pops can be turned off.
 | `/grume pop`, `/grume pop on`, `/grume pop off` | Toggle, turn on or turn off the furbolg pops |
 | `/grume theme felwood`, `winterspring` or `off` | Window theme, once unlocked (themes bought in the shop work too) |
 | `/grume cap honored` or `/grume cap revered` | For the faction shown: standing at which kills are assumed to stop giving reputation until the addon sees it (default: Revered); what it saw is forgotten |
-| `/grume diplo` | Your Diplomat legacy perk rank (+2% reputation per rank), read from your character's Legacy Tree |
-| `/grume diplo 0-5` | Sets that rank by hand, used only when the Legacy Tree cannot be read |
 | `/grume reset` | Window back to the center at its default size, companion back to its place |
 
 ## Good to know
@@ -97,6 +93,8 @@ hidden in the options window, and the pops can be turned off.
 - **Values used (Timbermaw):** a normal furbolg kill gives 5 reputation, 5 feathers or 5 beads
   give 50, 5 Legashi Horns or 5 Blackmaw Pouches give 100 (turned in to Ekkal in Azshara).
   Named and rare furbolgs are not counted.
+- **Diplomat bonus included, nothing to set.** Every reputation figure counts your Diplomat
+  legacy perk (+2% reputation per rank), read by itself from your character's Legacy Tree.
 - **Values used (Barkskin):** 8 Deadwood Tribal Beads give 150 (Brerufa, outside the burrow).
   The reputation of a kill is learned from your own kills. The quartermaster sells for beads:
   keep 40 for the Barkskin Satchel (15) and the Defender of the Barkskin (25).

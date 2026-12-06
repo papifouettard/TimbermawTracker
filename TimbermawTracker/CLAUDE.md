@@ -8,6 +8,17 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Next version, branch `feat/shop-tiers-28` (2026-12-06, the user's request, untested in game):
+  tiers 21 (10aD) to 28 (10bS), same rules as tiers 6 to 20 (`SHOP.tiers.to` 28); Pure Gold
+  50T, 250T, 1q, 5q, 25q, 100q, 500q, 2.5Q; Combo up to x31, Well Fed up to x5e25 (5bO).
+  README (the user's rule, same day): the rewards table gives one short line per milestone (what
+  makes the difference: "Spells" at 500M, "Quests" at 5B, golden surprises at 20000 without the
+  list of events) and stops at "10T | And so on...", so later tiers are not spoiled.
+  Also brought in (the user's ask): the uncommitted work of `fix/diplomat-auto-only` (a session
+  of 2026-12-06, never committed): the Diplomat rank is only read from the Legacy Tree, no rank
+  set by hand any more; `/grume diplo` is left out of the help and the README, kept as an
+  unlisted check (see Calculation), a saved `db.diplo` is cleared at load, and the README says
+  the Diplomat bonus is counted by itself.
 - Version 2.13.0 (2026-12-06, released at the user's request, "pousse en prod", with no in-game
   test reported), branch `feat/shop-tiers-20` (the user's list):
   tier 5 gets Combo level 7 (x8, 500q) and cheaper Well Fed 13-15 (50q/500q/5Q, was
@@ -262,7 +273,7 @@ it is here.
   user's release: frames `<folder>Frame`, font `<folder>TextFont`, saved variables `<folder>DB` and
   `<folder>CharDB`, slash commands `/grume` + suffix and `/timbermaw` + suffix (`/grumedev`),
   chat prefix "Timbermaw Tracker Dev:". Never hard-code one of those names (2026-11-28).
-- Saved variables `TimbermawTrackerDB` (account): `faction` (the `FACTIONS` key shown), `killCaps` (per faction: `seen`, `gain`, `assumed`, `rep`, see the kill cap), `diplo` (0-5),
+- Saved variables `TimbermawTrackerDB` (account): `faction` (the `FACTIONS` key shown), `killCaps` (per faction: `seen`, `gain`, `assumed`, `rep`, see the kill cap),
   `shown`, `point` (window position), `width` (text width, nil = default; a `height` from an
   earlier build is ignored),
   `virtualKills`, `pop` (furbolgs pop up, default true), `theme` (nil or a `THEMES` key),
@@ -502,8 +513,8 @@ it is here.
   The coin button (`INV_Misc_Coin_01`) sits left of the gear (`options.gear`),
   shown once unlocked (`SHOP.Sync`, called by `Refresh`; the user asked for a "shop" button, the
   icon is the assistant's choice). Dev command `shop reset` refunds everything. The README only
-  says a shop comes at 5000, with no item list (user's rule, 2026-12-03), naming only the kinds
-  of cosmetics, and the Azshara theme at 1M.
+  says a shop comes at 5000, with no item list (user's rule, 2026-12-03), and new upgrades and
+  cosmetics at 1M (one line per milestone since `feat/shop-tiers-28`, see Status).
   Shop tiers 4 and 5 (2026-12-06, branch `feat/shop-tiers`, untested in game). The user's list, with
   the assistant's readings they did not answer (told as defaults, then "push it to dev"): Swarm
   Frenzy level 3 x1.30, then x1.25, then x1.30 again for 1T (see above). At 1B: Combo level 4 (x5, 10B); Thicc Paws (`thicc`, 100B, needs Heavy
@@ -555,7 +566,9 @@ it is here.
   x(n + 3) for 500 x 1000^n (so Combo x23 and Well Fed x5e17 at tier 20). Pure Gold goes x5 a
   tier, x4 when x5 would give an uneven number (the user's rule, given for 125K -> 500K, read by
   the assistant as "more than two significant digits": 5000, 25K, 125K, 500K, 2.5M, 10M, 50M,
-  250M, 1B, 5B, 25B, 100B, 500B, 2.5T, 10T). The user's "o" is the unit O (10^27). Built at load
+  250M, 1B, 5B, 25B, 100B, 500B, 2.5T, 10T). The user's "o" is the unit O (10^27). Tiers 21 to 28
+  added on `feat/shop-tiers-28` (the user's ask, same rules): 10aD, 10bM, 10bB, 10bT, 10bq, 10bQ,
+  10bs, 10bS; Pure Gold 50T, 250T, 1q, 5q, 25q, 100q, 500q, 2.5Q; Combo x31 at tier 28. Built at load
   by a `do` block right after `FormatKills` (levels appended to `gold`, `fed`, `combo`, entries
   appended to `REWARDS` before `REWARD_AT`); Pure Gold and Well Fed texts are set there too and
   go through `FormatKills`, since Lua writes 1e17 as "1e+17".
@@ -784,7 +797,7 @@ it is here.
   reputation): Dala Fairmaw's 10 items from three guides, no item IDs (names in English, a question
   mark icon), faction ID 2747 (read in game by the user, 2026-12-04). `GetCurrentRep(factionId)` takes the faction since then. The
   shop's scroll list became `options.NewScrollList`, shared by both windows.
-- Slash commands `/grume` and `/timbermaw`: no argument toggles the window; `cap`, `diplo`,
+- Slash commands `/grume` and `/timbermaw`: no argument toggles the window; `cap`,
   `rewards`, `options`, `shop`, `spells`, `quests`, `pop [on|off]`, `theme felwood|winterspring|off`, `reset`. Dev mode only, and not listed by the help (user's choice): `preview <standing>|off`
   (shows a standing's style and flashes), `furbolg [golden|swarm|goldswarm|giant]` (a run, a swarm or a giant now, even before it is unlocked), `idle walk|float|swim|emote|sleep|flag` (that
   companion scene now, once the companion shows, even before the scenes are unlocked), `fog <near> <far>`
@@ -805,8 +818,11 @@ it is here.
   `rank` is read from the character's Legacy Tree (`diplomat.Read`: `C_Traits` config of trait
   system 45, the node whose definition's spell is the Diplomat, `currentRank`; Questie's own
   method), cached on PLAYER_ENTERING_WORLD and the TRAIT_* events (registered in pcall), and by
-  `/grume diplo`. While it cannot be read, `db.diplo` (`/grume diplo 0-5`) stands in. Until
-  2.8.0 the rank was only the hand-set, account-wide `db.diplo` (fix of 2026-12-04, untested in game).
+  `/grume diplo`. While it cannot be read, the rank is 0. `/grume diplo` (any player, not listed
+  by the help nor the README, the user's wish of 2026-12-06) reads it again and says whether the
+  tree could be read. Until 2.8.0 the rank was only the hand-set, account-wide `db.diplo`; from
+  2.8.1 to 2.13.0 `db.diplo` (`/grume diplo 0-5`) stood in while the tree could not be read; the
+  reading itself was never confirmed in game.
 - Per item (`FACTIONS[key].items`: `per` items give `rep`): one line each, the count held (bank
   included) and `floor(floor(count / per) * rep * mult)` ready, or its rate in grey when none.
   "All turn-ins" sums them and gives the standing reached.

@@ -360,14 +360,15 @@ local SHOP = {
     -- Items taken out of the shop, with their prices: a level still saved is refunded once, at
     -- load (the user's removals of 2026-12-06, the refund the assistant's).
     retired = { spoils = { 5e16 }, plunder = { 1e17 }, instinct = { 2e17 } },
-    -- Tiers 6 to 20 (the user's, 2026-12-06): tier n (REWARDS key "tier" .. n, reached at
+    -- Tiers 6 to 28 (the user's, 2026-12-06; 20 at first): tier n (REWARDS key "tier" .. n, reached at
     -- 10 x 1000^n) opens a Pure Gold level worth gold[n - from + 1] for 100 x 1000^n, three Well
     -- Fed levels x fed[i] times 10^(n - 3) for fedPrices[i] x 1000^n (50 / 500 / 5000), and a
     -- Combo level x(n + 3) for 500 x 1000^n. Added after FormatKills, with their REWARDS
     -- entries. Pure Gold goes x5 a tier, x4 when x5 would give an uneven number (the user's rule).
-    tiers = { from = 6, to = 20, fed = { 1, 2.5, 5 }, fedPrices = { 50, 500, 5000 },
+    tiers = { from = 6, to = 28, fed = { 1, 2.5, 5 }, fedPrices = { 50, 500, 5000 },
               gold = { 5000, 25000, 125000, 500000, 2.5e6, 1e7, 5e7, 2.5e8, 1e9, 5e9, 2.5e10,
-                       1e11, 5e11, 2.5e12, 1e13 } },
+                       1e11, 5e11, 2.5e12, 1e13, 5e13, 2.5e14, 1e15, 5e15, 2.5e16, 1e17, 5e17,
+                       2.5e18 } },
     items = {
         { key = "bait", name = "Bait", text = function(v) return "Furbolgs pop up " .. math.floor((1 - v) * 100 + 0.5) .. "% sooner." end,
           prices = { 1000, 7000, 20000, 50000000 }, values = { 1, 0.9, 0.8, 0.7, 0.6 },
@@ -823,7 +824,7 @@ local REWARDS = {
     -- proposals. A tier 6 (10Q) held only Dense Swarm until the user moved it to tier 5.
     { kills = 1e13, key = "tier4", text = "new shop upgrades: Giga Combo, Combo x6 and x7, three more Well Fed levels, AQ40, World Boss, Chain of Love, Totem of Greeeed, Innervation" },
     { kills = 1e16, key = "tier5", text = "new shop upgrades: Pure Gold 1000, Combo x8, three more Well Fed levels, Dense Swarm, Shield Wall, and for the golden events Golden Tithe and Lucky Find" },
-    -- Tiers 6 to 20 are added after FormatKills, from SHOP.tiers.
+    -- Tiers 6 to 28 are added after FormatKills, from SHOP.tiers.
 }
 -- fall: what drifts down over the window. size in pixels, colors picked at random per particle,
 -- spin in radians per second (random sign).
@@ -855,7 +856,7 @@ local PARTICLES = 12
 -- quests: active (the quest log: { key, progress, goal (earn only), seen (all only) }), items
 -- (count owned by QUESTS.items key), wait (seconds of play before the next offer), offered (the
 -- companion has a quest to give), see QUESTS.
-local DEFAULTS = { diplo = 0, shown = true, virtualKills = 0, pop = true, hidden = {},
+local DEFAULTS = { shown = true, virtualKills = 0, pop = true, hidden = {},
                    spent = 0, shop = {}, looks = {}, faction = "timbermaw", killCaps = {},
                    mana = 0, manaTime = 0, spells = {}, quests = {} }
 
@@ -917,7 +918,7 @@ do
 end
 
 -- Pure Gold and Well Fed values grow past what Lua writes without an exponent ("1e+17"), so
--- their texts go through FormatKills. Then the shop tiers 6 to 20 (see SHOP.tiers): their levels
+-- their texts go through FormatKills. Then the shop tiers 6 and up (see SHOP.tiers): their levels
 -- and their REWARDS entries, in order after tier 5.
 do
     local items, tiers = SHOP.items, SHOP.tiers
@@ -1249,7 +1250,7 @@ end
 
 -- Diplomat legacy perk (spell 1225485): +2% reputation per rank, on every gain. Its rank is read
 -- from the character's Legacy Tree (trait system 45, the way Questie reads it), on entering the
--- world and when the tree changes; db.diplo (`/grume diplo 0-5`) stands in while it cannot be read.
+-- world and when the tree changes; rank 0 while it cannot be read (no rank set by hand since 2.14.0).
 local diplomat = { spell = 1225485, traitSystem = 45 }
 
 -- The Diplomat rank in the Legacy Tree; nil when the tree or its Diplomat node cannot be read.
@@ -1285,10 +1286,7 @@ end
 
 -- The rank in use and whether it was read from the Legacy Tree.
 function diplomat.Rank()
-    if diplomat.rank then
-        return diplomat.rank, true
-    end
-    return db.diplo, false
+    return diplomat.rank or 0, diplomat.rank ~= nil
 end
 
 local function Mult()
@@ -4187,6 +4185,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             killCap.State("timbermaw").assumed = killCap.State("timbermaw").assumed or db.cap
             db.cap = nil
         end
+        -- Until 2.13.0, db.diplo was the Diplomat rank set by hand with `/grume diplo 0-5`.
+        db.diplo = nil
         _G[ADDON_NAME .. "CharDB"] = _G[ADDON_NAME .. "CharDB"] or {}
         charDb = _G[ADDON_NAME .. "CharDB"]
         charDb.kills = charDb.kills or 0
@@ -5761,18 +5761,15 @@ SlashCmdList[SLASH_KEY] = function(input)
         -- Sets the kill cap seen for the faction shown, to test the window.
         killCap.State(db.faction).seen = STANDING_KEYS[arg]
         Refresh()
-    elseif cmd == "diplo" and (arg == "" or tonumber(arg) and tonumber(arg) >= 0 and tonumber(arg) <= 5) then
-        -- No argument: says the rank in use and where it comes from. A number sets the rank used
-        -- while the Legacy Tree cannot be read.
+    elseif cmd == "diplo" then
+        -- Not listed by the help: reads the Diplomat rank again and says whether the Legacy Tree
+        -- could be read, to check the detection in game.
         diplomat.Update()
-        if arg ~= "" then
-            db.diplo = math.floor(tonumber(arg))
-        end
         local rank, read = diplomat.Rank()
         if read then
             Print("Diplomat rank " .. rank .. " (+" .. rank * 2 .. "% rep), read from your Legacy Tree.")
         else
-            Print("Diplomat rank " .. rank .. " (+" .. rank * 2 .. "% rep), set by hand: the Legacy Tree cannot be read.")
+            Print("The Legacy Tree cannot be read: no Diplomat bonus counted.")
         end
         Refresh()
     elseif cmd == "reset" then
@@ -5978,7 +5975,6 @@ SlashCmdList[SLASH_KEY] = function(input)
         Print(SLASH .. " - show or hide the window")
         Print(SLASH .. " options - theme, furbolgs and which rewards show")
         Print(SLASH .. " cap honored|revered - where kills stop giving rep for the faction shown, until the addon sees it")
-        Print(SLASH .. " diplo [0-5] - your Diplomat legacy perk rank: read from your Legacy Tree, or set here if it cannot be read")
         Print(SLASH .. " rewards - your virtual kills and the rewards unlocked")
         Print(SLASH .. " shop - spend virtual kills on upgrades and cosmetics (from " .. FormatKills(REWARD_AT.shop) .. " virtual kills)")
         Print(SLASH .. " spells - cast spells with mana (from " .. FormatKills(REWARD_AT.powers) .. " virtual kills)")

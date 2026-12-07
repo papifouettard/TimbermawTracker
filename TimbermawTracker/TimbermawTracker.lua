@@ -305,8 +305,35 @@ local EVENTS = {
     bonus = { share = 0.05 },
     -- Tribute (the user's, 2026-12-06): from tier 7 (`from`, a REWARDS key) a fifth event takes
     -- `share` of the balance, with no multiplier. It plays `odds` of the time, raid or not, and
-    -- the others share the rest evenly: 15% each, 20% each without the raid.
-    tribute = { share = 0.05, from = "tier7", odds = 0.4 },
+    -- the others share the rest evenly: 15% each, 20% each without the raid. `share` 10% since
+    -- the C'Thun curse (the user's, 2026-12-06; 5% before).
+    tribute = { share = 0.1, from = "tier7", odds = 0.4 },
+    -- C'Thun's curse (tier 7, the user's design, 2026-12-06): a chain, boss or raid set off by a
+    -- lone golden furbolg (not Ancestral Call, the assistant's reading) is cursed one time in
+    -- `odds[kind]`, the golden furbolg looking the same. Shares are of the balance, with no
+    -- multiplier, on top of the event's usual gains and losses (the user's "they add up").
+    -- Cursed chain: it does not end when a runner gets away, each one getting away takes
+    -- `chain.loss`, each caught gives `chain.gain` INSTEAD of its usual value (the user's, after the
+    -- simulation made it a jackpot); the runners have a red aura. Cursed boss: a red
+    -- aura, each shield missed takes `boss.loss` (Shield Wall still blocks it), each sword hit
+    -- gives `boss.gain`. Cursed raid: one raider in `raid.odds` is a silithid (`raid.npc`, Vekniss
+    -- Soldier, the assistant's unverified pick) whose strikes take `raid.steal` each, never given
+    -- back (the user's rule); killed, it is worth a raider.
+    -- C'Thun (same date): from tier 7 his portrait (`npc`, `zoom`; unverified, dev command
+    -- `cthun <npc> <zoom>`) takes the Hell Bovine's place before the virtual kills line, `unlock`
+    -- plays when the tier is reached, and every `every`th furbolg killed (catches, the companion's
+    -- too, and raiders; not giant hits nor silithids) plays one of `wounds` instead of the usual
+    -- sound. `kills` counts them, session only. `aura` and `fog`: the red of the cursed look.
+    curse = {
+        from = "tier7",
+        odds = { boss = 3, chain = 4, raid = 5 },
+        chain = { loss = 0.01, gain = 0.005 },
+        boss = { loss = 0.02, gain = 0.005 },
+        raid = { odds = 4, steal = 0.01, npc = 15229 },
+        aura = { 1, 0.1, 0.05 },
+        fog = { r = 0.85, g = 0.05, b = 0.05, near = 0, far = 20 },
+        cthun = { npc = 15727, zoom = 1, every = 20, kills = 0, wounds = {} }, -- files set below
+    },
     -- A boss (user: NPC 247207) faces the player for `time` seconds (user: 20) in the middle of the
     -- screen, `size` pixels. A shield shows on its left every 1 to 2 seconds for 1 second (user): a
     -- click blocks the blow, otherwise it hits for `loss` (user: 200, was 100). A sword shows on its
@@ -335,6 +362,12 @@ local EVENTS = {
              -- (`bleed`), MissWhoosh2Handed 369829 (`miss`). Tune with the dev command `bosssound`.
              sounds = { attack = 355, blow = 356, wound = 358, come = 360, block = 163, bleed = 291314, miss = 369829 } },
 }
+-- C'Thun's sound files, in the addon folder (outside the table, which the economy simulation
+-- reads: it cannot evaluate ADDON_NAME).
+EVENTS.curse.cthun.unlock = "Interface\\AddOns\\" .. ADDON_NAME .. "\\CThunDeathIsClose.ogg"
+for _, letter in ipairs({ "A", "B", "C" }) do
+    table.insert(EVENTS.curse.cthun.wounds, "Interface\\AddOns\\" .. ADDON_NAME .. "\\CThunWound" .. letter .. ".ogg")
+end
 -- Shop (reward at 5000; items, levels and prices are the user's, 2026-12-03): virtual kills are
 -- spent on upgrades with levels. db.virtualKills stays the lifetime total that unlocks rewards and
 -- db.spent what was spent, so spending never locks a reward; the balance is their difference.
@@ -1014,6 +1047,9 @@ do
         if key == EVENTS.tribute.from then
             text = text .. "; beware, a golden furbolg may now take a tribute of "
                 .. EVENTS.tribute.share * 100 .. "% of your balance"
+        end
+        if key == EVENTS.curse.from then
+            text = text .. ". C'Thun awakens: death is close, and golden events may be cursed"
         end
         table.insert(REWARDS, { kills = 10 * unit, key = key, text = text })
     end
@@ -1841,11 +1877,13 @@ end
 -- silhouette and a large one only a tint. Near 0, far 8 was approved by the user in game; tune
 -- with the dev command `/grume fog <near> <far>`. Calls in pcall in case a client lacks them.
 local GOLD_FOG = { r = 1, g = 0.78, b = 0.2, near = 0, far = 8 }
-local function SetGoldFog(model, gold)
+-- `fog`: another fog of the same shape (the cursed boss's red one), GOLD_FOG if nil.
+local function SetGoldFog(model, gold, fog)
     if gold then
-        pcall(model.SetFogColor, model, GOLD_FOG.r, GOLD_FOG.g, GOLD_FOG.b)
-        pcall(model.SetFogNear, model, GOLD_FOG.near)
-        pcall(model.SetFogFar, model, GOLD_FOG.far)
+        fog = fog or GOLD_FOG
+        pcall(model.SetFogColor, model, fog.r, fog.g, fog.b)
+        pcall(model.SetFogNear, model, fog.near)
+        pcall(model.SetFogFar, model, fog.far)
     else
         pcall(model.ClearFog, model)
     end
@@ -1890,6 +1928,7 @@ local function NewRunnerModel()
     local backPulseAnim = backGlow:CreateAnimationGroup()
     AddFade(backPulseAnim, 1, 0.4, 0.8, 1)
     backPulseAnim:SetLooping("BOUNCE")
+    aura.gold, backGlow.gold = { 1, 0.8, 0.2 }, { 1, 0.65, 0.1 } -- their colors, red when cursed
     model.goldTextures = { aura, backGlow }
     model.goldAnims = { auraAnim, backSpinAnim, backPulseAnim }
 
@@ -1917,10 +1956,12 @@ local function NewRunnerModel()
     return model
 end
 
--- Golden look of a runner: gold body, sparkles in front, a glow behind.
-local function SetGoldenRunner(model, golden)
+-- Golden look of a runner: gold body, sparkles in front, a glow behind; `cursed` (a cursed
+-- chain's runner): the sparkles and the glow are red, the body stays gold.
+local function SetGoldenRunner(model, golden, cursed)
     SetGoldFog(model, golden)
     for _, texture in ipairs(model.goldTextures) do
+        texture:SetVertexColor(unpack(cursed and EVENTS.curse.aura or texture.gold))
         texture:SetShown(golden)
     end
     for _, anim in ipairs(model.goldAnims) do
@@ -2530,9 +2571,16 @@ end)
 local function ApplyRewards()
     ShowModel(statue, Shows("statue"))
     statue.glow:SetShown(Shows("statue"))
-    -- The Hell Bovine takes the head's place, so hiding the head hides it too.
-    local showBovine = bovine.loaded and Unlocked("secret") and not db.hidden.head
+    -- The Hell Bovine takes the head's place, then C'Thun's portrait from the curse's tier (the
+    -- head model as his NPC, at the Bovine's size, LayoutText), so hiding the head hides them too.
+    local cthun = Shows("head") and Unlocked(EVENTS.curse.from)
+    local showBovine = not cthun and bovine.loaded and Unlocked("secret") and not db.hidden.head
     bovine:SetShown(showBovine)
+    local npc = cthun and EVENTS.curse.cthun.npc or nil
+    if head.npc ~= npc then
+        head.npc, head.zoom = npc, cthun and EVENTS.curse.cthun.zoom or 1
+        ShowModel(head, false) -- shown again below with the new creature
+    end
     ShowModel(head, Shows("head") and not showBovine)
     -- A balance other than the one seen last is a change: the bank line shows it for bank.show
     -- seconds, then is drawn again without it (unless a newer change came meanwhile).
@@ -2562,8 +2610,11 @@ local function LayoutText(width)
         text:SetWidth(width)
     end
     local headSize = math.floor(LAYOUT.headSize * scale + 0.5)
-    head:SetSize(headSize, headSize)
     local bovineSize = math.floor(headSize * LAYOUT.bovineScale + 0.5)
+    if head.npc then -- C'Thun, in the Bovine's frame
+        headSize = bovineSize
+    end
+    head:SetSize(headSize, headSize)
     bovine:SetSize(bovineSize, bovineSize)
     -- The picture before the line (head or bovine) is centered on it: the line gets the room the
     -- picture takes above and below the text.
@@ -2909,6 +2960,8 @@ local function AddVirtualKills(amount)
             Flash(false)
             if reward.key == "secret" then
                 PlaySoundFile(SECRET.unlock, "SFX")
+            elseif reward.key == EVENTS.curse.from then
+                PlaySoundFile(EVENTS.curse.cthun.unlock, "SFX")
             end
         end
     end
@@ -2917,8 +2970,16 @@ local function AddVirtualKills(amount)
 end
 
 -- Sound of a catch or a hit: a Diablo cow from the secret reward, the furbolg cry from the sounds
--- reward, a coin before.
-local function PlayCatchSound()
+-- reward, a coin before. kill: a furbolg killed (not a giant hit nor a silithid): from tier 7
+-- every EVENTS.curse.cthun.every-th one plays a C'Thun wound instead.
+local function PlayCatchSound(kill)
+    local cthun = EVENTS.curse.cthun
+    if kill and Unlocked(EVENTS.curse.from) then
+        cthun.kills = cthun.kills + 1
+        if cthun.kills % cthun.every == 0 and PlaySoundFile(cthun.wounds[math.random(#cthun.wounds)], "SFX") then
+            return
+        end
+    end
     if Unlocked("secret") and PlaySoundFile(SECRET.sounds[math.random(#SECRET.sounds)], "SFX") then
         return
     end
@@ -2938,7 +2999,7 @@ local function CatchRunner(runner, button, byCompanion)
     caught.caught = true
     runner:EnableMouse(false)
     Pose(runner, runner.facing, ANIM.death)
-    PlayCatchSound()
+    PlayCatchSound(true)
     local centerX, top = caught.x + RUN.size / 2, caught.y + RUN.size
     local catchText = runner.catchText
     catchText:ClearAllPoints()
@@ -2953,7 +3014,12 @@ local function CatchRunner(runner, button, byCompanion)
             base = math.ceil(base * SWARM.frenzy.factors[level] ^ caught.swarm.caught - 1e-6)
         end
     end
-    local amount = SHOP.Gain(base * SPELLS.Greed(centerX, caught.y + RUN.size / 2))
+    local amount
+    if caught.share then -- a cursed chain's runner: that share of the balance alone, no multiplier
+        amount = math.floor(SHOP.Balance() * caught.share)
+    else
+        amount = SHOP.Gain(base * SPELLS.Greed(centerX, caught.y + RUN.size / 2))
+    end
     catchText:SetText("+" .. FormatKills(amount))
     if caught.golden then
         catchText:SetTextColor(1, 0.82, 0)
@@ -3011,8 +3077,9 @@ end
 -- swarm or of a golden event, so getting away does not break the combo. anyWay: it runs in any
 -- direction, vertically too (golden chain), instead of left or right. Returns the run (nil while
 -- the window is hidden): run.x, run.y its bottom left corner, run.speed and run.vy its speed in
--- pixels per second, run.duration its length in seconds.
-local function StartRun(time, odds, golden, event, anyWay)
+-- pixels per second, run.duration its length in seconds. cursed: a cursed chain's runner, with a
+-- red aura (SetGoldenRunner).
+local function StartRun(time, odds, golden, event, anyWay, cursed)
     if not frame:IsShown() then
         return
     end
@@ -3051,7 +3118,7 @@ local function StartRun(time, odds, golden, event, anyWay)
     runner:EnableMouse(true)
     ShowModel(runner, true)
     Pose(runner, RunFacing(dx, dy), ANIM.run)
-    SetGoldenRunner(runner, run.golden)
+    SetGoldenRunner(runner, run.golden, cursed)
     if run.golden then
         PlaySound(GOLDEN.sound)
     end
@@ -3549,7 +3616,7 @@ do
         if events.token ~= token then
             return
         end
-        events.active, events.boost = false, 1
+        events.active, events.boost, events.cursed = false, 1, false
         events.token = events.token + 1
         if frame:IsShown() and not Busy() then
             ScheduleRun()
@@ -3564,12 +3631,19 @@ do
         return math.floor(SHOP.Balance() * share * events.boost)
     end
 
+    -- `share` of the balance as it is now, with no multiplier nor boost: the curse's gains and losses.
+    local function CurseShare(share)
+        return math.floor(SHOP.Balance() * share)
+    end
+
     -- Golden chain: EVENTS.chain.count golden furbolgs one after another, running any way, each
     -- worth `factor` times the one before (the clicked one being worth SHOP.Value("gold")); the
     -- next pops once one is caught (by the player or the companion), the first one that gets away
-    -- ends the chain.
+    -- ends the chain. Cursed (events.cursed): red runners, the chain goes on to the last one, each
+    -- one getting away takes EVENTS.curse.chain.loss of the balance, each caught gives `gain` of
+    -- it instead of its value, with no multiplier (the user's, 2026-12-06; Golden Tithe stays).
     function starters.chain(token)
-        local set, step = EVENTS.chain, 0
+        local set, step, curse, missed = EVENTS.chain, 0, events.cursed and EVENTS.curse.chain, false
         -- Chain of Love (shop): a bigger factor and more runners.
         local love = SHOP.Value("love") > 0
         local count = set.count + (love and set.love.extra or 0)
@@ -3579,15 +3653,16 @@ do
                 return
             end
             step = step + 1
-            local run = step <= count and StartRun(set.time, 1, true, true, true)
+            local run = step <= count and StartRun(set.time, 1, true, true, true, curse)
             if not run then
-                if step > count then
+                if step > count and not missed then
                     QUESTS.Note("chain") -- every one of them caught
                 end
                 Finish(token)
                 return
             end
             run.value = math.floor(SHOP.Value("gold") * factor ^ step * events.boost + 0.5)
+            run.share = curse and curse.gain or nil -- cursed: worth that share alone (CatchRunner)
             run.onCatch = function(caught)
                 -- Golden Tithe (shop): each runner also gives `tithe` of the balance.
                 local tithe = SHOP.Value("tithe") > 0 and Share(set.tithe) or 0
@@ -3597,7 +3672,18 @@ do
                 end
                 C_Timer.After(set.gap, Next)
             end
-            run.onEscape = function() Finish(token) end
+            run.onEscape = function()
+                if not curse then
+                    Finish(token)
+                    return
+                end
+                missed = true
+                local lost = Lose(CurseShare(curse.loss))
+                if lost > 0 then
+                    Float("Curse -" .. FormatKills(lost), run.x + RUN.size / 2, run.y + RUN.size + 10, RED, true)
+                end
+                C_Timer.After(set.gap, Next)
+            end
         end
         Next()
     end
@@ -3696,7 +3782,7 @@ do
         FreeSlot(foe)
         foe:EnableMouse(false)
         Pose(foe, foe.facing, ANIM.death)
-        PlayCatchSound()
+        PlayCatchSound(not foe.silithid)
         local crush = SHOP.Value("crush") > 0
         local lucky = crush and math.random(set.crush.odds) == 1
             and (SHOP.Value("aq40") > 0 and set.aq40.lucky or set.crush.lucky) -- the crit's factor, or false
@@ -3779,6 +3865,15 @@ do
         foe.y = math.min(math.max(cy + math.sin(angle) * length - RUN.size / 2, 0), UIParent:GetHeight() - RUN.size)
         foe.slot, foe.outer = outer and math.random(set.max) or free[math.random(#free)], outer
         foe.state, foe.hp, foe.pose, foe.busyUntil, foe.stolen = "come", set.hits, nil, 0, 0
+        -- Cursed raid: one raider in EVENTS.curse.raid.odds is a silithid. A model changing
+        -- creature is hidden first, so ShowModel sets the new one.
+        local curse = EVENTS.curse.raid
+        foe.silithid = events.cursed and math.random(curse.odds) == 1
+        local npc = foe.silithid and curse.npc or nil
+        if foe.npc ~= npc then
+            foe.npc = npc
+            ShowModel(foe, false)
+        end
         if not outer then
             raid.slots[foe.slot] = foe
         end
@@ -3788,11 +3883,18 @@ do
         ShowModel(foe, true)
     end
 
-    -- A foe in its slot strikes: the companion loses EVENTS.raid.steal off the balance.
+    -- A foe in its slot strikes: the companion loses EVENTS.raid.steal off the balance. A
+    -- silithid takes EVENTS.curse.raid.steal of the balance instead, never given back.
     local function Strike(foe)
         Act(foe, set.anims.attack, 0.6)
-        local lost = Lose(SHOP.Scale(set.steal * AQ("steal")))
-        foe.stolen = foe.stolen + lost
+        local lost
+        if foe.silithid then
+            lost = Lose(CurseShare(EVENTS.curse.raid.steal))
+            raid.lost = raid.lost or lost > 0
+        else
+            lost = Lose(SHOP.Scale(set.steal * AQ("steal")))
+            foe.stolen = foe.stolen + lost
+        end
         if lost > 0 then
             local cx, cy = companion.Center()
             Float("-" .. FormatKills(lost), cx + (math.random() - 0.5) * 30, cy + COMPANION.size / 2, RED)
@@ -3939,6 +4041,20 @@ do
     glow.anim = glow:CreateAnimationGroup()
     AddFade(glow.anim, 0.2, 0.7, 0.8, 1)
     glow.anim:SetLooping("BOUNCE")
+    -- Cursed boss: a larger red aura spinning behind it (and a red fog on its body, HideBoss and
+    -- starters.boss), on the glow's frame so it fades with the boss.
+    glow.curse = boss:CreateTexture(nil, "BACKGROUND")
+    glow.curse:SetTexture(TEXTURES.sparkle)
+    glow.curse:SetBlendMode("ADD")
+    glow.curse:SetVertexColor(unpack(EVENTS.curse.aura))
+    glow.curse:SetSize(fight.size * 1.7, fight.size * 1.7)
+    glow.curse:SetPoint("CENTER")
+    glow.curse:Hide()
+    glow.curse.anim = glow.curse:CreateAnimationGroup()
+    glow.curse.spin = glow.curse.anim:CreateAnimation("Rotation")
+    glow.curse.spin:SetDegrees(360)
+    glow.curse.spin:SetDuration(8)
+    glow.curse.anim:SetLooping("REPEAT")
 
     -- Shield Wall's Divine Shield bubble: a golden glow with the spell's icon, swelling and fading
     -- where the missed shield was (placed by shield.Resolve). Its pieces hang on it: this block's
@@ -4043,7 +4159,9 @@ do
         boss.landed = true -- no "Win a boss fight without a blow landing" quest for this fight
         boss.hits = 0 -- World Boss: a blow that lands breaks the x10 series (user, 2026-12-06)
         BossSound("blow")
-        local lost = Lose(SHOP.Scale(fight.shield.loss * (SHOP.Value("megaboss") > 0 and fight.mega.loss or 1)))
+        -- Cursed: EVENTS.curse.boss.loss of the balance (as it was before the blow) on top.
+        local curse = boss.cursed and CurseShare(EVENTS.curse.boss.loss) or 0
+        local lost = Lose(SHOP.Scale(fight.shield.loss * (SHOP.Value("megaboss") > 0 and fight.mega.loss or 1)) + curse)
         Float(lost > 0 and "-" .. FormatKills(lost) or "Hit!", x, y, RED, true)
     end
 
@@ -4064,6 +4182,8 @@ do
         local amount = SHOP.Gain(fight.sword.worth * (SHOP.Value("megaboss") > 0 and fight.mega.gain or 1)
             * (SHOP.Value("worldboss") > 0 and fight.world ^ (boss.hits - 1) or 1)
             * events.boost * SPELLS.Greed(x, y))
+        -- Cursed: EVENTS.curse.boss.gain of the balance (as it was before the hit) on top.
+        amount = amount + (boss.cursed and CurseShare(EVENTS.curse.boss.gain) or 0)
         Float("+" .. FormatKills(amount), x, y, GOLD, true)
         AddVirtualKills(amount)
         QUESTS.Note("strike")
@@ -4120,16 +4240,25 @@ do
             button:Hide()
         end
         glow.anim:Stop()
+        glow.curse.anim:Stop()
+        glow.curse:Hide()
+        SetGoldFog(model, false)
         ShowModel(model, false)
         boss:Hide()
     end
 
     function starters.boss(token)
         boss.fighting, boss.endAt, boss.landed, boss.hits, boss.walled = true, GetTime() + fight.time, false, 0, false
+        boss.cursed = events.cursed
         boss:SetAlpha(0)
         boss:Show()
         ShowModel(model, true)
         glow.anim:Play()
+        if boss.cursed then
+            SetGoldFog(model, true, EVENTS.curse.fog)
+            glow.curse:Show()
+            glow.curse.anim:Play()
+        end
         BossAct(fight.anims.come, 1.5)
         BossSound("come")
         boss.fade = { t = 0, duration = 0.8 }
@@ -4153,7 +4282,7 @@ do
 
     -- Everything of the current event goes, at once (window hidden, pops off, a new event).
     function events.Stop()
-        events.active, events.boost = false, 1
+        events.active, events.boost, events.cursed = false, 1, false
         events.token = events.token + 1
         raid:SetScript("OnUpdate", nil)
         for _, foe in ipairs(raid.foes) do
@@ -4170,10 +4299,11 @@ do
     end
 
     -- kind: an EVENTS key (also the dev command `event`); caught: the run of the golden furbolg
-    -- that set it off, if any; boost: what its gains are multiplied by (Ancestral Call), 1 if nil.
-    function events.Play(kind, caught, boost)
+    -- that set it off, if any; boost: what its gains are multiplied by (Ancestral Call), 1 if nil;
+    -- cursed: C'Thun's curse is on it (events.cursed, EVENTS.curse).
+    function events.Play(kind, caught, boost, cursed)
         events.Stop()
-        events.active, events.boost = true, boost or 1
+        events.active, events.boost, events.cursed = true, boost or 1, cursed or false
         QUESTS.Note("event", kind)
         if kind == "boss" then
             QUESTS.Note("boss")
@@ -4217,7 +4347,8 @@ do
     end
 
     -- A lone golden furbolg was clicked: from its tier the tribute EVENTS.tribute.odds of the
-    -- time, else one of the others at random, the raid only while the companion shows.
+    -- time, else one of the others at random, the raid only while the companion shows. From the
+    -- curse's tier a chain, boss or raid is cursed one time in EVENTS.curse.odds[kind].
     function events.Start(caught)
         if events.active or not frame:IsShown() then
             return
@@ -4230,7 +4361,9 @@ do
         if Shows("companion") and companion:IsVisible() then
             kinds[#kinds + 1] = "raid"
         end
-        events.Play(kinds[math.random(#kinds)], caught)
+        local kind = kinds[math.random(#kinds)]
+        local odds = EVENTS.curse.odds[kind]
+        events.Play(kind, caught, nil, odds and Unlocked(EVENTS.curse.from) and math.random(odds) == 1)
     end
 end
 
@@ -6033,14 +6166,23 @@ SlashCmdList[SLASH_KEY] = function(input)
         end
         Print("companion rush on, at " .. COMPANION.rush.speed .. " pixels per second.")
         SetShown(true)
-    elseif DEV_MODE and cmd == "event" and EVENTS[arg] then
-        -- A golden event now, even before the reward.
+    elseif DEV_MODE and cmd == "event" and EVENTS[(arg:match("^(%a+)"))] and not arg:match("^curse") then
+        -- A golden event now, even before the reward; "<kind> cursed": with C'Thun's curse.
+        local kind, cursed = arg:match("^(%a+)%s*(%a*)$")
         SetShown(true)
-        if arg == "raid" and not companion:IsVisible() then
+        if kind == "raid" and not companion:IsVisible() then
             Print("the raid needs the companion on the screen.")
-        else
-            events.Play(arg)
+        elseif kind then
+            events.Play(kind, nil, nil, cursed == "cursed")
         end
+    elseif DEV_MODE and cmd == "cthun" and arg:match("^%d+%s+[%d%.]+$") then
+        -- Session only: C'Thun's portrait as that NPC at that portrait zoom (0 to 1); report the
+        -- values that look right so they become the defaults.
+        local npc, zoom = arg:match("^(%d+)%s+([%d%.]+)$")
+        EVENTS.curse.cthun.npc, EVENTS.curse.cthun.zoom = tonumber(npc), tonumber(zoom)
+        head.npc = nil -- ApplyRewards sets it again
+        Refresh()
+        Print("C'Thun portrait: NPC " .. npc .. ", zoom " .. zoom .. " (shows from tier 7 only).")
     elseif DEV_MODE and cmd == "bosssound" and arg:match("^%a+%s+%d+$") then
         -- Session only: a sound kit of the boss fight (a key of EVENTS.boss.sounds), played once;
         -- report the IDs that sound right so they become the defaults.

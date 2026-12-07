@@ -8,6 +8,36 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Branch `feat/cursed-events` (2026-12-06, the user's design, untested in game, not released):
+  C'Thun's curse at tier 7 (`EVENTS.curse`). The tribute ("chance maudite", the user's name) takes
+  10% (was 5%). From tier 7 a chain, boss or raid set off by a lone golden furbolg is cursed one
+  time in 4 / 3 / 5 (`events.Start` rolls it, `events.Play`'s `cursed`, `events.cursed`; Ancestral
+  Call never curses, the assistant's reading), the golden furbolg looking the same. Shares of the
+  balance, no multiplier, ADDED to the usual gains and losses (the user's answer): cursed chain
+  (red sparkles and glow on its gold runners, `SetGoldenRunner`'s `cursed`, `StartRun`'s 6th
+  argument) goes on to its last runner, each one getting away -1%, each caught worth 0.5% of the
+  balance INSTEAD of its usual value, with no multiplier (`run.share`, read by `CatchRunner`, which
+  then skips `SHOP.Gain`, so it does not count in the combo row; the user's correction after the
+  simulation; Golden Tithe still applies, the assistant's reading), the "whole golden chain"
+  quest only with none missed; cursed boss (a larger spinning red aura,
+  `glow.curse`, and a red fog `EVENTS.curse.fog` on its body; the user asked for a red aura, the
+  normal boss already had a red glow) -2% for each shield missed (the user's pick; Shield Wall
+  still blocks it), +0.5% for each sword hit; cursed raid: one raider in 4 is a silithid
+  (`foe.silithid`, NPC 15229 Vekniss Soldier, unverified) stealing 1% a strike, never given back
+  (the user's rule), so the flawless raid quest fails; killed, it is worth a raider. C'Thun's
+  portrait (`head` as NPC 15727 at the Bovine's size, zoom 1, both unverified; dev command
+  `cthun <npc> <zoom>`) takes the Hell Bovine's frame from tier 7 (the user's "the frame of the
+  Hell Bovine"). Sounds (the user's files, `CThun*.ogg` at the addon's root): `CThunDeathIsClose`
+  when tier 7 is reached, and every 20th furbolg killed from then on (catches, the companion's
+  too, raiders; not giant hits nor silithids; session count) one of `CThunWoundA-C` instead of the
+  usual sound (`PlayCatchSound(kill)`). Dev command `event <kind> cursed`. Simulation (main →
+  branch): with the cursed chain still paying its usual value on top, it was a jackpot for the
+  average profile (it never stops, so its last runners, x3^12 with Chain of Love, came far more
+  often), hence the user's correction. After it: 10S later (regular +4.6 h, average +12 h, casual
+  +7 h), the rest 0-5% later; new alerts, swarms make 71-77% of the average profile's gains in
+  several stretches past 10aM, and one swarm is worth a whole stretch for the casual profile in a
+  third of the runs (10aT, 10aQ, 10bq stretches): the cursed events drain the balance, so swarms
+  weigh more.
 - Version 2.16.0 (2026-12-06, tested in game by the user, released at their request, "ok testé,
   met en prod"), branch `feat/bank-total`: from the shop
   (5000), the virtual kills line ends with a second line "Bank: <balance>" (`SHOP.BankLine`,
@@ -699,7 +729,7 @@ it is here.
   furbolg sounds, attack 355 (any strike), attack critical 356 (a blow that lands), wound 358 (a
   sword hit), stand 360 (when it comes); block 163 (m2hAxeHitMetalShield1a), bleed 291314
   (SPELL_WR_MORTAL_STRIKE_44_01), miss 369829 (MissWhoosh2Handed); untested in game. Dev command
-  `bosssound <key> <id>` changes one for the session. Dev command `event chain|raid|bonus|boss`
+  `bosssound <key> <id>` changes one for the session. Dev command `event chain|raid|bonus|boss [cursed]`
   plays one now.
   Spells at 500M (key `powers`, added to the title-only 500M entry; 2026-12-05, the user's
   design, branch `feat/spells`, untested in game): constants and texts in `SPELLS`
@@ -831,8 +861,8 @@ it is here.
   (shows a standing's style and flashes), `furbolg [golden|swarm|goldswarm|giant]` (a run, a swarm or a giant now, even before it is unlocked), `idle walk|float|swim|emote|sleep|flag` (that
   companion scene now, once the companion shows, even before the scenes are unlocked), `fog <near> <far>`
   (golden run with that gold fog), `flag <x> <y> <delay>` (places and times the flag, plays the scene, session only),
-  `shop reset` (refunds the shop), `shop set <key> <level>` (an item's level for free), `wander` (the companion walks to a new spot now), `event chain|raid|bonus|boss`
-  (that golden event now), `bosssound attack|blow|wound|come|block|bleed|miss <id>` (boss fight sound, session only), `rush [speed]`
+  `shop reset` (refunds the shop), `shop set <key> <level>` (an item's level for free), `wander` (the companion walks to a new spot now), `event chain|raid|bonus|boss [cursed]`
+  (that golden event now, cursed by C'Thun with `cursed`), `cthun <npc> <zoom>` (C'Thun's portrait for the session), `bosssound attack|blow|wound|come|block|bleed|miss <id>` (boss fight sound, session only), `rush [speed]`
   (the companion rushes at furbolgs from now on, session only, at that speed), `fur <npc>|off`
   (the companion as that NPC for the session, to pick the shop's furs), `anim <id>` (plays that
   animation on the companion for 10 s and says whether the model has it), `tilt <factor> <max>`

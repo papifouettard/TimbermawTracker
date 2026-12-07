@@ -83,9 +83,12 @@ const PROFILES = {
 // of the lone runners the player misses (by Associate / Best Friend bought) and this many swarm
 // runners per second; a raid kill needs EVENTS.raid.hits clicks, Crushing Blow and each AQ make
 // x1.5 / x1.3 / x1.3 kills per second, at most
-// raidCap kills per second without AQ20 (its ring is full); a run caught takes 1.5 s.
-const ASSUME = { rushSingle: [0.4, 0.6, 0.8], rushSwarm: 0.3, crushKills: 1.5, aqKills: 1.3, raidCap: 1.5, caughtTime: 1.5 };
-const SOURCES = ["single", "golden", "swarm", "giant", "chain", "tithe", "bonus", "boss", "raid"];
+// raidCap kills per second without AQ20 (its ring is full); a run caught takes 1.5 s; a silithid
+// of a cursed raid strikes silithidStrikes times before it dies or flees.
+const ASSUME = { rushSingle: [0.4, 0.6, 0.8], rushSwarm: 0.3, crushKills: 1.5, aqKills: 1.3, raidCap: 1.5, caughtTime: 1.5,
+                 silithidStrikes: 2 };
+// "curse": the shares of the balance a cursed chain or boss gives (EVENTS.curse).
+const SOURCES = ["single", "golden", "swarm", "giant", "chain", "tithe", "bonus", "boss", "raid", "curse"];
 
 // ---------------------------------------------------------------------------------------------
 // Lua reader: tokenizes the file and evaluates the table constructors of top-level tables
@@ -331,6 +334,11 @@ function readGame(src, toc) {
             aq40Worth: need("EVENTS.raid.aq40.worth"), aq40Steal: need("EVENTS.raid.aq40.steal"),
             aq40Time: need("EVENTS.raid.aq40.time"), aq40Lucky: need("EVENTS.raid.aq40.lucky") },
     tribute: { share: need("EVENTS.tribute.share"), from: need("EVENTS.tribute.from"), odds: need("EVENTS.tribute.odds") },
+    // null in a Lua from before the curse (a base run of main).
+    curse: L.get("EVENTS.curse") == null ? null : { from: need("EVENTS.curse.from"), odds: need("EVENTS.curse.odds"),
+             chainLoss: need("EVENTS.curse.chain.loss"), chainGain: need("EVENTS.curse.chain.gain"),
+             bossLoss: need("EVENTS.curse.boss.loss"), bossGain: need("EVENTS.curse.boss.gain"),
+             raidOdds: need("EVENTS.curse.raid.odds"), raidSteal: need("EVENTS.curse.raid.steal") },
     boss: { time: need("EVENTS.boss.time"), megaGain: need("EVENTS.boss.mega.gain"), megaLoss: need("EVENTS.boss.mega.loss"),
             world: need("EVENTS.boss.world"), shieldEvery: range("EVENTS.boss.shield.every"), shieldShow: need("EVENTS.boss.shield.show"),
             loss: need("EVENTS.boss.shield.loss"), swordEvery: range("EVENTS.boss.sword.every"), worth: need("EVENTS.boss.sword.worth") },
@@ -411,14 +419,23 @@ function play(G, P, S, T) {
   function event() {
     if (has(C.tribute.from) && rng(S) < C.tribute.odds) { lose(share(C.tribute.share)); return; }
     const kind = ["chain", "bonus", "boss", "raid"][RI(S, 0, 3)]; // the companion always shows
+    // C'Thun's curse: from its tier a chain, boss or raid is cursed one time in odds[kind].
+    const K = C.curse, cursed = !!K && has(K.from) && kind in K.odds && RI(S, 1, K.odds[kind]) === 1;
     if (T) T.begin(kind);
     if (kind === "chain") {
       const love = owned("love");
       const count = C.chain.count + (love ? C.chain.loveExtra : 0), f = love ? C.chain.loveFactor : C.chain.factor;
       for (let step = 1; step <= count; step++) {
-        if (rng(S) >= P.chain) { advance((C.chain.time[0] + C.chain.time[1]) / 2 * heavy()); break; }
+        if (rng(S) >= P.chain) {
+          advance((C.chain.time[0] + C.chain.time[1]) / 2 * heavy());
+          if (!cursed) break;
+          lose(share(K.chainLoss)); // a cursed chain goes on
+          advance(C.chain.gap);
+          continue;
+        }
         if (owned("tithe")) credit(share(C.chain.tithe), "tithe");
-        gain(Math.round(val("gold") * Math.pow(f, step)) * greed(), "chain");
+        if (cursed) credit(share(K.chainGain), "curse"); // instead of its value, no multiplier
+        else gain(Math.round(val("gold") * Math.pow(f, step)) * greed(), "chain");
         advance(1.5 + C.chain.gap);
       }
     } else if (kind === "bonus") {
@@ -434,12 +451,13 @@ function play(G, P, S, T) {
         if (e === "sword") {
           if (rng(S) < P.sword) {
             hits++;
+            if (cursed) credit(share(K.bossGain), "curse");
             gain(B.worth * (mega ? B.megaGain : 1) * (world ? Math.pow(B.world, hits - 1) : 1) * greed(), "boss");
           }
         } else if (rng(S) >= P.shield) {
           if (hits > 0 && !walled && owned("wall")) { walled = true; continue; }
           hits = 0;
-          lose(scale(B.loss * (mega ? B.megaLoss : 1)));
+          lose(scale(B.loss * (mega ? B.megaLoss : 1)) + (cursed ? share(K.bossLoss) : 0));
         }
       }
       advance(B.time);
@@ -455,6 +473,9 @@ function play(G, P, S, T) {
              * (aq20 ? R.aq20Worth : 1) * (aq40 ? R.aq40Worth : 1) * (aq20 ? Math.pow(R.aq20Ramp, i) : 1) * greed(), "raid");
       }
       lose(scale(R.steal * (aq20 ? R.aq20Steal : 1) * (aq40 ? R.aq40Steal : 1)) * 5 * P.raidEscape);
+      if (cursed) { // one raider in raidOdds is a silithid: worth a raider, its strikes never given back
+        for (let i = Math.round(kills / K.raidOdds * ASSUME.silithidStrikes); i > 0; i--) lose(share(K.raidSteal));
+      }
       advance(time + R.flee);
     }
     if (T) T.end(S);

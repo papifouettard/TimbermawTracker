@@ -8,7 +8,9 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch `feat/cursed-events` (2026-12-06, the user's design, untested in game, not released):
+- Version 2.17.0 (2026-12-07, released at the user's request, "tu peux mettre en prod"), branch
+  `feat/cursed-events`, as described just below: cursed golden events and C'Thun at tier 7.
+- Branch `feat/cursed-events` (2026-12-06, the user's design, released as 2.17.0):
   C'Thun's curse at tier 7 (`EVENTS.curse`). The tribute ("chance maudite", the user's name) takes
   10% (was 5%). From tier 7 a chain, boss or raid set off by a lone golden furbolg is cursed one
   time in 4 / 3 / 5 (`events.Start` rolls it, `events.Play`'s `cursed`, `events.cursed`; Ancestral

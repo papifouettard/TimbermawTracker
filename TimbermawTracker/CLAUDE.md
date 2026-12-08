@@ -8,6 +8,12 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.17.1 (2026-12-08, released at the user's request, "push en prod", with no in-game
+  test), branch `fix/lucky-find-values`: Lucky Find has one level, 10q, the bonus 7.5% (was 10% /
+  15% for 10q / 10Q); a saved level 2 is refunded (10Q) at load, through `SHOP.retired`, which
+  now also refunds levels taken out of an item still in the shop. Simulated against 2.17.0: tier
+  times within noise, two new jackpot alerts at 33% of runs (average swarm 10s → 10S, casual chain
+  10N → 10D).
 - Version 2.17.0 (2026-12-07, released at the user's request, "tu peux mettre en prod"), branch
   `feat/cursed-events`, as described just below: cursed golden events and C'Thun at tier 7.
 - Branch `feat/cursed-events` (2026-12-06, the user's design, released as 2.17.0):

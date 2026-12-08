@@ -615,10 +615,12 @@ it is here.
   the events block: the balance before the gain, x `events.boost`, no other multiplier): Golden
   Tithe (`tithe`, 20q: each chain runner caught gives 1%, the user's change on
   `feat/shop-tier-rework`; n x 0.2% for the nth before, through `run.onCatch`) and Lucky Find
-  (`lucky`, 10q / 10Q (1Q until the simulation): the bonus 10% / 15%). Removed by the user on `feat/shop-tier-rework`: Spoils
+  (`lucky`, 10q: the bonus 7.5%, one level since the user's `fix/lucky-find-values`, 2026-12-07;
+  before, two levels 10q / 10Q giving 10% / 15%, level 2 refunded at load through `SHOP.retired`). Removed by the user on `feat/shop-tier-rework`: Spoils
   of War (50q, each sword hit 1%), Plunder (100q, each raider killed 0.25%) and Golden Instinct
   (200q, a golden swarm catch set off an event 1 in 50); a level of theirs still saved is refunded
-  once at load (`SHOP.retired`, prices by key, the assistant's choice). Dev command
+  once at load (`SHOP.retired`, all old prices by key, the assistant's choice; an item still in the
+  shop keeps its remaining levels and only the levels past them are refunded). Dev command
   `shop set <key> <level>` sets a level for free.
   Shop tiers 6 to 20 (2026-12-06, branch `feat/shop-tiers-20`, untested in game): the user gave
   tiers 6 to 9 and "so on up to tier 20". Tier n is REWARDS key `tier<n>` at 10 x 1000^n (10Q,

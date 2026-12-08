@@ -390,9 +390,10 @@ local SHOP = {
     -- x2 / x2.5, then their bonus halved at their request).
     associate = { chain = { "associate", "best" }, radius = 1.5, speed = 1.75 },
     streak = 0, -- catches and giant hits in a row, this session
-    -- Items taken out of the shop, with their prices: a level still saved is refunded once, at
-    -- load (the user's removals of 2026-12-06, the refund the assistant's).
-    retired = { spoils = { 5e16 }, plunder = { 1e17 }, instinct = { 2e17 } },
+    -- Items or levels taken out of the shop, with all their old prices: a saved level past the
+    -- levels the item still has (none for an item gone) is refunded once, at load (the user's
+    -- removals of 2026-12-06, and Lucky Find's level 2 on 2026-12-07; the refund the assistant's).
+    retired = { spoils = { 5e16 }, plunder = { 1e17 }, instinct = { 2e17 }, lucky = { 1e16, 1e19 } },
     -- Tiers 6 to 28 (the user's, 2026-12-06; 20 at first): tier n (REWARDS key "tier" .. n, reached at
     -- 10 x 1000^n) opens a Pure Gold level worth gold[n - from + 1] for 100 x 1000^n, three Well
     -- Fed levels x fed[i] times 10^(n - 3) for fedPrices[i] x 1000^n (50 / 500 / 5000), and a
@@ -545,7 +546,7 @@ local SHOP = {
               or ("chain catches give " .. EVENTS.chain.tithe * 100 .. "% of the balance") end },
         -- Lucky Find (10q tier, the assistant's proposal). Value: the bonus event's share.
         { key = "lucky", name = "Lucky Find", text = function(v) return "The bonus event gives " .. v * 100 .. "% of your balance." end,
-          prices = { 1e16, 1e19 }, values = { EVENTS.bonus.share, 0.1, 0.15 }, unlocks = { "tier5", "tier5" },
+          prices = { 1e16 }, values = { EVENTS.bonus.share, 0.075 }, unlocks = { "tier5" },
           Describe = function(v) return "bonus " .. v * 100 .. "% of the balance" end },
         -- Text and Describe set after FormatKills: values reach 5e17. Levels 16+ come with the tiers.
         { key = "fed", name = "Well Fed",
@@ -4443,15 +4444,17 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         if not FACTIONS[db.faction] then
             db.faction = DEFAULTS.faction
         end
-        -- Items taken out of the shop (SHOP.retired): what was spent on them comes back, once.
+        -- Items or levels taken out of the shop (SHOP.retired): what was spent on them comes back,
+        -- once, and the item keeps the levels it still has.
         for key, prices in pairs(SHOP.retired) do
             local level = db.shop[key]
-            if level then
-                for n = 1, math.min(level, #prices) do
+            local kept = SHOP.items[key] and #SHOP.items[key].prices or 0
+            if level and level > kept then
+                for n = kept + 1, math.min(level, #prices) do
                     db.spent = db.spent - prices[n]
                 end
                 db.spent = math.max(db.spent, 0)
-                db.shop[key] = nil
+                db.shop[key] = kept > 0 and kept or nil
             end
         end
         -- Until 2.6.0, db.cap was the Timbermaw kill cap set with `/grume cap`.

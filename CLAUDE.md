@@ -52,8 +52,9 @@ The user speaks French: answer in French, but write code, comments and in-game t
 - `make-release.ps1 [-Addon <name>]`: builds `dist\<Addon>-<version>.zip` (version
   read from the .toc) with the addon folder at the root, plus the repository's `README.md` and
   `LICENSE` copied into it (the root README is the addon's only documentation, since 2026-12-03:
-  player-facing changes update it), without `Dev.lua`, `CLAUDE.md` and
-  subfolders, except the `Secret` folder (TimbermawTracker's Diablo assets, committed at the
+  player-facing changes update it), without `Dev.lua` and `CLAUDE.md`, with every subfolder (the
+  Lua files in `Core\`, `UI\`, `Events\`... since the split into files, and the `Secret` folder:
+  TimbermawTracker's Diablo assets, committed at the
   user's request despite the takedown risk): THE USER WANTS IT IN EVERY RELEASE (2026-11-27), so
   the script always includes it; the `-WithSecret` switch and `-with-secret` zips are gone. The assistant's
   attempt to run this script was refused once (2026-11-27), then, asked by the user, it ran
@@ -71,11 +72,12 @@ The user speaks French: answer in French, but write code, comments and in-game t
   multipliers, gains, odds, durations: the `SHOP`, `SWARM`, `GIANT`, `EVENTS`, `SPELLS`, `QUESTS`,
   `RUN`, `GOLDEN` tables or the code that turns them into gains), once the branch is ready to test,
   and again if its numbers change before release. Not for textures, sounds, texts or UI.
-- How: export main's Lua to the scratchpad (`git show timbermaw/main:TimbermawTracker/TimbermawTracker.lua > <scratchpad>/main.lua`),
+- How: export main's addon folder to the scratchpad (`mkdir -p <scratchpad>/main && git archive timbermaw/main TimbermawTracker | tar -x -C <scratchpad>/main`),
   then run the page from the branch's worktree with headless Chrome (no Python, Node or Lua here):
-  `"/c/Program Files/Google/Chrome/Application/chrome.exe" --headless=new --disable-gpu --no-first-run --allow-file-access-from-files --user-data-dir=<scratchpad>/chrome-profile --virtual-time-budget=900000 --dump-dom "file:///<worktree>/tools/economy-sim.html?base=file:///<scratchpad>/main.lua"`
+  `"/c/Program Files/Google/Chrome/Application/chrome.exe" --headless=new --disable-gpu --no-first-run --allow-file-access-from-files --user-data-dir=<scratchpad>/chrome-profile --virtual-time-budget=900000 --dump-dom "file:///<worktree>/tools/economy-sim.html?base=file:///<scratchpad>/main/TimbermawTracker/"`
   (about a minute) and read the `<pre id="out">` of the dumped page. `seeds=<n>` changes the runs
-  per profile (6).
+  per profile (6). The page reads every Lua file the `.toc` lists; `base` also takes a single
+  `.lua` file, for a main older than the split into files (2.17.1 and before).
 - What the user gets, in French: hours to each tier per profile (main → branch) and the alerts:
   a tier bought out in less than 1 h after reaching it (reference profile "average"), one source
   making more than 70% of a stretch's gains, a single event worth a whole stretch, an item level

@@ -8,4 +8,30 @@
 
 # Dev.lua exists only on a development machine (not committed, removed from releases).
 Dev.lua
+# Load order matters: a file uses what the files above it shared on the addon namespace (ns).
+# Values first, since they read each other at load (the shop's items read EVENTS, SWARM, GIANT).
+Core\Core.lua
+Events\EventsData.lua
+Shop\Shop.lua
+Spells\Spells.lua
+Quests\Quests.lua
+Core\Rewards.lua
+Core\Reputation.lua
+UI\Frame.lua
+UI\Models.lua
+Companion\Companion.lua
+UI\Window.lua
+Catch\Runners.lua
+Companion\Rush.lua
+Catch\Giant.lua
+Catch\Swarm.lua
+Events\Events.lua
+Events\Chain.lua
+Events\Raid.lua
+Events\Boss.lua
+UI\Options.lua
+UI\Quartermasters.lua
+Shop\ShopWindow.lua
+Spells\SpellsWindow.lua
+Quests\QuestsWindow.lua
 TimbermawTracker.lua

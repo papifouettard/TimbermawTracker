@@ -17,8 +17,9 @@
   nearly all of them, single events worth a whole tier, items not worth buying). Run on every
   branch that changes the economy, before its release: see root CLAUDE.md, "Economy simulation".
 
-  What comes from the Lua (TimbermawTracker/TimbermawTracker.lua, read as text, never copied
-  here): every shop item's prices, values, unlocks and requirements, the milestones (REWARDS), the
+  What comes from the Lua (every file the addon's .toc lists, read as text one after the other,
+  never copied here; the tables are found by name, so which file holds one does not matter): every
+  shop item's prices, values, unlocks and requirements, the milestones (REWARDS), the
   tier rules' data (SHOP.tiers) and every game constant the rules below use (RUN, SWARM, GIANT,
   EVENTS, SPELLS, QUESTS, SHOP.combo). What lives here: the RULES (how a catch, a swarm, a raid...
   turns constants into gains), which must follow the Lua by hand, and the player profiles. A branch
@@ -30,13 +31,15 @@
       --allow-file-access-from-files --user-data-dir=<scratch dir>/chrome-profile
       --virtual-time-budget=900000 --dump-dom "file:///<repo or worktree>/tools/economy-sim.html"
   Query parameters (all optional): seeds=<runs per profile, default 6>, base=<file URL of another
-  TimbermawTracker.lua, e.g. main's, exported to the scratchpad>: runs both and shows base -> this.
-  Opened in a normal browser without the flag, the page asks for the Lua file instead.
+  version of the addon, e.g. main's exported to the scratchpad: its folder, ending with "/" (the
+  one holding TimbermawTracker.toc), or a single .lua file for a version older than the split into
+  files>: runs both and shows base -> this.
+  Opened in a normal browser without the flag, the page asks for the Lua files instead.
 -->
 <div id="status">Running…</div>
 <div id="pick" hidden>
-  <p>This browser refused to read the Lua file next to this page. Pick
-  <code>TimbermawTracker/TimbermawTracker.lua</code> (and its <code>.toc</code>):</p>
+  <p>This browser refused to read the Lua files next to this page. Pick every <code>.lua</code>
+  file of <code>TimbermawTracker</code>, its subfolders' included (and its <code>.toc</code>):</p>
   <input type="file" id="files" multiple accept=".lua,.toc">
 </div>
 <pre id="out"></pre>
@@ -275,7 +278,7 @@ function readGame(src, toc) {
   const L = new LuaFile(src);
   const need = path => {
     const v = L.get(path);
-    if (v === undefined || v === null) throw new Error("No value for " + path + " in the Lua file: update the simulation.");
+    if (v === undefined || v === null) throw new Error("No value for " + path + " in the Lua files: update the simulation.");
     return v;
   };
   const list = path => luaList(need(path));
@@ -288,7 +291,7 @@ function readGame(src, toc) {
   }
   const unlockAt = {};
   for (const r of list("REWARDS")) if (r.key) unlockAt[r.key] = r.kills;
-  // Tiers from..to: mirrors the `do` block after FormatKills in the Lua (AddLevel).
+  // Tiers from..to: mirrors the `do` block of Core/Rewards.lua (AddLevel).
   const tiers = need("SHOP.tiers"), fed = luaList(tiers.fed), fedPrices = luaList(tiers.fedPrices), gold = luaList(tiers.gold);
   const addLevel = (item, price, value, key) => { item.prices.push(price); item.values.push(value); item.unlocks[item.prices.length - 1] = key; };
   for (let n = tiers.from; n <= tiers.to; n++) {
@@ -789,18 +792,28 @@ function main(src, toc, baseSrc) {
 async function load() {
   const q = new URLSearchParams(location.search);
   const text = url => fetch(url).then(r => { if (!r.ok) throw new Error(url + ": " + r.status); return r.text(); });
+  // The .toc of the addon in `folder` (a URL ending with "/") and its Lua files, one after the other.
+  const addon = async folder => {
+    const toc = await text(folder + "TimbermawTracker.toc");
+    const files = toc.split(/\r?\n/).map(l => l.trim())
+      .filter(l => l.endsWith(".lua") && !l.startsWith("#") && l !== "Dev.lua");
+    const srcs = await Promise.all(files.map(f => text(folder + f.replace(/\\/g, "/"))));
+    return { src: srcs.join("\n"), toc };
+  };
   try {
-    const [src, toc] = await Promise.all([text("../TimbermawTracker/TimbermawTracker.lua"), text("../TimbermawTracker/TimbermawTracker.toc")]);
-    const baseSrc = q.get("base") ? await text(q.get("base")) : null;
+    const { src, toc } = await addon("../TimbermawTracker/");
+    const base = q.get("base");
+    const baseSrc = !base ? null : base.endsWith(".lua") ? await text(base) : (await addon(base)).src;
     main(src, toc, baseSrc);
   } catch (e) {
     if (e instanceof TypeError) { // fetch refused: file URL without the flag
-      document.getElementById("status").textContent = "Waiting for the Lua file.";
+      document.getElementById("status").textContent = "Waiting for the Lua files.";
       document.getElementById("pick").hidden = false;
       document.getElementById("files").onchange = async ev => {
         const files = [...ev.target.files];
-        const lua = files.find(f => f.name.endsWith(".lua")), toc = files.find(f => f.name.endsWith(".toc"));
-        try { main(await lua.text(), toc ? await toc.text() : "", null); }
+        const lua = files.filter(f => f.name.endsWith(".lua") && f.name !== "Dev.lua");
+        const toc = files.find(f => f.name.endsWith(".toc"));
+        try { main((await Promise.all(lua.map(f => f.text()))).join("\n"), toc ? await toc.text() : "", null); }
         catch (err) { document.getElementById("status").textContent = "ERROR: " + err.message; }
       };
     } else {

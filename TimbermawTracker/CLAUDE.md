@@ -8,6 +8,17 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Branch `refactor/split-files` (2026-12-10, level patch, untested in game): the single
+  `TimbermawTracker.lua` is split into 25 files (see "Structure"), because the golden events
+  block had reached about 184 of Lua's 200 local variables. No change players see. The code was
+  moved by a generator from line ranges of the old file, then fixed by hand where values are
+  replaced after load (see "Sharing between files"); `events.Stop` and `events.CompanionFight`
+  now go through the event files' `stops` / `fights`. Checks run here (no Lua on this machine):
+  a scope analysis of every file (headless Chrome, scratchpad only) finds no name that is not a
+  local of its file, a WoW API or a Lua global; every line of the old file is in a new one but
+  the ones changed on purpose; the economy simulation gives the same numbers as 2.17.1 for every
+  tier and profile. Older notes below that place code "after", "before" or "in a block" refer to
+  the single file; the code itself is the same.
 - Version 2.17.1 (2026-12-08, released at the user's request, "push en prod", with no in-game
   test), branch `fix/lucky-find-values`: Lucky Find has one level, 10q, the bonus 7.5% (was 10% /
   15% for 10q / 10Q); a saved level 2 is refunded (10Q) at load, through `SHOP.retired`, which
@@ -290,15 +301,52 @@ it is here.
   quests) or a new shop effect updates the page in the same commit. The older simulations quoted
   in Status (scratchpad only) are not comparable with it.
 
-## Structure (TimbermawTracker.lua)
-- Constants at the top: game values (`FACTIONS`, one entry per faction, and `FACTION_KEYS`, the toggle
+## Structure (files)
+- Since `refactor/split-files` (2026-12-10, the user's request: "a feature out of the ordinary
+  makes a new file") the code is in several files, loaded in the `.toc`'s order, which matters:
+  `Core\Core.lua` (constants, saved variables, number formats, `Print`, `options` table), the
+  values that read each other at load (`Events\EventsData.lua` EVENTS, `Shop\Shop.lua` SHOP and
+  its rules, `Spells\Spells.lua`, `Quests\Quests.lua`, `Core\Rewards.lua` TITLES, REWARDS,
+  THEMES, the shop tiers built at load, `Unlocked`, `Shows`), `Core\Reputation.lua`, the window
+  (`UI\Frame.lua`, `UI\Models.lua`), `Companion\Companion.lua`, `UI\Window.lua` (`Refresh`), the
+  catches (`Catch\Runners.lua`, `Companion\Rush.lua`, `Catch\Giant.lua`, `Catch\Swarm.lua` with
+  `StartPop`), the golden events (`Events\Events.lua`, then one file per kind: `Chain.lua`,
+  `Raid.lua`, `Boss.lua`), the windows (`UI\Options.lua`, `UI\Quartermasters.lua`,
+  `Shop\ShopWindow.lua`, `Spells\SpellsWindow.lua`, `Quests\QuestsWindow.lua`) and last
+  `TimbermawTracker.lua` (game events, kills, slash commands). The economy simulation reads every
+  file of the `.toc`; `make-release.ps1` ships every subfolder.
+- Sharing between files (the assistant's design, from the plan the user said to start): every file starts with
+  `local ADDON_NAME, ns = ...` and makes locals of what it uses from files loaded before it
+  (`local SHOP, db = ns.SHOP, ns.db`); a file shares at its end what other files use
+  (`ns.Refresh = Refresh`; an event file's helpers on `events`: `events.Float`...). No globals.
+  A file reads what a file loaded AFTER it defines through `ns` when called (`ns.Unlocked`,
+  `ns.QUESTS`... in `Shop\Shop.lua`, `ns.StartPop` in `Catch\Runners.lua`): its locals are
+  made at load, when that file has not run yet. A value that is REPLACED after load never goes in
+  a file local (each file would keep the old one): it lives in a table field instead. Hence
+  `db` and `charDb` are two tables made in `Core\Core.lua` that never change: at ADDON_LOADED the
+  saved tables' fields are copied into them and the saved variables' globals then name them, so
+  the game saves them; `ns.loaded` (false until then) replaced the old `if not db` checks. Also
+  `frame.style` (was `currentStyle`), `frame.preview` (`previewStanding`), `runners.swarm`
+  (`swarm`), `runners.timer` (`runTimer`).
+- Golden events: each kind is its own file and registers in `events.starters[kind]` (plays it),
+  `events.stops` (what `events.Stop` clears) and `events.fights` (what Companion Frenzy does in
+  it, `events.CompanionFight`). A new event or boss is a new file after `Events\Events.lua`, plus
+  its line in the `.toc`; a new kind is also added to `events.Start`'s draw.
+- New feature: data that other values read at load (a shop item reading its constants) goes with
+  the values, before `Core\Rewards.lua`; the rest in a file of its own, in its feature's folder,
+  placed in the `.toc` after what it uses. A new file in the `.toc` needs a game restart, not a
+  `/reload`, to be loaded.
+- Constants (`Core\Core.lua`): game values (`FACTIONS`, one entry per faction, and `FACTION_KEYS`, the toggle
   order), standing thresholds in absolute reputation (`THRESHOLDS`,
   1 = Hated ... 8 = Exalted), `CAPS` for the kill cap, `STYLES` per standing, then constants
   grouped in tables by theme: `TEXTURES`, `DRAGON` (texture, crop, size, portrait), `RUN`,
   `COMPANION`, `GOLDEN`, `PAW`, `SWARM`, `GIANT`, `SOUNDS`, `SECRET`, `BOVINE`, and `LAYOUT`
   (window width, head size) before the window.
 - LOCAL VARIABLE LIMIT: Lua 5.1 compiles a file as one function, which may hold at most 200
-  local variables; past that the file does not load and the addon is gone. The main chunk had
+  local variables; past that the file does not load and the addon is gone. Each file has its own
+  limit since the split into files: at the split the fullest file, `UI\Window.lua`, had 66 (its
+  imports included); the single file had reached about 184 inside the golden events block (its
+  own locals added to the 140 above it). The single file had
   188 at 2.0.0; grouping constants in tables (2026-11-28, the user's choice, untested in game)
   brought it to 161, then hanging UI pieces and state on the frame they belong to (same day,
   untested in game) to 135: `dial.text`, `dial.bar`, `dial.bar.bg`, `badge.portrait`,
@@ -308,8 +356,7 @@ it is here.
   `COMPANION.facing`, `fall.particles` / `.style`, `paws.index`, `grip.sizing`, `bovine.loaded`
   (the flipbook's other locals sit in a `do ... end` block, which frees them for the rest of the
   file). Rules: a new constant goes in its theme's table, a new widget or state on its parent
-  frame or in a `do` block; never a new top-level `local` without need. Next step if needed:
-  split the file into several files sharing `ns`, each with its own limit. A function may also
+  frame or in a `do` block; never a new top-level `local` without need. A function may also
   use at most 60 outer locals (upvalues); the slash command handler and `Refresh` use about 34.
 - `GetCurrentRep()` reads `C_Reputation.GetFactionDataByID`, falling back to
   `GetFactionInfoByID`. `Progress(rep)` gives standing, earned and size of the standing.

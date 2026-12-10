@@ -199,7 +199,8 @@ local function RunnerUpdate(runner, elapsed)
 end
 
 -- A golden furbolg adds several kills at once, so a milestone counts as reached when crossed.
-local function AddVirtualKills(amount)
+-- dev: the dev command `vkills`, whose kills are not earned, so no quest counts them.
+local function AddVirtualKills(amount, dev)
     local before = db.virtualKills
     db.virtualKills = before + amount
     for _, reward in ipairs(REWARDS) do
@@ -214,7 +215,9 @@ local function AddVirtualKills(amount)
             end
         end
     end
-    QUESTS.Note("earn", amount)
+    if not dev then
+        QUESTS.Note("earn", amount)
+    end
     Refresh()
 end
 
@@ -229,7 +232,7 @@ local function PlayCatchSound(kill)
             return
         end
     end
-    if Unlocked("secret") and PlaySoundFile(SECRET.sounds[math.random(#SECRET.sounds)], "SFX") then
+    if Shows("bovine") and PlaySoundFile(SECRET.sounds[math.random(#SECRET.sounds)], "SFX") then
         return
     end
     PlaySound(Unlocked("sounds") and SOUNDS.cry or SOUNDS.catch)

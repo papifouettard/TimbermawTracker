@@ -19,6 +19,24 @@ it is here.
   the ones changed on purpose; the economy simulation gives the same numbers as 2.17.1 for every
   tier and profile. Older notes below that place code "after", "before" or "in a block" refer to
   the single file; the code itself is the same.
+- Branch `fix/cthun-portrait-sound` (2026-12-07, untested in game, not released): the user found
+  C'Thun's portrait too close, so `EVENTS.curse.cthun.zoom` is 0 (whole model; tune with the dev
+  command `cthun <npc> <zoom>`), and did not hear `CThunDeathIsClose` on reaching tier 7. The
+  sound only plays from `AddVirtualKills`, which the dev command `vkills` bypassed: going up, it
+  now goes through `AddVirtualKills(amount, dev)` (`dev`: no quest counts those kills), so every
+  milestone crossed prints its message and plays its sound as in play. Whether the user had
+  crossed it in play is not known; if so, a `/reload` instead of a restart after the new .ogg
+  files would also leave it silent. Then, the user's further requests on the same branch, so its
+  level became `minor`: `CThunWoundA-C.ogg` are 20% louder (they could not be heard; re-encoded
+  by the assistant with Python soundfile through uv, gain 1.2, a few samples clipped since their
+  peaks were near full scale); a silithid killed in a cursed raid plays its own death, sound kit
+  718 (`EVENTS.curse.raid.death`, mSilithidWaspDeathA, the Vekniss Soldier's on Wowhead Forever),
+  where the Hell Bovine's cow covered it; a `TOGGLES` entry `bovine` (reward `secret`, listed in
+  the options only once the secret is reached, `secret = true`) turns the whole Hell Bovine theme
+  off: cow cries, its portrait and the companion's voice (`Shows("bovine")` instead of
+  `Unlocked("secret")`; the user's choice); and the options' radio buttons (window theme, each
+  cosmetic look) became dropdowns (`Choice`, the client's `WowStyle1DropdownTemplate` menu API,
+  unverified on this client).
 - Version 2.17.1 (2026-12-08, released at the user's request, "push en prod", with no in-game
   test), branch `fix/lucky-find-values`: Lucky Find has one level, 10q, the bonus 7.5% (was 10% /
   15% for 10q / 10Q); a saved level 2 is refunded (10Q) at load, through `SHOP.retired`, which
@@ -419,13 +437,13 @@ it is here.
   panel; untested in game): `/grume options` or the gear in the window's top right corner
   (`INV_Misc_Gear_01`; user's choice, it was bottom left first; from Revered it sits left of the
   dragon badge, `options.PlaceGear` called by `ApplyStyle`; unverified placement) toggles it, Escape closes it (`UISpecialFrames`).
-  Sections: Furbolgs (pops, `db.pop`), Window theme (radio None/Felwood/Winterspring, locked ones
+  Sections: Furbolgs (pops, `db.pop`), Window theme (a dropdown None/Felwood/Winterspring, locked ones
   disabled with "unlocks at N"; the shop themes Azshara and Moonglade listed only once bought;
   "Falling leaves, snow or fireflies", `db.hidden.fall`), Rewards shown (one
   box per `TOGGLES` entry: paws, head (the Hell Bovine too), title, companion, giant (2026-11-28,
   user's request: unchecked, no giant pops; the dev command still forces one), statuette;
   locked until their reward), Cosmetics (2026-12-04, the user's wish: per look a small heading,
-  "None" and a radio per item owned, then the Golden Companion checkbox; a look shows once one
+  a dropdown of "None" and each item owned, then the Golden Companion checkbox; a look shows once one
   of its items is owned, the section once any is, so nothing unbought is named; same effect as
   the shop's Use buttons until they were removed, through `SHOP.SetLook`). Since then the window's rows are laid out on
   every `options.Sync` (`entries`, `Layout`: `Section`, `Gap` and `Control` take a `visible`
@@ -433,7 +451,7 @@ it is here.
   (unlocked and not hidden); `Unlocked` stays for what is not a visual. `options` is one table
   (`SetPop`, `SetTheme`, `Sync`, `Toggle`, `window`): the slash commands `pop` and `theme` go
   through the same setters, and `Sync` (also called by `Refresh`) keeps the controls in line.
-  Controls are the stock `UICheckButtonTemplate` / `UIRadioButtonTemplate` with their own labels.
+  Check boxes are the stock `UICheckButtonTemplate` with their own labels (`Control`); choices of one among several are dropdowns (`Choice`, since 2026-12-07, the user wanted no more radio buttons).
   Saved variables live in `WTF\`, outside `Interface\AddOns\`: an addon cannot write any other
   file, and this is why an update or a reinstall keeps them.
 - Kill total (2026-11-27): the user wanted kills counted after the reputation cap, so not from

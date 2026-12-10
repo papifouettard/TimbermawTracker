@@ -155,16 +155,15 @@ do
         Add(nil, 0, 0, 6, visible)
     end
 
-    -- A check or radio button with its own label (the templates' label key differs between
-    -- clients). sync(button) sets its state; locked: the reward key that unlocks it, if any.
+    -- A check button with its own label (the template's label key differs between clients).
+    -- sync(button) sets its state and returns enabled, lockedBy (the reward key that unlocks it).
     -- visible: shown only while it returns true (nil: always).
     local function Control(template, text, onClick, sync, visible)
-        local radio = template == "UIRadioButtonTemplate"
         local button = CreateFrame("CheckButton", nil, window, template)
-        button:SetSize(radio and 16 or 24, radio and 16 or 24)
-        Add(button, radio and 30 or 26, radio and -2 or 2, radio and 20 or 24, visible)
+        button:SetSize(24, 24)
+        Add(button, 26, 2, 24, visible)
         button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        button.label:SetPoint("LEFT", button, "RIGHT", radio and 6 or 2, 0)
+        button.label:SetPoint("LEFT", button, "RIGHT", 2, 0)
         button:SetScript("OnClick", function(self)
             onClick(self:GetChecked() and true or false)
             options.Sync()
@@ -187,6 +186,38 @@ do
         return true
     end
 
+    -- A dropdown instead of radio buttons (the user's wish, 2026-12-07), the client's menu API
+    -- (DropdownButton, WowStyle1DropdownTemplate; 11.0 and later, unverified on this client).
+    -- choices: { key, text, locked = the reward key that unlocks it, owned = listed only while it
+    -- returns true }; get() returns the key in use (nil: "None"), set(key) picks one.
+    local function Choice(choices, get, set, visible)
+        local dropdown = CreateFrame("DropdownButton", nil, window, "WowStyle1DropdownTemplate")
+        dropdown:SetWidth(220)
+        Add(dropdown, 30, 0, 30, visible)
+        dropdown:SetupMenu(function(_, root)
+            if not ns.loaded then -- SetupMenu builds it at once, at load, before the saved variables
+                return
+            end
+            for _, choice in ipairs(choices) do
+                if not choice.owned or choice.owned() then
+                    local enabled, lockedBy = Lock(choice.locked)
+                    local hint = lockedBy and ("  |cff808080(unlocks at " .. FormatKills(REWARD_AT[lockedBy]) .. ")|r") or ""
+                    local radio = root:CreateRadio(choice.text .. hint, function()
+                        return get() == choice.key
+                    end, function()
+                        set(choice.key)
+                        options.Sync()
+                    end)
+                    radio:SetEnabled(enabled)
+                end
+            end
+        end)
+        dropdown.Sync = function()
+            dropdown:GenerateMenu() -- the text shown follows the choice in use
+        end
+        controls[#controls + 1] = dropdown
+    end
+
     Section("Furbolgs")
     Control("UICheckButtonTemplate", "Furbolgs pop up on the screen", options.SetPop, function(button)
         button:SetChecked(db.pop)
@@ -196,18 +227,15 @@ do
     Gap()
     Section("Window theme")
     -- The shop themes show only once bought (so the 1B one stays the secret's).
-    for _, theme in ipairs({ { text = "None" }, { key = "felwood", text = "Felwood" },
-                             { key = "winterspring", text = "Winterspring" },
-                             { key = "azshara", text = "Azshara", shop = true },
-                             { key = "moonglade", text = "Moonglade", shop = true } }) do
-        Control("UIRadioButtonTemplate", theme.text, function()
-            options.SetTheme(theme.key)
-        end, function(button)
-            local current = db.theme and SHOP.ThemeOwned(db.theme) and db.theme or nil
-            button:SetChecked(current == theme.key)
-            return Lock(not theme.shop and theme.key or nil)
-        end, theme.shop and function() return SHOP.Owns(theme.key) end or nil)
+    local function Bought(key)
+        return function() return SHOP.Owns(key) end
     end
+    Choice({ { text = "None" }, { key = "felwood", text = "Felwood", locked = "felwood" },
+             { key = "winterspring", text = "Winterspring", locked = "winterspring" },
+             { key = "azshara", text = "Azshara", owned = Bought("azshara") },
+             { key = "moonglade", text = "Moonglade", owned = Bought("moonglade") } },
+        function() return db.theme and SHOP.ThemeOwned(db.theme) and db.theme or nil end,
+        options.SetTheme)
     Control("UICheckButtonTemplate", "Falling leaves, snow or fireflies", function(on)
         db.hidden.fall = not on or nil
         Refresh()
@@ -225,7 +253,7 @@ do
         end, function(button)
             button:SetChecked(not db.hidden[toggle.key])
             return Lock(toggle.reward)
-        end)
+        end, toggle.secret and function() return Unlocked(toggle.reward) end or nil)
     end
 
     -- Cosmetics bought in the shop (the user's wish, 2026-12-04): per look, "None" and the items
@@ -248,18 +276,15 @@ do
         local choices = { { text = "None" } }
         for _, item in ipairs(SHOP.items) do
             if item.look == group.look then
-                choices[#choices + 1] = { key = item.key, text = item.name }
+                choices[#choices + 1] = { key = item.key, text = item.name, owned = Bought(item.key) }
             end
         end
-        for _, choice in ipairs(choices) do
-            Control("UIRadioButtonTemplate", choice.text, function()
-                SHOP.SetLook(group.look, choice.key)
-            end, function(button)
-                local inUse = SHOP.Look(group.look)
-                button:SetChecked((inUse and inUse.key) == choice.key)
-                return true
-            end, choice.key and function() return SHOP.Owns(choice.key) end or Owned)
-        end
+        Choice(choices, function()
+            local inUse = SHOP.Look(group.look)
+            return inUse and inUse.key
+        end, function(key)
+            SHOP.SetLook(group.look, key)
+        end, Owned)
     end
     Control("UICheckButtonTemplate", SHOP.items.goldenCompanion.name, function(on)
         SHOP.SetLook("golden", on and "goldenCompanion" or nil)

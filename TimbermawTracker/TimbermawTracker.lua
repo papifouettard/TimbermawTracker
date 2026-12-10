@@ -431,7 +431,12 @@ SlashCmdList[SLASH_KEY] = function(input)
         SetShown(true)
         ns.StartPop("golden")
     elseif DEV_MODE and cmd == "vkills" and tonumber(arg) and tonumber(arg) >= 0 then
-        db.virtualKills = math.floor(tonumber(arg))
+        -- Going up crosses the milestones as in play, so their message and sound come too.
+        local target = math.floor(tonumber(arg))
+        if target > db.virtualKills then
+            ns.AddVirtualKills(target - db.virtualKills, true)
+        end
+        db.virtualKills = target -- exact, whatever the float sum gave
         Print("virtual kills set to " .. FormatKills(db.virtualKills) .. ".")
         Refresh()
     else

@@ -77,7 +77,11 @@ local function Damage(foe)
     FreeSlot(foe)
     foe:EnableMouse(false)
     Pose(foe, foe.facing, ANIM.death)
-    PlayCatchSound(not foe.silithid)
+    if foe.silithid then
+        PlaySound(EVENTS.curse.raid.death, "SFX")
+    else
+        PlayCatchSound(true)
+    end
     local crush = SHOP.Value("crush") > 0
     local lucky = crush and math.random(set.crush.odds) == 1
         and (SHOP.Value("aq40") > 0 and set.aq40.lucky or set.crush.lucky) -- the crit's factor, or false

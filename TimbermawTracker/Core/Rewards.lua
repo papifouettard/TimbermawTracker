@@ -213,6 +213,10 @@ local TOGGLES = {
     { key = "companion", reward = "companion", text = "Furbolg companion" },
     { key = "giant",     reward = "giant",     text = "Giant furbolgs in front of the window" },
     { key = "statue",    reward = "legend",    text = "Golden statuette by the standing dial" },
+    -- The secret's Diablo theme (the user's wish, 2026-12-07): cow cries on catches, the Hell
+    -- Bovine portrait (until C'Thun's) and the companion's voice. Hidden from the options until
+    -- reached (`secret`), like the secret itself.
+    { key = "bovine",    reward = "secret",    text = "Hell Bovine theme: cow cries, portrait, companion voice", secret = true },
 }
 for _, toggle in ipairs(TOGGLES) do
     TOGGLES[toggle.key] = toggle

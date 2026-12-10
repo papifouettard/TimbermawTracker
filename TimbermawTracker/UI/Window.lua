@@ -229,7 +229,7 @@ local function ApplyRewards()
     -- The Hell Bovine takes the head's place, then C'Thun's portrait from the curse's tier (the
     -- head model as his NPC, at the Bovine's size, LayoutText), so hiding the head hides them too.
     local cthun = Shows("head") and Unlocked(EVENTS.curse.from)
-    local showBovine = not cthun and bovine.loaded and Unlocked("secret") and not db.hidden.head
+    local showBovine = not cthun and bovine.loaded and Shows("bovine") and not db.hidden.head
     bovine:SetShown(showBovine)
     local npc = cthun and EVENTS.curse.cthun.npc or nil
     if head.npc ~= npc then

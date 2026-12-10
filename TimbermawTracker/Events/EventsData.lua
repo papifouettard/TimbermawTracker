@@ -61,9 +61,11 @@ local EVENTS = {
     -- aura, each shield missed takes `boss.loss` (Shield Wall still blocks it), each sword hit
     -- gives `boss.gain`. Cursed raid: one raider in `raid.odds` is a silithid (`raid.npc`, Vekniss
     -- Soldier, the assistant's unverified pick) whose strikes take `raid.steal` each, never given
-    -- back (the user's rule); killed, it is worth a raider.
-    -- C'Thun (same date): from tier 7 his portrait (`npc`, `zoom`; unverified, dev command
-    -- `cthun <npc> <zoom>`) takes the Hell Bovine's place before the virtual kills line, `unlock`
+    -- back (the user's rule); killed, it is worth a raider and plays its own death, `raid.death`
+    -- (sound kit 718, mSilithidWaspDeathA, the Vekniss Soldier's on Wowhead Forever), whatever
+    -- the catch sound is (the Hell Bovine's covered it, the user's report of 2026-12-07).
+    -- C'Thun (same date): from tier 7 his portrait (`npc`, `zoom`: 0 shows the whole model, the
+    -- user found 1 too close on 2026-12-07; dev command `cthun <npc> <zoom>`) takes the Hell Bovine's place before the virtual kills line, `unlock`
     -- plays when the tier is reached, and every `every`th furbolg killed (catches, the companion's
     -- too, and raiders; not giant hits nor silithids) plays one of `wounds` instead of the usual
     -- sound. `kills` counts them, session only. `aura` and `fog`: the red of the cursed look.
@@ -72,10 +74,10 @@ local EVENTS = {
         odds = { boss = 3, chain = 4, raid = 5 },
         chain = { loss = 0.01, gain = 0.005 },
         boss = { loss = 0.02, gain = 0.005 },
-        raid = { odds = 4, steal = 0.01, npc = 15229 },
+        raid = { odds = 4, steal = 0.01, npc = 15229, death = 718 },
         aura = { 1, 0.1, 0.05 },
         fog = { r = 0.85, g = 0.05, b = 0.05, near = 0, far = 20 },
-        cthun = { npc = 15727, zoom = 1, every = 20, kills = 0, wounds = {} }, -- files set below
+        cthun = { npc = 15727, zoom = 0, every = 20, kills = 0, wounds = {} }, -- files set below
     },
     -- A boss (user: NPC 247207) faces the player for `time` seconds (user: 20) in the middle of the
     -- screen, `size` pixels. A shield shows on its left every 1 to 2 seconds for 1 second (user): a

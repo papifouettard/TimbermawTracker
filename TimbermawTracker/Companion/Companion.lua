@@ -4,7 +4,7 @@ local ADDON_NAME, ns = ...
 local RUN, ANIM, COMPANION, PAW, SHOP = ns.RUN, ns.ANIM, ns.COMPANION, ns.PAW, ns.SHOP
 local QUESTS, SECRET, db, Unlocked, frame = ns.QUESTS, ns.SECRET, ns.db, ns.Unlocked, ns.frame
 local AddFade, decor, ApplyPose, NewModel = ns.AddFade, ns.decor, ns.ApplyPose, ns.NewModel
-local Pose, SetGoldFog = ns.Pose, ns.SetGoldFog
+local Pose, SetGoldFog, Shows = ns.Pose, ns.SetGoldFog, ns.Shows
 
 -- Companion sitting on the top left edge (reward), golden statuette right of the dial (reward).
 -- The companion is not tied to the window (user, 2026-12-03): a child of UIParent, with its own
@@ -301,7 +301,7 @@ companion:SetScript("OnMouseUp", function(self, button)
     if button ~= "LeftButton" or self.dragged or QUESTS.Accept() then
         return
     end
-    if self.talking or not Unlocked("secret") then
+    if self.talking or not Shows("bovine") then
         return
     end
     if PlaySoundFile(SECRET.dir .. COMPANION.talk.file, "SFX") then

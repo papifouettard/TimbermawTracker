@@ -7,6 +7,12 @@ window gets more ornate with each standing of the faction shown.
 When the user asks for something about Timbermaw or "Grumegueules" without naming an addon,
 it is here.
 
+RAID BOSSES (fights set off by a shop tier; not the shop item "World Boss", nor the golden `raid`
+event): their rules, open questions, checklist and one sheet per boss are in
+`docs/raid-bosses.md` at the repository root. Before any work on a raid boss, read it and tell
+the user what is still missing, as its
+"For the assistant" section says (the user's request, 2026-12-10).
+
 ## Status
 - Version 2.18.0 (2026-12-10, released at the user's request, "push sur main", with no in-game
   test; they plan a full test soon), branch `refactor/split-files`: the split into files, plus

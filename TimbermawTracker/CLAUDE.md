@@ -999,7 +999,7 @@ the user what is still missing, as its
   (shows a standing's style and flashes), `furbolg [golden|swarm|goldswarm|giant]` (a run, a swarm or a giant now, even before it is unlocked), `idle walk|float|swim|emote|sleep|flag` (that
   companion scene now, once the companion shows, even before the scenes are unlocked), `fog <near> <far>`
   (golden run with that gold fog), `flag <x> <y> <delay>` (places and times the flag, plays the scene, session only),
-  `shop reset` (refunds the shop), `shop set <key> <level>` (an item's level for free), `wander` (the companion walks to a new spot now), `event chain|raid|bonus|boss [cursed]`
+  `shop reset` (refunds the shop), `shop set <key> <level>` (an item's level for free), `bank <n>` (sets the shop balance by moving `db.spent`, keeping the levels bought; a balance above the lifetime total raises it first, as `vkills` does), `wander` (the companion walks to a new spot now), `event chain|raid|bonus|boss [cursed]`
   (that golden event now, cursed by C'Thun with `cursed`), `cthun <npc> <zoom>` (C'Thun's portrait for the session), `bosssound attack|blow|wound|come|block|bleed|miss <id>` (boss fight sound, session only), `rush [speed]`
   (the companion rushes at furbolgs from now on, session only, at that speed), `fur <npc>|off`
   (the companion as that NPC for the session, to pick the shop's furs), `anim <id>` (plays that

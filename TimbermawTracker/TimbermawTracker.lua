@@ -242,6 +242,18 @@ SlashCmdList[SLASH_KEY] = function(input)
         db.spent, db.shop = 0, {}
         Print("shop reset: nothing bought, " .. FormatKills(SHOP.Balance()) .. " to spend.")
         Refresh()
+    elseif DEV_MODE and cmd == "bank" and tonumber(arg) and tonumber(arg) >= 0 then
+        -- Sets the bank balance by moving db.spent, keeping the levels bought. A balance above the
+        -- lifetime total raises it first, crossing the milestones as the vkills command does.
+        local target = math.floor(tonumber(arg))
+        if target > db.virtualKills then
+            ns.AddVirtualKills(target - db.virtualKills, true)
+            db.virtualKills = target -- exact, whatever the float sum gave
+        end
+        db.spent = db.virtualKills - target
+        Print("bank set to " .. FormatKills(SHOP.Balance()) .. " (virtual kills "
+            .. FormatKills(db.virtualKills) .. ").")
+        Refresh()
     elseif DEV_MODE and cmd == "shop" and arg:match("^set ") then
         -- shop set <key> <level>: sets an item's level for free, ignoring milestones and prices.
         local key, level = arg:match("^set%s+(%S+)%s+(%d+)$")
@@ -440,7 +452,7 @@ SlashCmdList[SLASH_KEY] = function(input)
         Print("virtual kills set to " .. FormatKills(db.virtualKills) .. ".")
         Refresh()
     else
-        -- The dev commands (preview, furbolg, idle, fog, vkills, shop reset, event...) are left out on purpose: the user wants
+        -- The dev commands (preview, furbolg, idle, fog, vkills, bank, shop reset, event...) are left out on purpose: the user wants
         -- only the player commands listed, even on the development machine.
         Print(SLASH .. " - show or hide the window")
         Print(SLASH .. " options - theme, furbolgs and which rewards show")

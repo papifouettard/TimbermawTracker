@@ -14,6 +14,10 @@ the user what is still missing, as its
 "For the assistant" section says (the user's request, 2026-12-10).
 
 ## Status
+- Version 2.18.1 (2026-12-10, released at the user's request, "commit met en prod", with no
+  in-game test of the command), branch `feat/dev-bank`: dev command `bank <n>` sets the shop
+  balance by moving `db.spent` (the user's case: after `vkills` lowered the lifetime total below
+  what was spent, the balance stayed at 0 while gains raised the total). Nothing players see.
 - Version 2.18.0 (2026-12-10, released at the user's request, "push sur main", with no in-game
   test; they plan a full test soon), branch `refactor/split-files`: the split into files, plus
   the ported work of `feat/shop-tiers-5-7` (shop items of tiers 5 to 7),

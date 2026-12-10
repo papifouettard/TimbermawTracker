@@ -9,6 +9,7 @@ local charDb, countedDeaths, FormatKills = ns.charDb, ns.countedDeaths, ns.Forma
 local Print, REWARD_AT, Unlocked, options = ns.Print, ns.REWARD_AT, ns.Unlocked, ns.options
 local RewardText, StandingName, diplomat = ns.RewardText, ns.StandingName, ns.diplomat
 local killCap, frame, Pose, ShowModel = ns.killCap, ns.frame, ns.Pose, ns.ShowModel
+local SetGoldFog = ns.SetGoldFog
 local GOLD_FOG, companion, PlaceCompanion = ns.GOLD_FOG, ns.companion, ns.PlaceCompanion
 local head, StopIdle, After, IDLE_SCENES = ns.head, ns.StopIdle, ns.After, ns.IDLE_SCENES
 local StartIdle, Cheer, Flash, Refresh = ns.StartIdle, ns.Cheer, ns.Flash, ns.Refresh
@@ -130,16 +131,33 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     -- every OnUpdate (all on the window or the companion) pauses. Suspected cause, unconfirmed:
     -- players froze on loading screens, the game window flickering (2026-12-05). frame.loading,
     -- not a local: Refresh (UI/Window.lua) reads it too.
+    -- Every model is also emptied (ClearModel), so the game holds none of their resources while it
+    -- rebuilds its rendering. Why: on 2026-12-06 the user's game (DX12) failed to create render
+    -- targets on a loading screen and looped on restarting its graphics device; whether the
+    -- addon's models take part in it is unproven. At the end, the models still shown (in the
+    -- window: runners, head, statuette...) get their creature, pose and gold fog again.
     if event == "LOADING_SCREEN_ENABLED" then
         frame.loading = true
         frame:Hide()
         ShowModel(companion, false)
+        for _, model in ipairs(frame.models) do
+            pcall(model.ClearModel, model)
+        end
         return
     end
     if event == "LOADING_SCREEN_DISABLED" then
         frame.loading = nil
         if not ns.loaded then
             return
+        end
+        for _, model in ipairs(frame.models) do
+            if model:IsShown() then
+                model:Hide()
+                ShowModel(model, true) -- sets its creature again, retrying until it is loaded
+                if model.golden then
+                    SetGoldFog(model, true)
+                end
+            end
         end
         frame:SetShown(db.shown)
         Refresh() -- shows the companion again, its creature set anew

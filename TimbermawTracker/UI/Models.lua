@@ -23,8 +23,13 @@ local function ApplyPose(model)
     end
 end
 
+-- Every 3D model of the addon, so loading screens can empty them all (see the loading screen
+-- events in TimbermawTracker.lua).
+frame.models = {}
+
 local function NewModel(parent, size)
     local model = CreateFrame("PlayerModel", nil, parent)
+    frame.models[#frame.models + 1] = model
     model:SetSize(size, size)
     if model:HasScript("OnModelLoaded") then
         model:SetScript("OnModelLoaded", function(self)
@@ -158,6 +163,7 @@ end
 -- Golden look of a runner: gold body, sparkles in front, a glow behind; `cursed` (a cursed
 -- chain's runner): the sparkles and the glow are red, the body stays gold.
 local function SetGoldenRunner(model, golden, cursed)
+    model.golden = golden -- read again when a loading screen reloads the model
     SetGoldFog(model, golden)
     for _, texture in ipairs(model.goldTextures) do
         texture:SetVertexColor(unpack(cursed and EVENTS.curse.aura or texture.gold))

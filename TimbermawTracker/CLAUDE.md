@@ -376,6 +376,15 @@ it is here.
   not; the client stayed alive (Alt+F4 saved the variables cleanly) and logged no Lua error. The
   addon's always-shown, always-animated 3D models are the suspect, not proven. Timers
   (`C_Timer`) still run meanwhile: a pop due then shows its runner frozen until the window is back.
+  From `fix/release-models-on-loading` (2026-12-06, uncommitted until ported onto the split files
+  on 2026-12-10, untested in game): the loading screen also
+  empties every model (`frame.models`, filled by `NewModel`; `ClearModel` in pcall); at its end
+  each model still shown gets its creature again through `ShowModel` and its gold fog
+  (`model.golden`, set by `SetGoldenRunner`). Why: the user's freeze of 2026-12-06 was logged in
+  `Logs\gx.log`: on a loading screen the DX12 client failed to create render targets
+  ("AllocDescriptors Failed", "RTV view create failed") with VRAM at 46%, then looped on
+  restarting its graphics device (80 times in 70 s). Up to about 130 runner models stay alive
+  after a dense swarm (pooled, never freed). The addon's part is unproven; DX11 is tested apart.
 - `ApplyStyle(style)` runs only when the style changes (backdrop, colors, ornaments, glow).
 - Decorations live on the `decor` child frame, above the border: the standing dial (plaque
   centered on the top edge, standing name and progress bar; it takes the mouse and a left drag

@@ -8,6 +8,11 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
+- Version 2.18.0 (2026-12-10, released at the user's request, "push sur main", with no in-game
+  test; they plan a full test soon), branch `refactor/split-files`: the split into files, plus
+  the ported work of `feat/shop-tiers-5-7` (shop items of tiers 5 to 7),
+  `fix/cthun-portrait-sound` (Hell Bovine toggle, option dropdowns, C'Thun fixes),
+  `fix/release-models-on-loading` and `fix/caught-runner-cleanup`, all described below.
 - Branch `refactor/split-files` (2026-12-10, level minor since the branches below were ported onto it, untested in game): the single
   `TimbermawTracker.lua` is split into 25 files (see "Structure"), because the golden events
   block had reached about 184 of Lua's 200 local variables. No change players see. The code was

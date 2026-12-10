@@ -229,11 +229,16 @@ local SWARM = {
     size = { 55, 65 },
     time = 10,
     -- Level 3: x1.30 and no time of its own (user, 2026-12-06; x1.35 and 3 s more until 2.10.0).
-    frenzy = { factors = { 1.2, 1.25, 1.3 }, extra = { [0] = 0, 3, 6, 6 } },
+    -- Level 4 (tier 7, the user's, 2026-12-08): x1.30 still, swarms 3 s longer.
+    frenzy = { factors = { 1.2, 1.25, 1.3, 1.3 }, extra = { [0] = 0, 3, 6, 6, 9 } },
     dense = 2,          -- Dense Swarm (10q tier, 10Q): that many times SWARM.size furbolgs
     runTime = { 1, 3 },
     goldenOdds = 10,
     allGoldenOdds = 6,
+    -- Swarmageddon (tier 7, the user's, 2026-12-08): all-golden swarms come `odds` times as rarely
+    -- (the giant keeps its own odds) and each of their furbolgs caught is worth `share` of the
+    -- balance INSTEAD of its value, with no multiplier, as a cursed chain's runner.
+    aggedon = { odds = 2, share = 0.01 },
 }
 -- Giant furbolg (reward at 1000, the user's design): as often as an all-golden swarm (one pop in
 -- SWARM.odds * SWARM.allGoldenOdds), a furbolg the size of the window rises out of a shadow in front
@@ -249,8 +254,9 @@ local GIANT = {
     maxHit = 10,
     -- Giant Crush (1B tier, user's): the giant stays `time` seconds longer and the Nth hit is worth
     -- N x factor^N, with no cap (the user's "x1.15 per click on top of the growing hit", then 1.1
-    -- after their test, 2026-12-06).
-    crush = { time = 5, factor = 1.1 },
+    -- after their test, 2026-12-06). `factors[level]`: level 2 (tier 6, the user's, 2026-12-08) x1.15.
+    crush = { time = 5, factors = { 1.1, 1.15 } },
+    burst = 5,                              -- Giant Burst (tier 7): seconds more, on top of Crush's
     hitTime = 0.5,                          -- seconds of a hit animation
     shadeIn = 2, shadeOut = 1.6,            -- seconds of the shadow effect when it comes and goes
     shade = { 0.22, 0.05, 0.32 },           -- fog and smoke color
@@ -285,7 +291,8 @@ local PARTICLES = 12
 -- looks: the cosmetic in use per `look` (an item key), but for themes, which use `theme`.
 -- faction: the FACTIONS key shown; killCaps: per faction, the kill cap seen or assumed (killCap).
 -- mana, manaTime, spells: the spells' mana, the seconds toward its next point, and the spells in
--- effect (frenzy: seconds left; totem: { x, y, left }; focus: true), see SPELLS.
+-- effect (frenzy: seconds left; totem: { x, y, left }, the player's own; elder: a list of
+-- { x, y, left }, those Call of the Elder planted; focus: true), see SPELLS.
 -- quests: active (the quest log: { key, progress, goal (earn only), seen (all only) }), items
 -- (count owned by QUESTS.items key), wait (seconds of play before the next offer), offered (the
 -- companion has a quest to give), see QUESTS.

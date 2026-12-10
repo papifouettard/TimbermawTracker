@@ -13,7 +13,7 @@ local StartRun = ns.StartRun
 local function StartSwarm(golden)
     local this = {
         pending = math.random(SWARM.size[1], SWARM.size[2]) * SHOP.Value("dense"),
-        golden = golden or math.random(SWARM.allGoldenOdds) == 1,
+        golden = golden or math.random(SWARM.allGoldenOdds * (SHOP.Value("aggedon") > 0 and SWARM.aggedon.odds or 1)) == 1,
         caught = 0,
     }
     runners.swarm = this
@@ -34,6 +34,8 @@ local function StartSwarm(golden)
             local run = StartRun(SWARM.runTime, SWARM.goldenOdds, this.golden, true)
             if run then
                 run.swarm = this
+                -- Swarmageddon: a golden swarm's catches are worth a share of the balance instead.
+                run.share = this.golden and SHOP.Value("aggedon") > 0 and SWARM.aggedon.share or nil
             end
         end)
     end

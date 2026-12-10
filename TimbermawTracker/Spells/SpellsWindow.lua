@@ -39,42 +39,56 @@ do
     bar.next = window:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     bar.next:SetPoint("TOP", bar, "BOTTOM", 0, -4)
 
-    -- The Totem of Greed where it was planted: its icon over a pulsing golden glow, the time left
-    -- under it. A child of the window (hidden with it, like the furbolgs), placed on the screen. It
-    -- takes no clicks, so furbolgs running over it can still be caught.
+    -- Each Totem of Greed where it was planted: its icon over a pulsing golden glow, the time left
+    -- under it. Children of the window (hidden with it, like the furbolgs), placed on the screen,
+    -- one frame per totem standing (SPELLS.Totems), made when first needed. They take no clicks, so
+    -- furbolgs running over them can still be caught.
     local size = SPELLS.totem.size
-    local totem = CreateFrame("Frame", nil, frame)
-    totem:SetSize(size, size)
-    totem:SetFrameLevel(decor:GetFrameLevel() + 3)
-    totem:Hide()
-    totem.glow = totem:CreateTexture(nil, "BACKGROUND")
-    totem.glow:SetTexture(TEXTURES.sparkle)
-    totem.glow:SetBlendMode("ADD")
-    totem.glow:SetVertexColor(1, 0.8, 0.2)
-    totem.glow:SetSize(size * 2.5, size * 2.5)
-    totem.glow:SetPoint("CENTER")
-    totem.glow.anim = totem.glow:CreateAnimationGroup()
-    AddFade(totem.glow.anim, 0.3, 0.9, 1, 1)
-    totem.glow.anim:SetLooping("BOUNCE")
-    totem.icon = totem:CreateTexture(nil, "ARTWORK")
-    totem.icon:SetAllPoints()
-    totem.icon:SetTexture(SPELLS.list.totem.icon)
-    totem.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    totem.left = totem:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    totem.left:SetPoint("TOP", totem, "BOTTOM", 0, -2)
+    local totems = {}
+
+    local function TotemFrame(i)
+        if totems[i] then
+            return totems[i]
+        end
+        local totem = CreateFrame("Frame", nil, frame)
+        totem:SetSize(size, size)
+        totem:SetFrameLevel(decor:GetFrameLevel() + 3)
+        totem:Hide()
+        totem.glow = totem:CreateTexture(nil, "BACKGROUND")
+        totem.glow:SetTexture(TEXTURES.sparkle)
+        totem.glow:SetBlendMode("ADD")
+        totem.glow:SetVertexColor(1, 0.8, 0.2)
+        totem.glow:SetSize(size * 2.5, size * 2.5)
+        totem.glow:SetPoint("CENTER")
+        totem.glow.anim = totem.glow:CreateAnimationGroup()
+        AddFade(totem.glow.anim, 0.3, 0.9, 1, 1)
+        totem.glow.anim:SetLooping("BOUNCE")
+        totem.icon = totem:CreateTexture(nil, "ARTWORK")
+        totem.icon:SetAllPoints()
+        totem.icon:SetTexture(SPELLS.list.totem.icon)
+        totem.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        totem.left = totem:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        totem.left:SetPoint("TOP", totem, "BOTTOM", 0, -2)
+        totems[i] = totem
+        return totem
+    end
 
     local function SyncTotem()
-        local planted = db.spells.totem
-        totem:SetShown(planted ~= nil)
-        if not planted then
-            totem.glow.anim:Stop()
-            return
-        end
-        totem:ClearAllPoints()
-        totem:SetPoint("CENTER", UIParent, "BOTTOMLEFT", planted.x, planted.y)
-        totem.left:SetText(Clock(planted.left))
-        if not totem.glow.anim:IsPlaying() then
-            totem.glow.anim:Play()
+        local planted = SPELLS.Totems()
+        for i = 1, math.max(#planted, #totems) do
+            local spot = planted[i]
+            local totem = spot and TotemFrame(i) or totems[i]
+            totem:SetShown(spot ~= nil)
+            if not spot then
+                totem.glow.anim:Stop()
+            else
+                totem:ClearAllPoints()
+                totem:SetPoint("CENTER", UIParent, "BOTTOMLEFT", spot.x, spot.y)
+                totem.left:SetText(Clock(spot.left))
+                if not totem.glow.anim:IsPlaying() then
+                    totem.glow.anim:Play()
+                end
+            end
         end
     end
 
@@ -119,14 +133,47 @@ do
         elseif key == "totem" and state.totem then
             local ready = db.mana >= spell.cost
             return "|cff1eff00Planted: " .. Clock(state.totem.left) .. " left.|r"
-                .. (ready and " Casting it again moves it." or ""), ready, true
+                .. (ready and (state.elder and " Casting it again moves it, not the Elder's."
+                    or " Casting it again moves it.") or ""), ready, true
         elseif db.mana < spell.cost then
             return "|cffff2020Not enough mana.|r", false
         end
         return state.focus and "|cff1eff00Ready, and it cannot fail.|r" or "|cff1eff00Ready.|r", true
     end
 
-    -- Casts a spell if it can be cast now: its mana is spent, then it fizzles SPELLS.fail of the
+    -- Decursive (shop): a cursed event gives SPELLS.decursive.mana, up to the bar's top.
+    function SPELLS.Decurse()
+        if SHOP.Value("decursive") == 0 or not Unlocked("powers") then
+            return
+        end
+        db.mana = math.min(db.mana + SPELLS.decursive.mana, SPELLS.Max())
+        Print("Decursive: +" .. SPELLS.decursive.mana .. " mana.")
+        SPELLS.Sync()
+    end
+
+    -- Call of the Elder (shop), on an Ancestral Call: half its mana back SPELLS.elder.refundOdds of
+    -- the time (fizzled or not); once it did not fizzle, one more Totem of Greed at a random spot on
+    -- the screen SPELLS.elder.totem of the time (db.spells.elder), whatever totems already stand:
+    -- it never moves one (the user's rule, 2026-12-08).
+    local function Elder(spell, fizzled)
+        local set = SPELLS.elder
+        if math.random() < set.refundOdds then
+            local back = math.floor(spell.cost * set.refund)
+            db.mana = math.min(db.mana + back, SPELLS.Max())
+            Print("Call of the Elder: " .. back .. " mana back.")
+        end
+        if not fizzled and math.random() < set.totem then
+            local margin = SPELLS.totem.size
+            db.spells.elder = db.spells.elder or {}
+            tinsert(db.spells.elder, { x = margin + math.random() * (UIParent:GetWidth() - 2 * margin),
+                                       y = margin + math.random() * (UIParent:GetHeight() - 2 * margin),
+                                       left = SPELLS.totem.time })
+            UIErrorsFrame:AddMessage("Call of the Elder: a Totem of Greed rises!", 0.4, 0.7, 1)
+            Print("Call of the Elder planted a Totem of Greed.")
+        end
+    end
+
+    -- Casts a spell if it can be cast now: its mana is spent, then it fizzles SPELLS.Fail() of the
     -- time unless Inner Focus is in effect (used up either way). choice: the EVENTS key Ancestral
     -- Call starts (the raid only while the companion shows), or where Totem of Greed goes ({ x, y },
     -- from the screen's bottom left corner).
@@ -140,7 +187,11 @@ do
         db.mana = db.mana - spell.cost
         local sure = db.spells.focus
         db.spells.focus = nil
-        if not sure and math.random() < SPELLS.fail then
+        local fizzled = not sure and math.random() < SPELLS.Fail()
+        if key == "call" and SHOP.Value("elder") > 0 then
+            Elder(spell, fizzled)
+        end
+        if fizzled then
             UIErrorsFrame:AddMessage(spell.name .. " fizzled!", 1, 0.25, 0.2)
             Print(spell.name .. " fizzled: " .. spell.cost .. " mana lost.")
             SPELLS.Sync()
@@ -194,7 +245,7 @@ do
         row:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(spell.name)
-            GameTooltip:AddLine(spell.cost .. " mana, " .. SPELLS.fail * 100 .. "% chance to fizzle", 0.25, 0.63, 1)
+            GameTooltip:AddLine(spell.cost .. " mana, " .. SPELLS.Fail() * 100 .. "% chance to fizzle", 0.25, 0.63, 1)
             GameTooltip:AddLine(spell.text, 1, 1, 1, true)
             GameTooltip:Show()
         end)
@@ -237,9 +288,11 @@ do
     end
 
     local function SyncWindow()
+        local max = SPELLS.Max()
+        bar:SetMinMaxValues(0, max)
         bar:SetValue(db.mana)
-        bar.text:SetText("Mana: " .. db.mana .. " / " .. SPELLS.max)
-        bar.next:SetText(db.mana >= SPELLS.max and "Full."
+        bar.text:SetText("Mana: " .. db.mana .. " / " .. max)
+        bar.next:SetText(db.mana >= max and "Full."
             or ("+1 every " .. SPELLS.Minutes(SPELLS.Regen()) .. " while you play, next in "
                 .. Clock(math.max(SPELLS.Regen() - db.manaTime, 0)) .. "."))
         for _, row in ipairs(rows) do
@@ -313,15 +366,16 @@ do
         if not ns.loaded or not Unlocked("powers") then
             return
         end
-        if db.mana < SPELLS.max then
+        local max = SPELLS.Max()
+        if db.mana < max then
             db.manaTime = db.manaTime + elapsed
             local regen = SPELLS.Regen()
-            while db.manaTime >= regen and db.mana < SPELLS.max do
+            while db.manaTime >= regen and db.mana < max do
                 db.mana, db.manaTime = db.mana + 1, db.manaTime - regen
             end
         end
-        if db.mana >= SPELLS.max then
-            db.mana, db.manaTime = SPELLS.max, 0
+        if db.mana >= max then
+            db.mana, db.manaTime = max, 0
         end
         local state = db.spells
         if state.frenzy then
@@ -337,6 +391,17 @@ do
                 state.totem = nil
                 Print(SPELLS.list.totem.name .. " is gone.")
             end
+        end
+        for i = #(state.elder or {}), 1, -1 do
+            local planted = state.elder[i]
+            planted.left = planted.left - elapsed
+            if planted.left <= 0 then
+                table.remove(state.elder, i)
+                Print("A " .. SPELLS.list.totem.name .. " of the Elder is gone.")
+            end
+        end
+        if state.elder and #state.elder == 0 then
+            state.elder = nil
         end
         SPELLS.Sync()
     end)

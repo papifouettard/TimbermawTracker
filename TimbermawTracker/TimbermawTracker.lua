@@ -247,7 +247,7 @@ SlashCmdList[SLASH_KEY] = function(input)
         local key, level = arg:match("^set%s+(%S+)%s+(%d+)$")
         local item = key and SHOP.items[key]
         if not item then
-            Print("usage: shop set <item key> <level>; keys: bait eye gold heavy thicc frenzy dense combo stack mega ultra giga giant giantcrush megaboss worldboss wall ready crush aq20 aq40 love tithe lucky fed associate best greeeed innervate")
+            Print("usage: shop set <item key> <level>; keys: bait eye gold heavy thicc frenzy dense aggedon combo stack mega ultra giga ultimate giant giantcrush giantburst megaboss worldboss wall ready crush t25 aq20 aq40 beefy love tithe lucky fed associate best greeeed innervate shamelem elder decursive scribble questie")
         else
             db.shop[key] = math.min(tonumber(level), #item.prices)
             Print(item.name .. " set to level " .. db.shop[key] .. ": " .. item.Describe(SHOP.Value(key)) .. ".")
@@ -290,7 +290,7 @@ SlashCmdList[SLASH_KEY] = function(input)
         end
     elseif DEV_MODE and cmd == "mana" and tonumber(arg) then
         -- Sets the spells' mana, to test them.
-        db.mana, db.manaTime = math.max(0, math.min(math.floor(tonumber(arg)), SPELLS.max)), 0
+        db.mana, db.manaTime = math.max(0, math.min(math.floor(tonumber(arg)), SPELLS.Max())), 0
         Print("mana set to " .. db.mana .. ".")
         Refresh()
     elseif cmd == "pop" and (arg == "" or arg == "on" or arg == "off") then

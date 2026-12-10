@@ -67,8 +67,13 @@ end
 -- One blow on a foe: a wound, or death on the last one; a dead foe is worth EVENTS.raid.worth
 -- (x2 with Raid Ready, x2 again with Crushing Blow, and x3 more, x10 with AQ40, one time in `crush.odds`), and what it stole
 -- (foe.stolen, taken off db.spent) comes back as it was taken, with no multiplier again.
+-- T2.5 (shop): every blow kills at once EVENTS.raid.t25.oneShot of the time. Beefy Raiders
+-- (shop): a raider killed drops a quest item EVENTS.raid.beefy.drop of the time.
 local function Damage(foe)
     foe.hp = foe.hp - 1
+    if SHOP.Value("t25") > 0 and math.random() < set.t25.oneShot then
+        foe.hp = 0
+    end
     if foe.hp > 0 then
         Act(foe, set.anims.wound, 0.4)
         return
@@ -97,6 +102,9 @@ local function Damage(foe)
         foe.x + RUN.size / 2, foe.y + RUN.size - 12, lucky and GOLD or GREEN)
     AddVirtualKills(amount)
     QUESTS.Note("raider")
+    if SHOP.Value("beefy") > 0 and math.random() < set.beefy.drop then
+        QUESTS.Drop(set.beefy.odds, "a raider")
+    end
     C_Timer.After(1, function()
         if foe.state == "dead" then
             foe.state = nil
@@ -106,7 +114,7 @@ local function Damage(foe)
 end
 
 -- A click on a foe; with Crushing Blow it also hits every other living foe whose center is
--- within `crush.radius` of the cursor.
+-- within `crush.radius` of the cursor (x `t25.radius` with T2.5).
 local function HitFoe(foe, button)
     if button ~= "LeftButton" or not Alive(foe) then
         return
@@ -115,9 +123,10 @@ local function HitFoe(foe, button)
         local x, y = GetCursorPosition()
         local scale = UIParent:GetEffectiveScale()
         x, y = x / scale, y / scale
+        local radius = set.crush.radius * (SHOP.Value("t25") > 0 and set.t25.radius or 1)
         for _, other in ipairs(raid.foes) do
             if other ~= foe and Alive(other) and (other.x + RUN.size / 2 - x) ^ 2
-                + (other.y + RUN.size / 2 - y) ^ 2 <= set.crush.radius ^ 2 then
+                + (other.y + RUN.size / 2 - y) ^ 2 <= radius ^ 2 then
                 Damage(other)
             end
         end
@@ -163,7 +172,8 @@ local function Spawn()
     foe.x = math.min(math.max(cx + math.cos(angle) * length - RUN.size / 2, 0), UIParent:GetWidth() - RUN.size)
     foe.y = math.min(math.max(cy + math.sin(angle) * length - RUN.size / 2, 0), UIParent:GetHeight() - RUN.size)
     foe.slot, foe.outer = outer and math.random(set.max) or free[math.random(#free)], outer
-    foe.state, foe.hp, foe.pose, foe.busyUntil, foe.stolen = "come", set.hits, nil, 0, 0
+    foe.state, foe.pose, foe.busyUntil, foe.stolen = "come", nil, 0, 0
+    foe.hp = set.hits + (SHOP.Value("beefy") > 0 and set.beefy.hits or 0)
     -- Cursed raid: one raider in EVENTS.curse.raid.odds is a silithid. A model changing
     -- creature is hidden first, so ShowModel sets the new one.
     local curse = EVENTS.curse.raid

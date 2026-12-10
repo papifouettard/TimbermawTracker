@@ -87,11 +87,15 @@ const PROFILES = {
 // runners per second; a raid kill needs EVENTS.raid.hits clicks, Crushing Blow and each AQ make
 // x1.5 / x1.3 / x1.3 kills per second, at most
 // raidCap kills per second without AQ20 (its ring is full); a run caught takes 1.5 s; a silithid
-// of a cursed raid strikes silithidStrikes times before it dies or flees.
+// of a cursed raid strikes silithidStrikes times before it dies or flees. T2.5's wider cleave makes
+// x t25Kills kills per second (its one-shots are counted apart, from the Lua's odds). Quests: the
+// player is held back by the offers, so Questie Installed raises qph as the delay shrinks, and
+// Scribble's larger log raises it by scribbleQph (fewer offers lost while the log is full).
 const ASSUME = { rushSingle: [0.4, 0.6, 0.8], rushSwarm: 0.3, crushKills: 1.5, aqKills: 1.3, raidCap: 1.5, caughtTime: 1.5,
-                 silithidStrikes: 2 };
-// "curse": the shares of the balance a cursed chain or boss gives (EVENTS.curse).
-const SOURCES = ["single", "golden", "swarm", "giant", "chain", "tithe", "bonus", "boss", "raid", "curse"];
+                 silithidStrikes: 2, t25Kills: 1.3, scribbleQph: 1.15 };
+// "curse": the shares of the balance a cursed chain or boss gives (EVENTS.curse); "aggedon": a
+// golden swarm's catches with Swarmageddon (SWARM.aggedon).
+const SOURCES = ["single", "golden", "swarm", "giant", "chain", "tithe", "bonus", "boss", "raid", "curse", "aggedon"];
 
 // ---------------------------------------------------------------------------------------------
 // Lua reader: tokenizes the file and evaluates the table constructors of top-level tables
@@ -319,13 +323,19 @@ function readGame(src, toc) {
   const totemSpell = list("SPELLS.list").find(s => s.key === "totem");
 
   const range = path => { const r = list(path); return [r[0], r[1]]; };
+  // Optional tables, absent from a Lua before them (a base run of main): null then.
+  const opt = (path, f) => L.get(path) == null ? null : f();
   const C = {
     runDelay: range("RUN.delay"), runTime: range("RUN.time"),
     comboFrom: need("SHOP.combo.from"),
     swarm: { odds: need("SWARM.odds"), size: range("SWARM.size"), time: need("SWARM.time"),
              factors: list("SWARM.frenzy.factors"), extra: need("SWARM.frenzy.extra"),
-             runTime: range("SWARM.runTime"), goldenOdds: need("SWARM.goldenOdds"), allGoldenOdds: need("SWARM.allGoldenOdds") },
-    giant: { odds: need("GIANT.odds"), time: need("GIANT.time"), crushTime: need("GIANT.crush.time"), crushFactor: need("GIANT.crush.factor") },
+             runTime: range("SWARM.runTime"), goldenOdds: need("SWARM.goldenOdds"), allGoldenOdds: need("SWARM.allGoldenOdds"),
+             aggedon: opt("SWARM.aggedon", () => ({ odds: need("SWARM.aggedon.odds"), share: need("SWARM.aggedon.share") })) },
+    // crushFactors[level - 1]: Giant Crush's factor per click (one level, `factor`, before 2026-12-08).
+    giant: { odds: need("GIANT.odds"), time: need("GIANT.time"), crushTime: need("GIANT.crush.time"),
+             crushFactors: L.get("GIANT.crush.factors") == null ? [need("GIANT.crush.factor")] : list("GIANT.crush.factors"),
+             burst: L.get("GIANT.burst") ?? 0 },
     chain: { count: need("EVENTS.chain.count"), factor: need("EVENTS.chain.factor"), time: range("EVENTS.chain.time"),
              gap: need("EVENTS.chain.gap"), tithe: need("EVENTS.chain.tithe"),
              loveFactor: need("EVENTS.chain.love.factor"), loveExtra: need("EVENTS.chain.love.extra") },
@@ -335,7 +345,10 @@ function readGame(src, toc) {
             crushLucky: need("EVENTS.raid.crush.lucky"), aq20Worth: need("EVENTS.raid.aq20.worth"),
             aq20Steal: need("EVENTS.raid.aq20.steal"), aq20Ramp: need("EVENTS.raid.aq20.ramp"),
             aq40Worth: need("EVENTS.raid.aq40.worth"), aq40Steal: need("EVENTS.raid.aq40.steal"),
-            aq40Time: need("EVENTS.raid.aq40.time"), aq40Lucky: need("EVENTS.raid.aq40.lucky") },
+            aq40Time: need("EVENTS.raid.aq40.time"), aq40Lucky: need("EVENTS.raid.aq40.lucky"),
+            beefy: opt("EVENTS.raid.beefy", () => ({ hits: need("EVENTS.raid.beefy.hits"), drop: need("EVENTS.raid.beefy.drop"),
+                   odds: Object.entries(need("QUESTS.tiers." + need("EVENTS.raid.beefy.odds"))).filter(([k]) => k !== "luaN") })),
+            t25: opt("EVENTS.raid.t25", () => ({ oneShot: need("EVENTS.raid.t25.oneShot") })) },
     tribute: { share: need("EVENTS.tribute.share"), from: need("EVENTS.tribute.from"), odds: need("EVENTS.tribute.odds") },
     // null in a Lua from before the curse (a base run of main).
     curse: L.get("EVENTS.curse") == null ? null : { from: need("EVENTS.curse.from"), odds: need("EVENTS.curse.odds"),
@@ -347,8 +360,10 @@ function readGame(src, toc) {
             loss: need("EVENTS.boss.shield.loss"), swordEvery: range("EVENTS.boss.sword.every"), worth: need("EVENTS.boss.sword.worth") },
     spells: { max: need("SPELLS.max"), regen: need("SPELLS.regen"), innervate: need("SPELLS.innervate"), fail: need("SPELLS.fail"),
               totemCost: totemSpell.cost, totemTime: need("SPELLS.totem.time"), totemFactor: need("SPELLS.totem.factor"),
-              greeeedFactor: need("SPELLS.totem.greeeed.factor") },
-    questDelay: need("QUESTS.delay"),
+              greeeedFactor: need("SPELLS.totem.greeeed.factor"),
+              shamelem: opt("SPELLS.shamelem", () => ({ max: need("SPELLS.shamelem.max"), fail: need("SPELLS.shamelem.fail") })),
+              decursive: opt("SPELLS.decursive", () => ({ max: need("SPELLS.decursive.max"), mana: need("SPELLS.decursive.mana") })) },
+    questDelay: need("QUESTS.delay"), questie: L.get("QUESTS.questie") ?? 0,
   };
   for (const p in PROFILES) if (PROFILES[p].qph > 3600 / C.questDelay) throw new Error("Profile " + p + " does quests faster than QUESTS.delay allows.");
 
@@ -384,9 +399,9 @@ function play(G, P, S, T) {
   const C = G.C, items = G.items;
   const has = k => S.total >= G.unlockAt[k];
   const val = k => items[k].values[S.lvl[k]];
-  const owned = k => S.lvl[k] > 0;
+  const owned = k => S.lvl[k] > 0; // false for an item the Lua does not have (undefined)
   const chain = keys => { let v = val(keys[0]); for (let i = 1; i < keys.length; i++) if (owned(keys[i])) v = val(keys[i]); return v; };
-  const combo = () => Math.pow(val("combo"), Math.min(Math.floor(S.streak / C.comboFrom), chain(["stack", "mega", "ultra", "giga"])));
+  const combo = () => Math.pow(val("combo"), Math.min(Math.floor(S.streak / C.comboFrom), chain(["stack", "mega", "ultra", "giga", "ultimate"])));
   const balance = () => Math.max(S.total - S.spent, 0);
   const heavy = () => chain(["heavy", "thicc"]);
   const rush = () => has("rush") ? chain(["associate", "best"]) : -1;
@@ -397,24 +412,30 @@ function play(G, P, S, T) {
   const lose = amount => { const l = Math.min(amount, balance()); S.spent += l; S.income -= l; };
   const scale = base => base * combo() * val("fed");
   const share = s => Math.floor(balance() * s);
+  // Mana's top and the fizzle odds: Shamelem and Decursive (SPELLS.Max, SPELLS.Fail).
+  const sp = C.spells;
+  const manaMax = () => Math.max(owned("shamelem") ? sp.shamelem.max : sp.max, owned("decursive") ? sp.decursive.max : 0);
+  const fail = () => owned("shamelem") ? sp.shamelem.fail : sp.fail;
+  // A quest item drawn by `odds` ([key, percent] pairs) multiplies every gain.
+  const loot = odds => { let r = rng(S) * 100; for (const [k, o] of odds) { r -= o; if (r < 0) { S.qmult *= 1 + G.questBonus[k]; return; } } };
   const advance = dt => {
     S.t += dt;
     if (has("powers")) { // the player plants a Totem of Greed whenever it is down and mana allows
-      S.mana = Math.min(C.spells.max, S.mana + dt / (owned("innervate") ? C.spells.innervate : C.spells.regen));
+      S.mana = Math.min(manaMax(), S.mana + dt / (owned("innervate") ? sp.innervate : sp.regen));
       S.totemLeft -= dt;
-      if (S.totemLeft <= 0 && S.mana >= C.spells.totemCost) {
-        S.mana -= C.spells.totemCost;
-        if (rng(S) >= C.spells.fail) S.totemLeft = C.spells.totemTime;
+      if (S.totemLeft <= 0 && S.mana >= sp.totemCost) {
+        S.mana -= sp.totemCost;
+        if (rng(S) >= fail()) S.totemLeft = sp.totemTime;
       }
     }
     if (has("quests")) { // a quest done every 1/qph hours, drawn among all, its item by its odds
       S.questClock += dt;
-      const every = 3600 / P.qph;
+      const qph = P.qph * (owned("questie") ? C.questDelay / (C.questDelay - C.questie) : 1)
+                        * (owned("scribble") ? ASSUME.scribbleQph : 1);
+      const every = 3600 / qph;
       while (S.questClock >= every) {
         S.questClock -= every;
-        const odds = G.quests[RI(S, 0, G.quests.length - 1)];
-        let r = rng(S) * 100;
-        for (const [k, o] of odds) { r -= o; if (r < 0) { S.qmult *= 1 + G.questBonus[k]; break; } }
+        loot(G.quests[RI(S, 0, G.quests.length - 1)]);
       }
     }
   };
@@ -424,6 +445,7 @@ function play(G, P, S, T) {
     const kind = ["chain", "bonus", "boss", "raid"][RI(S, 0, 3)]; // the companion always shows
     // C'Thun's curse: from its tier a chain, boss or raid is cursed one time in odds[kind].
     const K = C.curse, cursed = !!K && has(K.from) && kind in K.odds && RI(S, 1, K.odds[kind]) === 1;
+    if (cursed && owned("decursive")) S.mana = Math.min(manaMax(), S.mana + sp.decursive.mana);
     if (T) T.begin(kind);
     if (kind === "chain") {
       const love = owned("love");
@@ -449,7 +471,7 @@ function play(G, P, S, T) {
       for (let t = U(S, ...B.swordEvery); t + 1 <= B.time; t += U(S, ...B.swordEvery)) evs.push([t, "sword"]);
       for (let t = U(S, ...B.shieldEvery); t + B.shieldShow <= B.time; t += U(S, ...B.shieldEvery)) evs.push([t, "shield"]);
       evs.sort((a, b) => a[0] - b[0]);
-      let hits = 0, walled = false;
+      let hits = 0, walled = 0; // Shield Wall: val("wall") blows blocked a fight
       for (const [, e] of evs) {
         if (e === "sword") {
           if (rng(S) < P.sword) {
@@ -458,7 +480,7 @@ function play(G, P, S, T) {
             gain(B.worth * (mega ? B.megaGain : 1) * (world ? Math.pow(B.world, hits - 1) : 1) * greed(), "boss");
           }
         } else if (rng(S) >= P.shield) {
-          if (hits > 0 && !walled && owned("wall")) { walled = true; continue; }
+          if (hits > 0 && walled < val("wall")) { walled++; continue; }
           hits = 0;
           lose(scale(B.loss * (mega ? B.megaLoss : 1)) + (cursed ? share(K.bossLoss) : 0));
         }
@@ -467,10 +489,17 @@ function play(G, P, S, T) {
     } else {
       const R = C.raid, aq20 = owned("aq20"), aq40 = owned("aq40"), crush = owned("crush");
       const time = R.time + (val("ready") > 1 ? R.readyTime : 0) + (aq40 ? R.aq40Time : 0);
-      let rate = P.raid / R.hits * (crush ? ASSUME.crushKills : 1) * (aq20 ? ASSUME.aqKills : 1) * (aq40 ? ASSUME.aqKills : 1);
+      // Clicks a kill takes: Beefy Raiders adds its hits; with T2.5 each blow kills at once
+      // `oneShot` of the time, so a raider of h hits takes (1 - (1 - p)^h) / p blows on average.
+      const beefy = owned("beefy"), t25 = owned("t25");
+      const h = R.hits + (beefy ? R.beefy.hits : 0), p = t25 ? R.t25.oneShot : 0;
+      const blows = p > 0 ? (1 - Math.pow(1 - p, h)) / p : h;
+      let rate = P.raid / blows * (crush ? ASSUME.crushKills : 1) * (t25 ? ASSUME.t25Kills : 1)
+                 * (aq20 ? ASSUME.aqKills : 1) * (aq40 ? ASSUME.aqKills : 1);
       if (!aq20) rate = Math.min(rate, ASSUME.raidCap);
       const kills = Math.floor(rate * time + rng(S));
       for (let i = 1; i <= kills; i++) {
+        if (beefy && rng(S) < R.beefy.drop) loot(R.beefy.odds); // Beefy Raiders: a quest item
         const lucky = crush && RI(S, 1, R.crushOdds) === 1;
         gain(R.worth * val("ready") * (crush ? R.crushFactor : 1) * (lucky ? (aq40 ? R.aq40Lucky : R.crushLucky) : 1)
              * (aq20 ? R.aq20Worth : 1) * (aq40 ? R.aq40Worth : 1) * (aq20 ? Math.pow(R.aq20Ramp, i) : 1) * greed(), "raid");
@@ -488,25 +517,29 @@ function play(G, P, S, T) {
   advance(U(S, ...C.runDelay) * val("bait"));
   const watch = rng(S) < P.attention;
   if (has("giant") && RI(S, 1, C.giant.odds) === 1) {
-    const crush = owned("giantcrush"), time = C.giant.time + (crush ? C.giant.crushTime : 0);
+    const crush = owned("giantcrush"), factor = crush ? C.giant.crushFactors[val("giantcrush") - 1] : 1;
+    const time = C.giant.time + (crush ? C.giant.crushTime : 0) + (owned("giantburst") ? C.giant.burst : 0);
     if (T) T.begin("giant");
     if (watch) {
       const clicks = Math.floor(P.giant * (time - 2) * U(S, 0.85, 1.15));
       for (let i = 1; i <= clicks; i++) {
-        const hit = crush ? Math.round(i * Math.pow(C.giant.crushFactor, i)) : Math.min(i, val("giant"));
+        const hit = crush ? Math.round(i * Math.pow(factor, i)) : Math.min(i, val("giant"));
         gain(hit * greed(), "giant");
       }
     }
     if (T) T.end(S);
     advance(time);
   } else if (has("swarm") && RI(S, 1, C.swarm.odds) === 1) {
-    const W = C.swarm, n = RI(S, ...W.size) * val("dense"), allGold = RI(S, 1, W.allGoldenOdds) === 1;
+    // Swarmageddon: golden swarms W.aggedon.odds times as rare, their catches a share of the balance.
+    const W = C.swarm, aggedon = owned("aggedon") ? W.aggedon : null;
+    const n = RI(S, ...W.size) * val("dense"), allGold = RI(S, 1, W.allGoldenOdds * (aggedon ? aggedon.odds : 1)) === 1;
     const level = val("frenzy"), f = level > 0 ? W.factors[level - 1] : 1;
     const time = W.time + (W.extra[level] || 0), runs = (W.runTime[0] + W.runTime[1]) / 2 * heavy();
     const rate = (watch ? P.swarm * P.swarmAcc : 0) + (rush() >= 0 ? ASSUME.rushSwarm * (1 + rush()) : 0);
     const caught = Math.min(n, Math.floor(rate * (time + runs)));
     if (T) T.begin("swarm");
     for (let i = 1; i <= caught; i++) {
+      if (allGold && aggedon) { credit(share(aggedon.share), "aggedon"); continue; } // no multiplier, not in the row
       let base = allGold || RI(S, 1, W.goldenOdds) === 1 ? val("gold") : 1;
       if (level > 0) base = Math.ceil(base * Math.pow(f, i) - 1e-6);
       gain(base * greed(), "swarm");
@@ -767,7 +800,8 @@ function report(G, A, base, BA, seeds) {
     say([stretchName(G, i)].concat(SOURCES.map(src => pct(A.sources[ALERTS.reference][i][src]))).join(" | "));
   });
   say("");
-  say("== Not modelled: Companion Frenzy, Ancestral Call, Wake the Giant, Call of the Tribe (the player only plants");
+  say("== Not modelled: Companion Frenzy, Ancestral Call (so Call of the Elder adds nothing here), Wake the Giant,");
+  say("   Call of the Tribe (the player only plants");
   say("   Totems of Greed), quest goals (a quest is done every 1/qph hours), the raid's companion slots and AQ40's crowd");
   say("   beyond the kill rate assumptions, the Diplomat bonus (reputation only). Assumptions: PROFILES and ASSUME in this page.");
   return lines.join("\n");

@@ -164,8 +164,9 @@ do
         giant.combo = giant.combo + 1
         local maxHit = SHOP.Value("giant")
         local hit = math.min(giant.combo, maxHit)
-        if SHOP.Value("giantcrush") > 0 then -- Giant Crush: no cap, x factor per click
-            hit = math.floor(giant.combo * GIANT.crush.factor ^ giant.combo + 0.5)
+        local crush = SHOP.Value("giantcrush")
+        if crush > 0 then -- Giant Crush: no cap, x factor per click
+            hit = math.floor(giant.combo * GIANT.crush.factors[crush] ^ giant.combo + 0.5)
         end
         local amount = SHOP.Gain(hit * SPELLS.Greed(x, y))
         -- Through Stand first, so a hit during a hit starts again.
@@ -235,7 +236,8 @@ do
         Pose(model, 0, PickAnim(model, GIANT.anims.come))
         model:EnableMouse(true)
         C_Timer.After(GIANT.shadeIn + 0.5, function() Idle(token, 0) end)
-        C_Timer.After(GIANT.time + (SHOP.Value("giantcrush") > 0 and GIANT.crush.time or 0), function()
+        C_Timer.After(GIANT.time + (SHOP.Value("giantcrush") > 0 and GIANT.crush.time or 0)
+                + (SHOP.Value("giantburst") > 0 and GIANT.burst or 0), function()
             if giant.token == token then
                 Leave()
             end

@@ -14,11 +14,11 @@ local EVENTS = {
     -- twice until 2026-12-04), rounded, running any way, vertically too (user); the first that gets
     -- away ends the chain (user).
     -- time: seconds a run lasts (longer with Heavy Paws); gap: seconds before the next one pops.
-    -- Golden Tithe (10q): each runner caught also gives `tithe` of the balance (the user's 1%,
-    -- 2026-12-06; the nth gave n x 0.2% until then). Chain of
+    -- Golden Tithe (10q): each runner caught also gives `tithe` of the balance (the user's 0.5%,
+    -- 2026-12-08; 1% from 2026-12-06, the nth gave n x 0.2% until then). Chain of
     -- Love (10T tier, the user's, 2026-12-06): each runner x`love.factor` the one before, and
     -- `love.extra` more runners (x2.1 and 2 more at first, then x2.2 and 12 in all, then x2.4, x2.5, x3).
-    chain = { count = 9, factor = 1.9, time = { 2, 5 }, gap = 0.6, tithe = 0.01, love = { factor = 3, extra = 3 } },
+    chain = { count = 9, factor = 1.9, time = { 2, 5 }, gap = 0.6, tithe = 0.005, love = { factor = 3, extra = 3 } },
     -- Furbolgs pop up for `time` seconds (user: 15), at most `max` at once (user: 8), every `spawn`
     -- seconds, and attack the companion: each strikes every `every` seconds and steals `steal` (user:
     -- 12, was 5), dies after `hits` clicks (user: 3) and is worth `worth` (user: 350, was 250), plus
@@ -42,6 +42,13 @@ local EVENTS = {
              -- AQ40 Crushing Blow's crit gives `lucky` times instead of `crush.lucky` (the user's, same day).
              aq20 = { worth = 4, steal = 8, max = 24, ramp = 1.1 },
              aq40 = { worth = 4, steal = 8, time = 5, crowd = 2, lucky = 10 },
+             -- Beefy Raiders (tier 6, the user's, 2026-12-08): raiders take `hits` more clicks, and
+             -- each one killed drops a quest item `drop` of the time (2%, the user's after 1%),
+             -- drawn by the `odds` of QUESTS.tiers (the user's pick).
+             beefy = { hits = 2, drop = 0.02, odds = "easy" },
+             -- T2.5 (tier 7, needs Crushing Blow, the user's, same day): Crushing Blow's radius x`radius`,
+             -- and each raider a click touches (cleave included) dies at once `oneShot` of the time.
+             t25 = { radius = 2, oneShot = 0.05 },
              anims = { run = { 5, 4 }, attack = { 16, 17 }, wound = { 9, 8, 10 }, guard = { 25, 0 } } },
     -- The player gets `share` of their balance (user: 5%), at least 1 before the multipliers.
     -- Lucky Find (10q tier) raises it: SHOP.Value("lucky").

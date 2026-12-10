@@ -136,9 +136,10 @@ function shield.Resolve(clicked, x, y)
         QUESTS.Note("block")
         return
     end
-    -- Shield Wall (shop): once a fight, the blow that would break a World Boss series is blocked.
-    if boss.hits > 0 and not boss.walled and SHOP.Value("wall") > 0 and SHOP.Value("worldboss") > 0 then
-        boss.walled = true
+    -- Shield Wall (shop): once a fight (twice at level 2), the blow that would break a World
+    -- Boss series is blocked. boss.walled counts the blows blocked so.
+    if boss.hits > 0 and boss.walled < SHOP.Value("wall") and SHOP.Value("worldboss") > 0 then
+        boss.walled = boss.walled + 1
         BossSound("attack")
         BossSound("block")
         bubble:ClearAllPoints()
@@ -240,7 +241,7 @@ local function HideBoss()
 end
 
 function starters.boss(token)
-    boss.fighting, boss.endAt, boss.landed, boss.hits, boss.walled = true, GetTime() + fight.time, false, 0, false
+    boss.fighting, boss.endAt, boss.landed, boss.hits, boss.walled = true, GetTime() + fight.time, false, 0, 0
     boss.cursed = events.cursed
     boss:SetAlpha(0)
     boss:Show()

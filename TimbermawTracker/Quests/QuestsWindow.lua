@@ -8,15 +8,14 @@ local companion = ns.companion
 -- Quests window ---------------------------------------------------------------
 -- Opened by /grume quests or the scroll button left of the spells' lightning shield, from 5B (the
 -- user's design, 2026-12-06; see QUESTS): what the companion has to give (or when it will), the
--- quest log (up to QUESTS.max quests, each with its progress and an Abandon button; hovering one
+-- quest log (up to QUESTS.Max() quests, each with its progress and an Abandon button; hovering one
 -- shows its reward odds), then the items owned and the multiplier they give every gain. The
 -- companion shows a bobbing "!" over its head while it has a quest to give. Layout, colors, icon
--- and texts are the assistant's.
+-- and texts are the assistant's. The rows are made for the largest log (with Scribble); what is
+-- under them moves with the log's size (Layout).
 do
     local ROW, TOP, LINE, WIDTH = 46, 70, 18, 380
-    local REWARDS_TOP = TOP + QUESTS.max * ROW + 10
     local window = options.NewWindow("Quests", WIDTH, "Timbermaw Quests")
-    window:SetHeight(REWARDS_TOP + 22 + #QUESTS.items * LINE + 34)
 
     -- db.quests, with its parts made on first use. A quest of the log that no longer exists (a
     -- quest renamed or removed by an update, e.g. "swarm3" became "swarm4") leaves it.
@@ -117,6 +116,22 @@ do
         QUESTS.Sync()
     end
 
+    -- An item found outside a quest (Beefy Raiders): drawn by the odds of QUESTS.tiers[tier];
+    -- `from` says where, in the chat line.
+    function QUESTS.Drop(tier, from)
+        if not ns.loaded or not Unlocked("quests") then
+            return
+        end
+        local state = State()
+        local item = Draw(QUESTS.tiers[tier])
+        state.items[item.key] = (state.items[item.key] or 0) + 1
+        PlaySound(QUESTS.sounds.done)
+        UIErrorsFrame:AddMessage("Loot: " .. item.name, 1, 0.82, 0)
+        Print(from .. " dropped |cff" .. item.color .. item.name .. "|r. Every gain is now x"
+            .. QUESTS.MultText() .. ".")
+        QUESTS.Sync()
+    end
+
     -- Something a quest may count happened: `what` is a quest kind (see QUESTS), and `value` the
     -- virtual kills for "earn", the best so far for a QUESTS.best kind, the EVENTS key for "event",
     -- true for an all-golden "swarm" (what "Witness every event" checks).
@@ -176,7 +191,7 @@ do
             return false
         end
         local state = State()
-        if not state.offered or #state.active >= QUESTS.max then
+        if not state.offered or #state.active >= QUESTS.Max() then
             return false
         end
         local free = {}
@@ -197,7 +212,7 @@ do
             entry.seen = {}
         end
         state.active[#state.active + 1] = entry
-        state.offered, state.wait = false, QUESTS.delay
+        state.offered, state.wait = false, QUESTS.Delay()
         PlaySound(QUESTS.sounds.accept)
         Print("new quest: " .. Name(entry) .. ".")
         QUESTS.Sync()
@@ -237,7 +252,7 @@ do
     status:SetWidth(WIDTH - 40)
 
     local rows = {}
-    for i = 1, QUESTS.max do
+    for i = 1, QUESTS.max + QUESTS.scribble do
         local row = CreateFrame("Frame", nil, window)
         row:SetSize(WIDTH - 24, ROW)
         row:SetPoint("TOPLEFT", 12, -TOP - (i - 1) * ROW)
@@ -276,12 +291,10 @@ do
     end
 
     local heading = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    heading:SetPoint("TOPLEFT", 16, -REWARDS_TOP)
     heading:SetText("Rewards")
     local lines = {}
     for n, item in ipairs(QUESTS.items) do
         local line = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        line:SetPoint("TOPLEFT", 40, -REWARDS_TOP - 22 - (n - 1) * LINE)
         line.icon = window:CreateTexture(nil, "ARTWORK")
         line.icon:SetSize(16, 16)
         line.icon:SetPoint("RIGHT", line, "LEFT", -4, 0)
@@ -292,12 +305,27 @@ do
         lines[n] = line
     end
     local total = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    total:SetPoint("TOPLEFT", 16, -REWARDS_TOP - 22 - #QUESTS.items * LINE - 6)
+
+    -- The log's rows (QUESTS.Max() of them shown), then the rewards under them, and the height.
+    local function Layout(max)
+        local top = TOP + max * ROW + 10
+        for i, row in ipairs(rows) do
+            row:SetShown(i <= max)
+        end
+        heading:SetPoint("TOPLEFT", 16, -top)
+        for n, line in ipairs(lines) do
+            line:SetPoint("TOPLEFT", 40, -top - 22 - (n - 1) * LINE)
+        end
+        total:SetPoint("TOPLEFT", 16, -top - 22 - #QUESTS.items * LINE - 6)
+        window:SetHeight(top + 22 + #QUESTS.items * LINE + 34)
+    end
+    Layout(QUESTS.max)
 
     local function SyncWindow()
-        local state = State()
-        if #state.active >= QUESTS.max then
-            status:SetText("Your quest log is full (" .. QUESTS.max .. "/" .. QUESTS.max .. ").")
+        local state, max = State(), QUESTS.Max()
+        Layout(max)
+        if #state.active >= max then
+            status:SetText("Your quest log is full (" .. max .. "/" .. max .. ").")
         elseif state.offered then
             status:SetText("|cffffd100Your companion has a quest for you: click it.|r")
         else
@@ -381,7 +409,7 @@ do
         local state = State()
         if not state.offered then
             state.wait = math.max(0, state.wait - elapsed)
-            if state.wait <= 0 and #state.active < QUESTS.max then
+            if state.wait <= 0 and #state.active < QUESTS.Max() then
                 state.offered = true
             end
         end

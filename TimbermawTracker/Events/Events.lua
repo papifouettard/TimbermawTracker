@@ -5,7 +5,7 @@ local RUN, EVENTS, SHOP, QUESTS, SOUNDS = ns.RUN, ns.EVENTS, ns.SHOP, ns.QUESTS,
 local db, FormatKills, Unlocked, Shows = ns.db, ns.FormatKills, ns.Unlocked, ns.Shows
 local frame, AddFade, decor, companion, Refresh = ns.frame, ns.AddFade, ns.decor, ns.companion, ns.Refresh
 local events, Busy, ScheduleRun = ns.events, ns.Busy, ns.ScheduleRun
-local AddVirtualKills = ns.AddVirtualKills
+local AddVirtualKills, SPELLS = ns.AddVirtualKills, ns.SPELLS
 
 -- Golden events (reward at 20000, the user's design; see EVENTS): a lone golden furbolg the player
 -- clicks sets off one at random: a golden chain, a raid on the companion (only while it shows), a
@@ -140,6 +140,9 @@ end
 function events.Play(kind, caught, boost, cursed)
     events.Stop()
     events.active, events.boost, events.cursed = true, boost or 1, cursed or false
+    if events.cursed then
+        SPELLS.Decurse()
+    end
     QUESTS.Note("event", kind)
     if kind == "boss" then
         QUESTS.Note("boss")

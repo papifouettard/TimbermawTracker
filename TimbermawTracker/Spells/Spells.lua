@@ -23,13 +23,24 @@ local SPELLS = {
     call = { factor = 2 },
     -- greeeed: Totem of Greeeed (10T tier shop item, user's) makes it that radius and factor.
     totem = { time = 1800, radius = 500, factor = 10, size = 40, greeeed = { radius = 800, factor = 100 } },
+    -- Shop items of tiers 5 to 7 (the user's, 2026-12-08). Shamelem: mana up to `max`, spells
+    -- fizzle `fail` of the time. Decursive: up to `max` mana, and `mana` points for every cursed
+    -- event (SPELLS.Max takes the higher of the two). Call of the Elder: each Ancestral Call cast
+    -- plants one more Totem of Greed at a random spot `totem` of the time (several totems may stand
+    -- at once and it never moves one already planted, the user's rule, 2026-12-08; see
+    -- SPELLS.Totems), and gives back `refund` of its cost
+    -- `refundOdds` of the time, fizzled or not (the user's 50%).
+    shamelem = { max = 250, fail = 0.15 },
+    decursive = { max = 300, mana = 15 },
+    elder = { totem = 0.1, refund = 0.5, refundOdds = 0.5 },
     -- Icons are the assistant's picks among the game's own, unverified on this client.
+    -- Costs of Ancestral Call and Wake the Giant swapped at the user's request, 2026-12-08 (30 / 60 before).
     list = {
         { key = "frenzy", name = "Companion Frenzy", cost = 120, icon = "Interface\\Icons\\Spell_Nature_SpiritWolf",
           text = "For 1 hour, your companion plays on its own: it catches every furbolg, golden ones too, anywhere on screen, twice as fast, and fights off raids and bosses." },
-        { key = "call", name = "Ancestral Call", cost = 30, icon = "Interface\\Icons\\Spell_Nature_Reincarnation",
+        { key = "call", name = "Ancestral Call", cost = 60, icon = "Interface\\Icons\\Spell_Nature_Reincarnation",
           text = "Choose the next golden event. Its rewards are doubled." },
-        { key = "giant", name = "Wake the Giant", cost = 60, icon = "Interface\\Icons\\Spell_Nature_Earthquake",
+        { key = "giant", name = "Wake the Giant", cost = 30, icon = "Interface\\Icons\\Spell_Nature_Earthquake",
           text = "A giant rises at once." },
         { key = "focus", name = "Inner Focus", cost = 20, icon = "Interface\\Icons\\Spell_Frost_WindWalkOn",
           text = "Your next spell cannot fail." },
@@ -61,25 +72,74 @@ SHOP.items.innervate.text = "Mana comes back 1 point every " .. SPELLS.Minutes(S
 SHOP.items.innervate.Describe = function(v)
     return "+1 mana every " .. SPELLS.Minutes(v == 0 and SPELLS.regen or SPELLS.innervate)
 end
+-- The most mana the bar holds, and the odds a spell fizzles: Shamelem and Decursive (shop).
+function SPELLS.Max()
+    local max = SHOP.Value("shamelem") > 0 and SPELLS.shamelem.max or SPELLS.max
+    return SHOP.Value("decursive") > 0 and math.max(max, SPELLS.decursive.max) or max
+end
+function SPELLS.Fail()
+    return SHOP.Value("shamelem") > 0 and SPELLS.shamelem.fail or SPELLS.fail
+end
+do
+    local items, set = SHOP.items, SPELLS
+    items.shamelem.text = "Mana goes up to " .. set.shamelem.max .. "; spells fizzle " .. set.shamelem.fail * 100
+        .. "% of the time instead of " .. set.fail * 100 .. "%."
+    items.shamelem.Describe = function(v)
+        return v == 0 and ("mana " .. set.max .. ", " .. set.fail * 100 .. "% fizzles")
+            or ("mana " .. set.shamelem.max .. ", " .. set.shamelem.fail * 100 .. "% fizzles")
+    end
+    items.decursive.text = "Each cursed event gives you " .. set.decursive.mana .. " mana; mana goes up to "
+        .. set.decursive.max .. "."
+    items.decursive.Describe = function(v)
+        return v == 0 and "no mana from curses"
+            or ("+" .. set.decursive.mana .. " mana a cursed event, mana " .. set.decursive.max)
+    end
+    local call = set.list.call
+    items.elder.text = "Each " .. call.name .. ": " .. set.elder.totem * 100 .. "% chance to plant one more Totem of Greed at a random spot, "
+        .. set.elder.refundOdds * 100 .. "% chance to get " .. call.cost * set.elder.refund .. " mana back."
+    items.elder.Describe = function(v)
+        return v == 0 and (call.name .. " as it is")
+            or (call.name .. ": " .. set.elder.totem * 100 .. "% free totem, " .. set.elder.refundOdds * 100 .. "% half refund")
+    end
+end
 
 -- Companion Frenzy is in effect (see SPELLS).
 function SPELLS.Frenzy()
     return ns.loaded and (db.spells.frenzy or 0) > 0
 end
 
+-- Every Totem of Greed standing ({ x, y, left } each): the player's own first (db.spells.totem, a
+-- new cast moves it), then those Call of the Elder planted (db.spells.elder, never moved). Several
+-- may stand at once since the shop's Call of the Elder (the user's rule, 2026-12-08).
+function SPELLS.Totems()
+    local state = ns.loaded and db.spells
+    local list = {}
+    if state and state.totem then
+        list[1] = state.totem
+    end
+    for _, planted in ipairs(state and state.elder or {}) do
+        list[#list + 1] = planted
+    end
+    return list
+end
+
 -- The Totem of Greed's multiplier for a gain at (x, y), from the screen's bottom left corner:
--- SPELLS.totem.factor within its radius while it stands, else 1. The shop's Totem of Greeeed
--- raises both (SPELLS.totem.greeeed).
+-- SPELLS.totem.factor for each totem standing within its radius, else 1. Totems stack: a gain
+-- within reach of two is multiplied by the factor twice (the user's rule, 2026-12-08). The shop's
+-- Totem of Greeeed raises both (SPELLS.totem.greeeed).
 function SPELLS.Greed(x, y)
-    local planted = ns.loaded and db.spells.totem
-    local set = SPELLS.totem
-    if planted and SHOP.Value("greeeed") > 0 then
-        set = set.greeeed
+    local totems = SPELLS.Totems()
+    if #totems == 0 then
+        return 1
     end
-    if planted and (x - planted.x) ^ 2 + (y - planted.y) ^ 2 <= set.radius ^ 2 then
-        return set.factor
+    local set = SHOP.Value("greeeed") > 0 and SPELLS.totem.greeeed or SPELLS.totem
+    local mult = 1
+    for _, planted in ipairs(totems) do
+        if (x - planted.x) ^ 2 + (y - planted.y) ^ 2 <= set.radius ^ 2 then
+            mult = mult * set.factor
+        end
     end
-    return 1
+    return mult
 end
 
 -- Shared with the other files of the addon.

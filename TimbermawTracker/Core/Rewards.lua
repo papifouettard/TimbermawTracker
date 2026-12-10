@@ -114,7 +114,7 @@ local REWARDS = {
     -- only, no title. Mostly the user's lists; Golden Tithe and Lucky Find were the assistant's
     -- proposals. A tier 6 (10Q) held only Dense Swarm until the user moved it to tier 5.
     { kills = 1e13, key = "tier4", text = "new shop upgrades: Giga Combo, Combo x6 and x7, three more Well Fed levels, AQ40, World Boss, Chain of Love, Totem of Greeeed, Innervation" },
-    { kills = 1e16, key = "tier5", text = "new shop upgrades: Pure Gold 1000, Combo x8, three more Well Fed levels, Dense Swarm, Shield Wall, and for the golden events Golden Tithe and Lucky Find" },
+    { kills = 1e16, key = "tier5", text = "new shop upgrades: Pure Gold 1000, Combo x8, three more Well Fed levels, Dense Swarm, Shield Wall, Scribble, Shamelem, and for the golden events Golden Tithe and Lucky Find" },
     -- Tiers 6 to 28 are added after FormatKills, from SHOP.tiers.
 }
 -- fall: what drifts down over the window. size in pixels, colors picked at random per particle,
@@ -164,6 +164,17 @@ do
         AddLevel(combo, 500 * unit, n + 3, key)
         local text = "new shop upgrades: Pure Gold " .. FormatKills(worth) .. ", Combo x" .. n + 3
             .. ", three more Well Fed levels"
+        -- The tier's own items and levels (tiers 6 and 7 since 2026-12-08), in shop order.
+        for _, item in ipairs(items) do
+            if item ~= gold and item ~= fed and item ~= combo and not item.look then
+                for level, unlock in pairs(item.unlocks or {}) do
+                    if unlock == key then
+                        text = text .. ", " .. item.name .. (level > 1 and " " .. level or "")
+                        break
+                    end
+                end
+            end
+        end
         if key == EVENTS.tribute.from then
             text = text .. "; beware, a golden furbolg may now take a tribute of "
                 .. EVENTS.tribute.share * 100 .. "% of your balance"

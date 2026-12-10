@@ -8,7 +8,7 @@ When the user asks for something about Timbermaw or "Grumegueules" without namin
 it is here.
 
 ## Status
-- Branch `refactor/split-files` (2026-12-10, level patch, untested in game): the single
+- Branch `refactor/split-files` (2026-12-10, level minor since the branches below were ported onto it, untested in game): the single
   `TimbermawTracker.lua` is split into 25 files (see "Structure"), because the golden events
   block had reached about 184 of Lua's 200 local variables. No change players see. The code was
   moved by a generator from line ranges of the old file, then fixed by hand where values are
@@ -19,6 +19,42 @@ it is here.
   the ones changed on purpose; the economy simulation gives the same numbers as 2.17.1 for every
   tier and profile. Older notes below that place code "after", "before" or "in a block" refer to
   the single file; the code itself is the same.
+- Branch `feat/shop-tiers-5-7` (2026-12-08, the user's list, untested in game; supersedes the
+  older facts below on Golden Tithe, spell costs, the quest log and Giant Crush). Tier 5 (10q):
+  Golden Tithe 0.5% a runner (was 1%); Scribble (`scribble`, 1Q: log of `QUESTS.max` +
+  `QUESTS.scribble` = 6, `QUESTS.Max()`; the quest window lays its rewards out under the rows
+  shown, `Layout`); Shamelem (`shamelem`, 5Q: mana 250, fizzle 15%, `SPELLS.shamelem`,
+  `SPELLS.Max()` / `SPELLS.Fail()`). Tier 6 (10Q): Shield Wall level 2 (100Q, the user's "Improved
+  Shield Wall": `boss.walled` now counts, 2 blows a fight); Giant Crush level 2 (20Q, the user's
+  "Giant Blow x1.15", read as Crush's level since Giant Blow is another item: `GIANT.crush.factors`);
+  Questie Installed (`questie`, 50Q: offers every 7 min, `QUESTS.Delay()`); Call of the Elder
+  (`elder`, 1s, on Ancestral Call only, the user's pick: 10% one more Totem of Greed at a random
+  spot, and 50% half the cost back, fizzled or not (assistant's reading), `SPELLS.elder`). Several
+  totems may stand at once (the user's rule, 2026-12-08): the player's own stays
+  `db.spells.totem`, moved by a new cast; the Elder's go to the list `db.spells.elder`, never
+  moved, each with its 30 min; `SPELLS.Totems()` lists them all, one frame each (`TotemFrame`
+  pool), and `SPELLS.Greed` multiplies by the factor once per totem in reach, so totems stack
+  where they overlap (x100 for two, x10000 with Totem of Greeeed; the user's rule, 2026-12-08); Beefy Raiders (`beefy`, 5s: raiders +2 hits, 2% of
+  kills drop a quest item at the easy quests' odds, the user's 1% then 2%, `QUESTS.Drop`). The
+  user's Arcane Intellect (mana 300, 500Q) was dropped by them for a later tier. Tier 7 (10s): T2.5
+  (`t25`, 50s, needs Crushing Blow: cleave radius x2, each raider a blow touches dies at once 5%,
+  cleave and Companion Frenzy blows included); Ultimate Combo (`ultimate`, 200s, after Giga: 6
+  stacks; the user's "UltraCombo", renamed since Ultra Combo exists); Giant Burst (`giantburst`,
+  100s: giants 5 s longer, on top of Crush's); Decursive (`decursive`, 1S: +15 mana a cursed event,
+  `SPELLS.Decurse` from `events.Play`, mana up to 300); Swarm Frenzy level 4 (100s: x1.30 still,
+  swarms 19 s); Swarmageddon (`aggedon`, 5S: all-golden swarms twice as rare, the giant's odds
+  unchanged; each of their catches, the companion's too, is worth 1% of the balance INSTEAD of
+  its value, the user's pick, through `run.share` like a cursed chain). Spell costs: Ancestral
+  Call 60, Wake the Giant 30 (swapped, the user's). Tier 6+ reward texts list the tier's own items
+  (the tier loop reads `unlocks`). Simulation (20 runs a profile, main → branch): no change before
+  10Q; from 10S every tier is shorter, all bought at 177 h good (313), 253 h regular (423), 422 h
+  average (625), 408 h casual (609); the stretch 10S → 10O falls to 1-5 h (13-21 h). Removing one
+  item at a time: Questie + Scribble about a third of the gain, Beefy Raiders a fifth (both through
+  the quest multiplier), Ultimate Combo, Frenzy 4 and Swarmageddon about 5% each: the tier-7 swarm
+  boosts multiply. New alerts: one swarm worth a whole stretch for the average profile at 10s and
+  10S (60% of runs); Shamelem, Beefy, Call of the Elder (not modelled: the page casts no Ancestral
+  Call), Swarmageddon (5S, past its tier's width) and Decursive bought late. The page models
+  Scribble and Questie by assumption (`ASSUME.scribbleQph`, offers-bound players).
 - Branch `fix/cthun-portrait-sound` (2026-12-07, untested in game, not released): the user found
   C'Thun's portrait too close, so `EVENTS.curse.cthun.zoom` is 0 (whole model; tune with the dev
   command `cthun <npc> <zoom>`), and did not hear `CThunDeathIsClose` on reaching tier 7. The

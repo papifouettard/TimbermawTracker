@@ -21,7 +21,7 @@ local GIANT, EVENTS, db, FormatKills = ns.GIANT, ns.EVENTS, ns.db, ns.FormatKill
 -- A chain (`combo.stacks`, `associate.chain`) is items each needing the one before: the value of
 -- the last one bought holds (SHOP.Chain), so each item's values[1] is the one before's top value.
 local SHOP = {
-    combo = { from = 5, stacks = { "stack", "mega", "ultra", "giga" } },
+    combo = { from = 5, stacks = { "stack", "mega", "ultra", "giga", "ultimate" } },
     heavy = { "heavy", "thicc" }, -- Heavy Paws, then Thicc Paws: a chain (SHOP.Chain)
     -- The companion's rush: radius x1.5 and speeds x1.75 per item of the chain bought (the user's
     -- x2 / x2.5, then their bonus halved at their request).
@@ -68,8 +68,9 @@ local SHOP = {
               return "Each swarm catch worth x" .. SWARM.frenzy.factors[v] .. " the last; swarms last "
                   .. SWARM.time + SWARM.frenzy.extra[v] .. " s."
           end,
-          -- Level 3: 1T since 2026-12-06 (200B before, the user's).
-          prices = { 3000, 150000000, 1000000000000 }, values = { 0, 1, 2, 3 }, unlocks = { nil, "upgrades", "secret" },
+          -- Level 3: 1T since 2026-12-06 (200B before, the user's). Level 4: 100s, tier 7 (the user's, 2026-12-08).
+          prices = { 3000, 150000000, 1000000000000, 1e23 }, values = { 0, 1, 2, 3, 4 },
+          unlocks = { nil, "upgrades", "secret", "tier7" },
           Describe = function(v)
               return v == 0 and "no frenzy"
                   or ("x" .. SWARM.frenzy.factors[v] .. " per catch, swarms last "
@@ -80,6 +81,14 @@ local SHOP = {
         { key = "dense", name = "Dense Swarm", text = "Swarms bring " .. SWARM.dense .. " times as many furbolgs.",
           prices = { 1e19 }, values = { 1, SWARM.dense }, unlocks = { "tier5" },
           Describe = function(v) return v == 1 and "normal swarms" or ("x" .. v .. " furbolgs per swarm") end },
+        -- Swarmageddon (tier 7, 5S, the user's, 2026-12-08): SWARM.aggedon.
+        { key = "aggedon", name = "Swarmageddon", text = "Each furbolg caught in a golden swarm is worth "
+              .. SWARM.aggedon.share * 100 .. "% of your balance instead; golden swarms come "
+              .. SWARM.aggedon.odds .. " times as rarely.",
+          prices = { 5e24 }, values = { 0, 1 }, unlocks = { "tier7" },
+          Describe = function(v) return v == 0 and "golden swarms as they are"
+              or ("golden swarm catches " .. SWARM.aggedon.share * 100 .. "% of the balance, x"
+                  .. SWARM.aggedon.odds .. " rarer") end },
         -- The texts of Combo and its stacks are set after this table: they read SHOP.combo.from.
         -- Level 6 (x7, 10T tier): the user's, 2026-12-06, at 5q, then 50q (assistant's proposal after a simulation, the user's yes).
         -- Level 7 (x8, 10q tier, 500q): the user's, 2026-12-06. Levels 8+ come with the tiers.
@@ -104,15 +113,27 @@ local SHOP = {
         { key = "giga", name = "Giga Combo",
           prices = { 1e13 }, values = { 4, 5 }, requires = "ultra", unlocks = { "tier4" },
           Describe = function(v) return "combo stacks up to " .. v .. " times" end },
+        -- Ultimate Combo (tier 7, 200s, the user's "UltraCombo", 2026-12-08; named apart from Ultra).
+        { key = "ultimate", name = "Ultimate Combo",
+          prices = { 2e23 }, values = { 5, 6 }, requires = "giga", unlocks = { "tier7" },
+          Describe = function(v) return "combo stacks up to " .. v .. " times" end },
         { key = "giant", name = "Giant Blow", text = function(v) return "Hits on a giant can reach " .. v .. "." end,
           prices = { 1500, 3000 }, values = { GIANT.maxHit, 15, 20 },
           Describe = function(v) return "up to " .. v .. " per hit" end },
-        -- Giant Crush (1B tier, the user's): see GIANT.crush.
-        { key = "giantcrush", name = "Giant Crush", text = "Giants stay " .. GIANT.crush.time
-              .. " s longer; hits have no cap and grow x" .. GIANT.crush.factor .. " per click.",
-          prices = { 150000000000 }, values = { 0, 1 }, unlocks = { "secret" }, -- 150B (500B at first, the user lowered it)
+        -- Giant Crush (1B tier, the user's): see GIANT.crush. Value: the level (0-2), the factor
+        -- GIANT.crush.factors[level]. Level 2 (tier 6, 20Q): the user's "Giant Blow x1.15", 2026-12-08.
+        { key = "giantcrush", name = "Giant Crush", text = function(v)
+              return v == 1 and ("Giants stay " .. GIANT.crush.time .. " s longer; hits have no cap and grow x"
+                  .. GIANT.crush.factors[1] .. " per click.")
+                  or ("Giant hits grow x" .. GIANT.crush.factors[v] .. " per click.")
+          end,
+          prices = { 150000000000, 2e19 }, values = { 0, 1, 2 }, unlocks = { "secret", "tier6" }, -- 150B (500B at first, the user lowered it)
           Describe = function(v) return v == 0 and "giant hits capped"
-              or ("giant hits uncapped, x" .. GIANT.crush.factor .. " per click") end },
+              or ("giant hits uncapped, x" .. GIANT.crush.factors[v] .. " per click") end },
+        -- Giant Burst (tier 7, 100s, the user's, 2026-12-08): GIANT.burst seconds more.
+        { key = "giantburst", name = "Giant Burst", text = "Giants stay " .. GIANT.burst .. " s longer.",
+          prices = { 1e23 }, values = { 0, 1 }, unlocks = { "tier7" },
+          Describe = function(v) return v == 0 and "giants as they are" or ("giants +" .. GIANT.burst .. " s") end },
         -- Golden events items, from 1M (the user's, 2026-12-04).
         -- Value: the level bought (0-1); the multipliers are EVENTS.boss.mega.
         { key = "megaboss", name = "Mega-Boss", text = "Boss fight gains x" .. EVENTS.boss.mega.gain
@@ -131,10 +152,14 @@ local SHOP = {
           Describe = function(v) return v == 0 and "sword hits all alike"
               or ("each sword hit x" .. EVENTS.boss.world .. " the one before") end },
         -- Shield Wall (10q tier, the user's, 2026-12-06; 100q, the assistant's price after a simulation, 10q the user's): see EVENTS.boss.wall.
-        { key = "wall", name = "Shield Wall", text = "Once a boss fight, a blow that would break your World Boss series is blocked.",
-          prices = { 1e17 }, values = { 0, 1 }, requires = "worldboss", unlocks = { "tier5" },
+        -- Value: the blows blocked per fight. Level 2 (tier 6, 100Q): the user's "Improved Shield
+        -- Wall", 2026-12-08.
+        { key = "wall", name = "Shield Wall", text = function(v)
+              return (v == 1 and "Once" or "Twice") .. " a boss fight, a blow that would break your World Boss series is blocked."
+          end,
+          prices = { 1e17, 1e20 }, values = { 0, 1, 2 }, requires = "worldboss", unlocks = { "tier5", "tier6" },
           Describe = function(v) return v == 0 and "no shield wall"
-              or "one missed shield blocked per fight during a series" end },
+              or (v .. " missed shield" .. (v > 1 and "s" or "") .. " blocked per fight during a series") end },
         { key = "ready", name = "Raid Ready", text = function(v)
               return "Raid kills x" .. v .. "; raids last " .. EVENTS.raid.time + EVENTS.raid.readyTime .. " s."
           end,
@@ -150,6 +175,16 @@ local SHOP = {
               local set = EVENTS.raid.crush
               return v == 0 and "one raider per click"
                   or ("clicks cleave " .. set.radius .. " px, 1 in " .. set.odds .. " kills x" .. set.lucky)
+          end },
+        -- T2.5 (tier 7, 50s, needs Crushing Blow, the user's, 2026-12-08): EVENTS.raid.t25.
+        { key = "t25", name = "T2.5", text = "Crushing Blow cleaves within "
+              .. EVENTS.raid.crush.radius * EVENTS.raid.t25.radius .. " px; each raider a click touches dies at once "
+              .. EVENTS.raid.t25.oneShot * 100 .. "% of the time.",
+          prices = { 5e22 }, values = { 0, 1 }, requires = "crush", unlocks = { "tier7" },
+          Describe = function(v)
+              local set = EVENTS.raid
+              return v == 0 and "no T2.5" or ("cleave " .. set.crush.radius * set.t25.radius .. " px, "
+                  .. set.t25.oneShot * 100 .. "% one-shots")
           end },
         -- AQ20 (1B tier) and AQ40 (10T tier), the user's; prices not given, 500B and 500T the
         -- assistant's. See EVENTS.raid.aq20 / aq40.
@@ -168,6 +203,10 @@ local SHOP = {
               .. EVENTS.raid.aq40.crowd .. " raiders, raiders x"
               .. EVENTS.raid.aq40.worth .. ", steal x" .. EVENTS.raid.aq40.steal .. " again, lucky kills x"
               .. EVENTS.raid.aq40.lucky) end },
+        -- Beefy Raiders (tier 6, 5s, the user's, 2026-12-08): EVENTS.raid.beefy. Its drops are
+        -- quest items, so its text is set after QUESTS.
+        { key = "beefy", name = "Beefy Raiders",
+          prices = { 5e21 }, values = { 0, 1 }, unlocks = { "tier6" } },
         -- Chain of Love (10T tier, 5T, the user's): EVENTS.chain.love.
         { key = "love", name = "Chain of Love", text = "Golden chains: each furbolg worth x" .. EVENTS.chain.love.factor
               .. " the one before, and " .. EVENTS.chain.love.extra .. " more furbolgs.",
@@ -201,6 +240,23 @@ local SHOP = {
         -- SPELLS.innervate seconds instead of SPELLS.regen (SPELLS.Regen); texts set after SPELLS.
         { key = "innervate", name = "Innervation",
           prices = { 2e15 }, values = { 0, 1 }, unlocks = { "tier4" } },
+        -- Spell and quest items of tiers 5 to 7 (the user's, 2026-12-08); their texts are set after
+        -- QUESTS, from SPELLS.shamelem / elder / decursive and QUESTS.scribble / questie.
+        -- Shamelem (tier 5, 5Q): mana up to SPELLS.shamelem.max, spells fizzle SPELLS.shamelem.fail.
+        { key = "shamelem", name = "Shamelem",
+          prices = { 5e18 }, values = { 0, 1 }, unlocks = { "tier5" } },
+        -- Call of the Elder (tier 6, 1s): on Ancestral Call, see SPELLS.elder.
+        { key = "elder", name = "Call of the Elder",
+          prices = { 1e21 }, values = { 0, 1 }, unlocks = { "tier6" } },
+        -- Decursive (tier 7, 1S): mana from cursed events, and up to SPELLS.decursive.max.
+        { key = "decursive", name = "Decursive",
+          prices = { 1e24 }, values = { 0, 1 }, unlocks = { "tier7" } },
+        -- Scribble (tier 5, 1Q): QUESTS.scribble more quests in the log.
+        { key = "scribble", name = "Scribble",
+          prices = { 1e18 }, values = { 0, 1 }, unlocks = { "tier5" } },
+        -- Questie Installed (tier 6, 50Q): quests come QUESTS.questie seconds sooner.
+        { key = "questie", name = "Questie Installed",
+          prices = { 5e19 }, values = { 0, 1 }, unlocks = { "tier6" } },
         -- Value: how many items of SHOP.associate.chain are bought (0, 1 or 2); see COMPANION.rush.
         -- Describe and text come from SHOP.DescribeRush, set where it is defined.
         { key = "associate", name = "Furbolg Associate",

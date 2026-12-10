@@ -2,6 +2,7 @@
 
 local ADDON_NAME, ns = ...
 local TEXTURES, db, FormatKills = ns.TEXTURES, ns.db, ns.FormatKills
+local EVENTS, SHOP, SPELLS = ns.EVENTS, ns.SHOP, ns.SPELLS
 
 -- Quests (reward at 5B, the user's design, 2026-12-06): the companion offers a quest, shown by a
 -- "!" over its head, and a click on it takes the quest. The first comes at once; the next one
@@ -31,6 +32,9 @@ local TEXTURES, db, FormatKills = ns.TEXTURES, ns.db, ns.FormatKills
 -- command `questsound <key> <id>`.
 local QUESTS = {
     delay = 480, max = 4,
+    -- Shop (the user's, 2026-12-08): Scribble (tier 5) adds `scribble` places to the log, Questie
+    -- Installed (tier 6) makes the next offer come `questie` seconds sooner (QUESTS.Max, QUESTS.Delay).
+    scribble = 2, questie = 60,
     icon = "Interface\\Icons\\INV_Scroll_03",
     marker = "Interface\\GossipFrame\\AvailableQuestIcon",
     sounds = {
@@ -103,6 +107,31 @@ for _, list in ipairs({ QUESTS.items, QUESTS.list }) do
     for _, entry in ipairs(list) do
         list[entry.key] = entry
         entry.odds = entry.odds or (entry.tier and QUESTS.tiers[entry.tier])
+    end
+end
+-- Quests the log holds, and seconds between two offers: Scribble and Questie Installed (shop).
+function QUESTS.Max()
+    return QUESTS.max + (SHOP.Value("scribble") > 0 and QUESTS.scribble or 0)
+end
+function QUESTS.Delay()
+    return QUESTS.delay - (SHOP.Value("questie") > 0 and QUESTS.questie or 0)
+end
+do
+    local items = SHOP.items
+    items.scribble.text = "Your quest log holds " .. QUESTS.max + QUESTS.scribble .. " quests."
+    items.scribble.Describe = function(v)
+        return "quest log of " .. QUESTS.max + (v > 0 and QUESTS.scribble or 0)
+    end
+    items.questie.text = "Your companion offers a quest every " .. SPELLS.Minutes(QUESTS.delay - QUESTS.questie) .. "."
+    items.questie.Describe = function(v)
+        return "a quest every " .. SPELLS.Minutes(QUESTS.delay - (v > 0 and QUESTS.questie or 0))
+    end
+    local beefy = EVENTS.raid.beefy
+    items.beefy.text = "Raiders take " .. beefy.hits .. " more clicks to kill; each one killed has "
+        .. beefy.drop * 100 .. "% chance to drop a feather (odds of an " .. beefy.odds .. " quest)."
+    items.beefy.Describe = function(v)
+        return v == 0 and "raiders as they are"
+            or ("raiders +" .. beefy.hits .. " clicks, " .. beefy.drop * 100 .. "% drop a feather")
     end
 end
 

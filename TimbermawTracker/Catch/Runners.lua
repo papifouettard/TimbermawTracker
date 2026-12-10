@@ -274,7 +274,9 @@ local function CatchRunner(runner, button, byCompanion)
         end
     end
     local amount
-    if caught.share then -- a cursed chain's runner: that share of the balance alone, no multiplier
+    -- A cursed chain's runner, or a golden swarm's with Swarmageddon: that share of the balance
+    -- alone, no multiplier.
+    if caught.share then
         amount = math.floor(SHOP.Balance() * caught.share)
     else
         amount = SHOP.Gain(base * SPELLS.Greed(centerX, caught.y + RUN.size / 2))

@@ -181,13 +181,14 @@ local function RunnerUpdate(runner, elapsed)
     run.x = run.x + run.speed * elapsed
     run.y = run.y + run.vy * elapsed
     if run.t >= run.duration then
+        -- Gone first, so an error in what follows cannot leave it frozen on the screen.
+        EndRun(runner)
         if not run.event then
             SHOP.Miss()
         end
         if run.onEscape then
             run.onEscape()
         end
-        EndRun(runner)
         return
     end
     PlaceRunner(runner)
@@ -246,6 +247,13 @@ local function CatchRunner(runner, button, byCompanion)
     end
     caught.caught = true
     runner:EnableMouse(false)
+    -- Its end is scheduled first: an error in the gain or the golden event below must not leave
+    -- the caught furbolg (and its golden glow) on the screen for good.
+    C_Timer.After(1, function()
+        if runner.run == caught then
+            EndRun(runner)
+        end
+    end)
     Pose(runner, runner.facing, ANIM.death)
     PlayCatchSound(true)
     local centerX, top = caught.x + RUN.size / 2, caught.y + RUN.size
@@ -298,11 +306,6 @@ local function CatchRunner(runner, button, byCompanion)
     elseif caught.golden and not caught.event and (not byCompanion or SPELLS.Frenzy()) and Unlocked("events") then
         events.Start(caught)
     end
-    C_Timer.After(1, function()
-        if runner.run == caught then
-            EndRun(runner)
-        end
-    end)
 end
 
 -- A free runner, made if they are all running.

@@ -19,6 +19,13 @@ it is here.
   the ones changed on purpose; the economy simulation gives the same numbers as 2.17.1 for every
   tier and profile. Older notes below that place code "after", "before" or "in a block" refer to
   the single file; the code itself is the same.
+- Ported onto `refactor/split-files` on 2026-12-10 at the user's request, then their branches and
+  worktrees removed: `feat/shop-tiers-5-7`, `fix/cthun-portrait-sound` (below),
+  `fix/release-models-on-loading` (see "Loading screens") and `fix/caught-runner-cleanup` (the
+  user saw a golden furbolg stay on the screen for good, cause not reproduced: a caught runner's
+  1 s removal is now scheduled right after the catch is marked, before the gain and
+  `events.Start`, and an escaping runner is hidden, `EndRun`, before `SHOP.Miss` and
+  `onEscape`). Only `feat/pet-talents` was left apart, to be ported later.
 - Branch `feat/shop-tiers-5-7` (2026-12-08, the user's list, untested in game; supersedes the
   older facts below on Golden Tithe, spell costs, the quest log and Giant Crush). Tier 5 (10q):
   Golden Tithe 0.5% a runner (was 1%); Scribble (`scribble`, 1Q: log of `QUESTS.max` +

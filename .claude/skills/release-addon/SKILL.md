@@ -74,8 +74,11 @@ folder and any `$(git ...)`, so none is used below.
    first), say so in the final report.
 6. **The release commit**, the branch's last one: in `<Wt>/<Name>/<Name>.toc`, set
    `## Version: <New>`; in `<Wt>/<Name>/CLAUDE.md` (Status), add the new version first, with the
-   date and a short list of what it brings. Check with `git status` that only those two files
-   changed, then `git commit -am "chore: release <Name> <New>"`.
+   date and a short list of what it brings. An addon whose notes are split by topic (TimbermawTracker,
+   `docs/timbermaw/`) keeps its Status short: there, set its "Released" line to `<New>` and the
+   date, turn the branch's Status line into that, and put the version's entry first in
+   `docs/timbermaw/history.md`. Check with `git status` that only those files changed, then
+   `git commit -am "chore: release <Name> <New>"`.
 7. **The changelog**, for players, in English: from the commits since the previous release (the
    first command prints its tag, `<Prev>`),
    ```bash

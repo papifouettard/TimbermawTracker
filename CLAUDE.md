@@ -38,6 +38,9 @@ The user speaks French: answer in French, but write code, comments and in-game t
   commands), from the session's own worktree or from any branch the user names, and NEVER TOUCHES `AddOns\<Name>`, the user's own install (user's rule, 2026-11-28).
   So an addon's Lua takes every global name from its folder name: see the skill.
 - Each addon has its own `CLAUDE.md` describing what exists: read it before changing the addon.
+  Keep it short (what every session needs); details go in topic files it points to
+  (TimbermawTracker: `docs/timbermaw/`, the user's wish of 2026-12-10), read when the work touches
+  that topic and updated with it.
 
 ## Tools (`tools/`, Windows PowerShell 5.1)
 - The user runs the scripts: running PowerShell scripts from the assistant's shell was refused

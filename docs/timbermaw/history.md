@@ -3,8 +3,9 @@
 Newest first. The rules of a topic are in its own file (see README.md); this one tells when and why
 things changed, and what was tested in game. Moved from TimbermawTracker/CLAUDE.md on 2026-12-10.
 
-- Branch `feat/raid-boss-cthun` (2026-12-10, level minor, untested in game, not committed until
-  the user asks): the first raid boss, C'Thun at tier 9, with the rules every raid boss shares
+- 2.19.0 (2026-12-12; branch `feat/raid-boss-cthun`, started 2026-12-10; the fight tried in game
+  by the user while it was tuned, as below; the win, the defeat and their rewards not confirmed):
+  the first raid boss, C'Thun at tier 9, with the rules every raid boss shares
   (`docs/raid-bosses.md`, R1-R15 and the C'Thun sheet hold the user's decisions). Files:
   `RaidBoss\RaidBossData.lua` (`RAIDBOSS`, before `Core\Rewards.lua`: rewards read it at load),
   `RaidBoss\RaidBoss.lua` (common: `raidBoss.Cap`, `Blocks`, `Waiting`, `Approach`, the fight's

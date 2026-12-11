@@ -1,7 +1,8 @@
 # TimbermawTracker: raid bosses
 
-Status: the common rules and the first boss, C'Thun, are coded on branch `feat/raid-boss-cthun`
-(2026-12-10), untested in game. The rules below are the user's (2026-12-10). Each boss comes with
+Status: the common rules and the first boss, C'Thun, released in TimbermawTracker 2.19.0
+(2026-12-12); the fight was tried in game by the user while it was tuned (models, beams,
+tentacles), the win, the defeat and their rewards not confirmed. The rules below are the user's (2026-12-10). Each boss comes with
 its own sheet, mechanics, music and art direction. Code: `TimbermawTracker\RaidBoss\`
 (`RaidBossData.lua` the table, `RaidBoss.lua` the common rules, one file per boss).
 

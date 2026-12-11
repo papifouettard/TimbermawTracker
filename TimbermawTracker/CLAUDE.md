@@ -25,11 +25,9 @@ before changing it, and update it with the change.
   still missing, as its "For the assistant" section says (the user's request, 2026-12-10).
 
 ## Status
-- Released: 2.18.1 (2026-12-10). Most features since 2.4.0 were released without an in-game
-  test; `history.md` says which were tested.
-- Branch `feat/raid-boss-cthun` (level minor, untested in game, uncommitted until the user asks):
-  the first raid boss, C'Thun at tier 9, and the rules every raid boss shares. Details in
-  `history.md` (its first entry) and `docs/raid-bosses.md`.
+- Released: 2.19.0 (2026-12-12): the first raid boss, C'Thun at tier 9, and the rules every
+  raid boss shares (`history.md`, its first entry, and `docs/raid-bosses.md`). Most features
+  since 2.4.0 were released without a full in-game test; `history.md` says which were tested.
 
 ## Structure (details in `code.md`)
 - Split into files since 2.18.0, loaded in the `.toc`'s order, which matters: values that read

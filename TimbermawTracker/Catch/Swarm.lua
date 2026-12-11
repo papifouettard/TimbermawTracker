@@ -47,7 +47,7 @@ local function StartPop(kind)
         runners.timer:Cancel()
         runners.timer = nil
     end
-    if not frame:IsShown() then
+    if not frame:IsShown() or ns.raidBoss.Blocks() then
         return
     end
     if kind == "giant" or (not kind and Shows("giant") and math.random(GIANT.odds) == 1) then

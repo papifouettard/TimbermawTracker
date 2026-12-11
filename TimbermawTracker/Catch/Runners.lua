@@ -5,6 +5,7 @@ local RUN, ANIM, GOLDEN, PAW, SWARM = ns.RUN, ns.ANIM, ns.GOLDEN, ns.PAW, ns.SWA
 local EVENTS, SHOP, SPELLS, QUESTS, SOUNDS = ns.EVENTS, ns.SHOP, ns.SPELLS, ns.QUESTS, ns.SOUNDS
 local SECRET, REWARDS, db, FormatKills = ns.SECRET, ns.REWARDS, ns.db, ns.FormatKills
 local Print, Unlocked, Shows, RewardText = ns.Print, ns.Unlocked, ns.Shows, ns.RewardText
+local Holds, PortraitTheme = ns.Holds, ns.PortraitTheme
 local frame, AddFade, decor, Pose, ShowModel = ns.frame, ns.AddFade, ns.decor, ns.Pose, ns.ShowModel
 local NewRunnerModel, SetGoldenRunner, paws = ns.NewRunnerModel, ns.SetGoldenRunner, ns.paws
 local Flash, Refresh = ns.Flash, ns.Refresh
@@ -18,10 +19,14 @@ local Flash, Refresh = ns.Flash, ns.Refresh
 local runners = {}
 local giant = {}      -- giant furbolg (reward): its model, state and functions, filled in Giant.lua
 local events = {}     -- golden events (reward): `active` while one plays; Events/Events.lua
+-- Raid bosses: filled in RaidBoss/RaidBoss.lua. Until then (at load) nothing blocks the clicker.
+local raidBoss = { Blocks = function() return false end, Cap = function(amount) return amount end,
+                   Sync = function() end }
 
--- A pop is pending or in progress.
+-- A pop is pending or in progress, or a raid boss pauses the clicker (approaching, fighting or
+-- waiting for the player, docs/raid-bosses.md R4 and R6).
 local function Busy()
-    if runners.timer or runners.swarm or giant.active or events.active then
+    if runners.timer or runners.swarm or giant.active or events.active or raidBoss.Blocks() then
         return true
     end
     for _, runner in ipairs(runners) do
@@ -37,7 +42,7 @@ local function ScheduleRun()
         runners.timer:Cancel()
         runners.timer = nil
     end
-    if not db.pop then
+    if not db.pop or raidBoss.Blocks() then
         return
     end
     local delay = math.random(RUN.delay[1], RUN.delay[2]) * SHOP.Value("bait")
@@ -200,39 +205,60 @@ end
 
 -- A golden furbolg adds several kills at once, so a milestone counts as reached when crossed.
 -- dev: the dev command `vkills`, whose kills are not earned, so no quest counts them.
+-- A raid boss caps the gain at its tier's threshold, the rest lost, and denies every gain while it
+-- comes, fights or waits (raidBoss.Cap, docs/raid-bosses.md R1 and R2). Milestones are announced
+-- when the peak (db.peakKills) crosses them, so after a raid boss defeat they are not announced
+-- again; a raid boss's tier is announced when he is beaten. Returns what was added.
 local function AddVirtualKills(amount, dev)
-    local before = db.virtualKills
-    db.virtualKills = before + amount
+    local kept, capAt = raidBoss.Cap(amount)
+    if kept <= 0 then
+        return 0
+    end
+    local before = db.peakKills
+    db.virtualKills = capAt or db.virtualKills + kept -- exactly the threshold when capped
+    db.peakKills = math.max(before, db.virtualKills)
     for _, reward in ipairs(REWARDS) do
-        if before < reward.kills and reward.kills <= db.virtualKills then
+        if before < reward.kills and reward.kills <= db.peakKills and not Holds(reward.key) then
             Print((reward.secret and "|cffff8000secret|r reward" or "reward") .. " unlocked at "
                 .. FormatKills(reward.kills) .. " virtual kills: " .. RewardText(reward) .. "!")
             Flash(false)
             if reward.key == "secret" then
                 PlaySoundFile(SECRET.unlock, "SFX")
-            elseif reward.key == EVENTS.curse.from then
+            elseif reward.key == EVENTS.curse.from and PortraitTheme() == "cthun" then
                 PlaySoundFile(EVENTS.curse.cthun.unlock, "SFX")
             end
         end
     end
     if not dev then
-        QUESTS.Note("earn", amount)
+        QUESTS.Note("earn", kept)
     end
     Refresh()
+    if capAt then
+        raidBoss.Approach()
+    end
+    return kept
 end
 
--- Sound of a catch or a hit: a Diablo cow from the secret reward, the furbolg cry from the sounds
--- reward, a coin before. kill: a furbolg killed (not a giant hit nor a silithid): from tier 7
--- every EVENTS.curse.cthun.every-th one plays a C'Thun wound instead.
+-- The rising text of a gain: "+N", or "Denied" when a raid boss let none of it through.
+local function GainText(kept, amount, prefix)
+    if kept <= 0 and amount > 0 then
+        return "Denied"
+    end
+    return (prefix or "+") .. FormatKills(kept)
+end
+
+-- Sound of a catch or a hit: a Diablo cow with the Hell Bovine portrait theme, the furbolg cry
+-- from the sounds reward, a coin before. kill: a furbolg killed (not a giant hit nor a silithid):
+-- with the C'Thun portrait theme every EVENTS.curse.cthun.every-th one plays a C'Thun wound instead.
 local function PlayCatchSound(kill)
-    local cthun = EVENTS.curse.cthun
-    if kill and Unlocked(EVENTS.curse.from) then
+    local cthun, theme = EVENTS.curse.cthun, PortraitTheme()
+    if kill and theme == "cthun" then
         cthun.kills = cthun.kills + 1
         if cthun.kills % cthun.every == 0 and PlaySoundFile(cthun.wounds[math.random(#cthun.wounds)], "SFX") then
             return
         end
     end
-    if Shows("bovine") and PlaySoundFile(SECRET.sounds[math.random(#SECRET.sounds)], "SFX") then
+    if theme == "bovine" and PlaySoundFile(SECRET.sounds[math.random(#SECRET.sounds)], "SFX") then
         return
     end
     PlaySound(Unlocked("sounds") and SOUNDS.cry or SOUNDS.catch)
@@ -281,7 +307,8 @@ local function CatchRunner(runner, button, byCompanion)
     else
         amount = SHOP.Gain(base * SPELLS.Greed(centerX, caught.y + RUN.size / 2))
     end
-    catchText:SetText("+" .. FormatKills(amount))
+    local kept = AddVirtualKills(amount)
+    catchText:SetText(GainText(kept, amount))
     if caught.golden then
         catchText:SetTextColor(1, 0.82, 0)
         runner.burst:ClearAllPoints()
@@ -295,7 +322,6 @@ local function CatchRunner(runner, button, byCompanion)
     runner.catchAnim:Stop()
     runner.catchAnim:Play()
     SHOP.Burst(centerX, caught.y + RUN.size / 2)
-    AddVirtualKills(amount)
     QUESTS.Note("catch")
     if caught.golden then
         QUESTS.Note("goldcatch")
@@ -383,5 +409,6 @@ end
 
 -- Shared with the other files of the addon.
 ns.runners, ns.giant, ns.events, ns.Busy, ns.ScheduleRun = runners, giant, events, Busy, ScheduleRun
+ns.raidBoss, ns.GainText = raidBoss, GainText
 ns.StopRuns, ns.RunFacing, ns.AddVirtualKills = StopRuns, RunFacing, AddVirtualKills
 ns.PlayCatchSound, ns.CatchRunner, ns.StartRun = PlayCatchSound, CatchRunner, StartRun

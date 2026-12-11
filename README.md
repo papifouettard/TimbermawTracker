@@ -73,6 +73,12 @@ hidden in the options window, and the pops can be turned off.
 From the shop on, a "Bank" line under the virtual kills shows what you have left to spend, and
 for a few seconds its last gain or loss (`Bank: 10T +1B`).
 
+Far up the tiers, raid bosses guard some milestones: once you reach one, your virtual kills stop
+there and the boss comes. Beat him to open his tier and earn his badge, shown above your portrait.
+Lose, and your virtual kills fall back to a lower tier, but your bank, your purchases and your
+rewards stay. If you log out or reload before the fight, a button under the window lets you face
+him when you are ready (the shop stays open meanwhile).
+
 ## Commands
 
 | Command | Effect |

@@ -10,7 +10,7 @@ local events, RunFacing, AddVirtualKills = ns.events, ns.RunFacing, ns.AddVirtua
 local PlayCatchSound, After = ns.PlayCatchSound, ns.After
 local GOLD, GREEN, RED, Float = events.GOLD, events.GREEN, events.RED, events.Float
 local Lose, Finish, starters = events.Lose, events.Finish, events.starters
-local CurseShare = events.CurseShare
+local CurseShare, GainText = events.CurseShare, ns.GainText
 
 -- Raid: furbolgs (`raid.foes`, a pool of models) run at the companion and strike it, each from
 -- its own slot on a ring around it (`raid.slots`, at most EVENTS.raid.max), until the player
@@ -96,11 +96,17 @@ local function Damage(foe)
     local amount = SHOP.Gain(set.worth * SHOP.Value("ready") * (crush and set.crush.factor or 1)
         * (lucky or 1) * AQ("worth") * ramp * events.boost
         * SPELLS.Greed(foe.x + RUN.size / 2, foe.y + RUN.size / 2))
-    local back = math.min(foe.stolen, db.spent)
+    -- What it stole comes back as it was taken (Lose never took more than the balance). Not
+    -- clamped to db.spent: a raid boss defeat may leave it below 0 (docs/raid-bosses.md, F2).
+    local back = foe.stolen
     db.spent = db.spent - back
-    Float("+" .. FormatKills(amount + back) .. (lucky and " x" .. lucky .. "!" or ""),
+    -- A raid boss denying the gain shows "Denied"; what the raider stole still comes back, and
+    -- says so.
+    local kept = AddVirtualKills(amount)
+    local text = kept > 0 and GainText(kept + back, amount)
+        or back > 0 and "Denied, +" .. FormatKills(back) .. " back" or GainText(kept, amount)
+    Float(text .. (lucky and " x" .. lucky .. "!" or ""),
         foe.x + RUN.size / 2, foe.y + RUN.size - 12, lucky and GOLD or GREEN)
-    AddVirtualKills(amount)
     QUESTS.Note("raider")
     if SHOP.Value("beefy") > 0 and math.random() < set.beefy.drop then
         QUESTS.Drop(set.beefy.odds, "a raider")

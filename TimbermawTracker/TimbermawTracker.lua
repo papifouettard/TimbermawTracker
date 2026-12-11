@@ -96,16 +96,21 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         if not FACTIONS[db.faction] then
             db.faction = DEFAULTS.faction
         end
+        -- Before raid bosses, unlocks read the lifetime total: the peak starts there.
+        db.peakKills = math.max(db.peakKills, db.virtualKills)
         -- Items or levels taken out of the shop (SHOP.retired): what was spent on them comes back,
         -- once, and the item keeps the levels it still has.
         for key, prices in pairs(SHOP.retired) do
             local level = db.shop[key]
             local kept = SHOP.items[key] and #SHOP.items[key].prices or 0
             if level and level > kept then
+                -- Never below 0 through the refund, but a raid boss defeat may already have put it
+                -- there (docs/raid-bosses.md, F2): that is kept.
+                local floor = math.min(db.spent, 0)
                 for n = kept + 1, math.min(level, #prices) do
                     db.spent = db.spent - prices[n]
                 end
-                db.spent = math.max(db.spent, 0)
+                db.spent = math.max(db.spent, floor)
                 db.shop[key] = kept > 0 and kept or nil
             end
         end
@@ -123,6 +128,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         charDb.kills = charDb.kills or 0
         PlaceFrame()
         PlaceCompanion()
+        ns.raidBoss.OnLoad()
         SetShown(db.shown)
         return
     end
@@ -190,7 +196,7 @@ frame:RegisterEvent("CVAR_UPDATE") -- enemy nameplates switched on or off
 local function PrintRewards()
     Print("virtual kills: " .. FormatKills(db.virtualKills) .. ". Rewards:")
     for _, reward in ipairs(REWARDS) do
-        local unlocked = reward.kills <= db.virtualKills
+        local unlocked = ns.Reached(reward)
         if unlocked or not reward.secret then
             local mark = unlocked and "|cff00ff00[x]|r " or "|cff999999[ ]|r "
             DEFAULT_CHAT_FRAME:AddMessage(mark .. FormatKills(reward.kills) .. ": " .. RewardText(reward))
@@ -244,11 +250,16 @@ SlashCmdList[SLASH_KEY] = function(input)
         Refresh()
     elseif DEV_MODE and cmd == "bank" and tonumber(arg) and tonumber(arg) >= 0 then
         -- Sets the bank balance by moving db.spent, keeping the levels bought. A balance above the
-        -- lifetime total raises it first, crossing the milestones as the vkills command does.
+        -- lifetime total raises it first, crossing the milestones as the vkills command does, and
+        -- stopping at a raid boss's threshold as in play (that boss then comes). The balance is set
+        -- even so: db.spent then goes below 0, as after a raid boss defeat.
         local target = math.floor(tonumber(arg))
         if target > db.virtualKills then
-            ns.AddVirtualKills(target - db.virtualKills, true)
-            db.virtualKills = target -- exact, whatever the float sum gave
+            local wanted = target - db.virtualKills
+            if ns.AddVirtualKills(wanted, true) == wanted then
+                db.virtualKills = target -- exact, whatever the float sum gave
+                db.peakKills = math.max(db.peakKills, target)
+            end
         end
         db.spent = db.virtualKills - target
         Print("bank set to " .. FormatKills(SHOP.Balance()) .. " (virtual kills "
@@ -443,14 +454,51 @@ SlashCmdList[SLASH_KEY] = function(input)
         SetShown(true)
         ns.StartPop("golden")
     elseif DEV_MODE and cmd == "vkills" and tonumber(arg) and tonumber(arg) >= 0 then
-        -- Going up crosses the milestones as in play, so their message and sound come too.
+        -- Going up crosses the milestones as in play, so their message and sound come too, and
+        -- stops at a raid boss's threshold as in play (that boss then comes). Going down sets the
+        -- lifetime total and the peak there, so the rewards above it lock again, as before the peak.
         local target = math.floor(tonumber(arg))
         if target > db.virtualKills then
-            ns.AddVirtualKills(target - db.virtualKills, true)
+            local wanted = target - db.virtualKills
+            if ns.AddVirtualKills(wanted, true) == wanted then
+                db.virtualKills = target -- exact, whatever the float sum gave
+                db.peakKills = math.max(db.peakKills, target)
+            end
+        else
+            db.virtualKills, db.peakKills = target, target
         end
-        db.virtualKills = target -- exact, whatever the float sum gave
         Print("virtual kills set to " .. FormatKills(db.virtualKills) .. ".")
         Refresh()
+    elseif DEV_MODE and cmd == "raidboss" then
+        -- start [key]: that raid boss now (C'Thun by default), even before his tier; win / lose:
+        -- the fight under way ends so; badge [key] on|off: his badge given or taken; size <px>
+        -- <facing> <cam>: C'Thun's model for the session (cam: camera distance, larger = smaller).
+        local raidBoss, RAIDBOSS = ns.raidBoss, ns.RAIDBOSS
+        local sub, rest = arg:match("^(%a+)%s*(.*)$")
+        if sub == "start" then
+            local boss = RAIDBOSS.bosses[rest ~= "" and rest or "cthun"]
+            if boss then
+                raidBoss.DevStart(boss)
+            end
+        elseif sub == "win" then
+            raidBoss.DevWin()
+        elseif sub == "lose" then
+            raidBoss.DevLose()
+        elseif sub == "badge" then
+            local first, second = rest:match("^(%a+)%s*(%a*)$")
+            local key, state = second ~= "" and first or "cthun", second ~= "" and second or first
+            local boss = RAIDBOSS.bosses[key]
+            if boss and (state == "on" or state == "off") then
+                db.badges[boss.key] = state == "on" or nil
+                Print(boss.badge.name .. (state == "on" and " given." or " taken."))
+                Refresh()
+            end
+        elseif sub == "size" then
+            local size, facing, cam = rest:match("^(%S+)%s*(%S*)%s*(%S*)$")
+            raidBoss.DevSize(tonumber(size), tonumber(facing), tonumber(cam))
+        else
+            Print("raidboss start|win|lose|badge on|off|size <px> <facing> <cam>")
+        end
     else
         -- The dev commands (preview, furbolg, idle, fog, vkills, bank, shop reset, event...) are left out on purpose: the user wants
         -- only the player commands listed, even on the development machine.

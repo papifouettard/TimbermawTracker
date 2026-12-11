@@ -5,7 +5,7 @@ local TEXTURES, ANIM, GIANT, SHOP, SPELLS = ns.TEXTURES, ns.ANIM, ns.GIANT, ns.S
 local QUESTS, FormatKills, frame, AddFade = ns.QUESTS, ns.FormatKills, ns.frame, ns.AddFade
 local decor, NewModel, Pose, ShowModel = ns.decor, ns.NewModel, ns.Pose, ns.ShowModel
 local PickAnim, giant, Busy, ScheduleRun = ns.PickAnim, ns.giant, ns.Busy, ns.ScheduleRun
-local AddVirtualKills, PlayCatchSound = ns.AddVirtualKills, ns.PlayCatchSound
+local AddVirtualKills, PlayCatchSound, GainText = ns.AddVirtualKills, ns.PlayCatchSound, ns.GainText
 
 -- Giant furbolg (reward): over the whole window, in front of it, facing the player. The smoke and
 -- the "+N" texts are on frames of their own around the model, so fading the model does not fade
@@ -181,7 +181,7 @@ do
         local text = texts[textIndex]
         text:ClearAllPoints()
         text:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x, y)
-        text:SetText("+" .. FormatKills(amount))
+        text:SetText(GainText(AddVirtualKills(amount), amount))
         if hit >= maxHit then
             text:SetTextColor(1, 0.82, 0)
         else
@@ -190,7 +190,6 @@ do
         text:Show()
         text.anim:Stop()
         text.anim:Play()
-        AddVirtualKills(amount)
     end
 
     model:SetScript("OnMouseDown", function(_, button)

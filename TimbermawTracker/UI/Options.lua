@@ -256,6 +256,22 @@ do
         end, toggle.secret and function() return Unlocked(toggle.reward) end or nil)
     end
 
+    -- Portrait theme (the user's, 2026-12-10, replacing the Hell Bovine checkbox): one at a time.
+    -- The Hell Bovine is listed only once the secret is reached (it stays a secret); C'Thun shows
+    -- locked until his tier. See PortraitTheme (Core/Rewards.lua).
+    local function AnyPortrait()
+        return Unlocked("secret") or Unlocked(ns.EVENTS.curse.from)
+    end
+    Gap(AnyPortrait)
+    Section("Portrait theme (portrait and sounds)", AnyPortrait)
+    Choice({ { text = "None" },
+             { key = "bovine", text = "Hell Bovine", owned = function() return Unlocked("secret") end },
+             { key = "cthun", text = "C'Thun", locked = ns.EVENTS.curse.from } },
+        ns.PortraitTheme, function(key)
+            db.portrait = key or "none"
+            Refresh()
+        end, AnyPortrait)
+
     -- Cosmetics bought in the shop (the user's wish, 2026-12-04): per look, "None" and the items
     -- owned; a look shows once one of its items is owned, the section once any is. Themes are in
     -- "Window theme" above. This is the only place to turn them on or off (the shop's Use buttons

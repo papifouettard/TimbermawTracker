@@ -296,9 +296,12 @@ local PARTICLES = 12
 -- quests: active (the quest log: { key, progress, goal (earn only), seen (all only) }), items
 -- (count owned by QUESTS.items key), wait (seconds of play before the next offer), offered (the
 -- companion has a quest to give), see QUESTS.
+-- peakKills: the highest lifetime total ever reached, which unlocks read (a raid boss defeat lowers
+-- the total, never what is unlocked); badges: the raid bosses beaten, by RAIDBOSS key; portrait:
+-- the portrait theme picked in the options (nil: the default, "none", or a key, PortraitTheme).
 local DEFAULTS = { shown = true, virtualKills = 0, pop = true, hidden = {},
                    spent = 0, shop = {}, looks = {}, faction = "timbermaw", killCaps = {},
-                   mana = 0, manaTime = 0, spells = {}, quests = {} }
+                   mana = 0, manaTime = 0, spells = {}, quests = {}, peakKills = 0, badges = {} }
 
 local GetCount = (C_Item and C_Item.GetItemCount) or GetItemCount
 local GetIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon

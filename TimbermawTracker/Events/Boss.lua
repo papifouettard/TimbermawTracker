@@ -5,7 +5,7 @@ local TEXTURES, ANIM, EVENTS, SHOP, SPELLS = ns.TEXTURES, ns.ANIM, ns.EVENTS, ns
 local QUESTS, FormatKills, frame, AddFade = ns.QUESTS, ns.FormatKills, ns.frame, ns.AddFade
 local decor, NewModel, Pose, ShowModel = ns.decor, ns.NewModel, ns.Pose, ns.ShowModel
 local SetGoldFog, PickAnim, events = ns.SetGoldFog, ns.PickAnim, ns.events
-local AddVirtualKills = ns.AddVirtualKills
+local AddVirtualKills, GainText = ns.AddVirtualKills, ns.GainText
 local GOLD, RED, GREY, Float = events.GOLD, events.RED, events.GREY, events.Float
 local CenterOf, Lose, Finish = events.CenterOf, events.Lose, events.Finish
 local starters, CurseShare = events.starters, events.CurseShare
@@ -177,8 +177,7 @@ function sword.Resolve(clicked, x, y)
         * events.boost * SPELLS.Greed(x, y))
     -- Cursed: EVENTS.curse.boss.gain of the balance (as it was before the hit) on top.
     amount = amount + (boss.cursed and CurseShare(EVENTS.curse.boss.gain) or 0)
-    Float("+" .. FormatKills(amount), x, y, GOLD, true)
-    AddVirtualKills(amount)
+    Float(GainText(AddVirtualKills(amount), amount), x, y, GOLD, true)
     QUESTS.Note("strike")
 end
 

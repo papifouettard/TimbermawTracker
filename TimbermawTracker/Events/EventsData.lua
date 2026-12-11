@@ -84,7 +84,9 @@ local EVENTS = {
         raid = { odds = 4, steal = 0.01, npc = 15229, death = 718 },
         aura = { 1, 0.1, 0.05 },
         fog = { r = 0.85, g = 0.05, b = 0.05, near = 0, far = 20 },
-        cthun = { npc = 15727, zoom = 0, every = 20, kills = 0, wounds = {} }, -- files set below
+        -- cam: the window portrait's camera distance, a little farther than the client's 1 (the
+        -- user, 2026-12-11: "zoom out a little"; the shell stays, unlike the raid boss's eye).
+        cthun = { npc = 15727, zoom = 0, cam = 1.3, every = 20, kills = 0, wounds = {} }, -- files set below
     },
     -- A boss (user: NPC 247207) faces the player for `time` seconds (user: 20) in the middle of the
     -- screen, `size` pixels. A shield shows on its left every 1 to 2 seconds for 1 second (user): a

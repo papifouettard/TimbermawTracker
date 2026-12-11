@@ -244,8 +244,11 @@ local function StartIdle(kind)
     IDLE_SCENES[kind](scene)
 end
 
+-- companion.frozen: a raid boss fight, where it does nothing by itself (no scene, roar, wander nor
+-- rush) but can still be dragged (docs/raid-bosses.md R7).
 C_Timer.NewTicker(COMPANION.idleDelay, function()
-    if companion:IsVisible() and Unlocked("scenes") and not companion.dragging and not companion.scene then
+    if companion:IsVisible() and Unlocked("scenes") and not companion.dragging and not companion.scene
+            and not companion.frozen then
         StartIdle()
     end
 end)
@@ -253,7 +256,8 @@ end)
 -- The companion stands up and roars for two seconds, cutting short any idle scene, but not a rush
 -- nor a raid (golden event).
 local function Cheer()
-    if not companion:IsShown() or companion.dragging or (companion.scene and (companion.scene.rush or companion.scene.raid)) then
+    if not companion:IsShown() or companion.dragging or companion.frozen
+            or (companion.scene and (companion.scene.rush or companion.scene.raid)) then
         return
     end
     StopIdle()
@@ -301,7 +305,7 @@ companion:SetScript("OnMouseUp", function(self, button)
     if button ~= "LeftButton" or self.dragged or QUESTS.Accept() then
         return
     end
-    if self.talking or not Shows("bovine") then
+    if self.talking or ns.PortraitTheme() ~= "bovine" then
         return
     end
     if PlaySoundFile(SECRET.dir .. COMPANION.talk.file, "SFX") then
@@ -381,7 +385,7 @@ do
         C_Timer.After(seconds or math.random(set.delay[1], set.delay[2]), function()
             if not (ns.loaded and companion:IsVisible() and Unlocked("wander")) then
                 Schedule()
-            elseif companion.scene or companion.dragging then
+            elseif companion.scene or companion.dragging or companion.frozen then
                 Schedule(set.retry)
             else
                 companion.Wander()

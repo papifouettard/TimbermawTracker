@@ -5,7 +5,7 @@ local RUN, EVENTS, SHOP, QUESTS, FormatKills = ns.RUN, ns.EVENTS, ns.SHOP, ns.QU
 local events, AddVirtualKills, StartRun = ns.events, ns.AddVirtualKills, ns.StartRun
 local GOLD, RED, Float, Lose = events.GOLD, events.RED, events.Float, events.Lose
 local Finish, starters, Share = events.Finish, events.starters, events.Share
-local CurseShare = events.CurseShare
+local CurseShare, GainText = events.CurseShare, ns.GainText
 
 -- Golden chain: EVENTS.chain.count golden furbolgs one after another, running any way, each
 -- worth `factor` times the one before (the clicked one being worth SHOP.Value("gold")); the
@@ -38,8 +38,8 @@ function starters.chain(token)
             -- Golden Tithe (shop): each runner also gives `tithe` of the balance.
             local tithe = SHOP.Value("tithe") > 0 and Share(set.tithe) or 0
             if tithe > 0 then
-                Float("Tithe +" .. FormatKills(tithe), caught.x + RUN.size / 2, caught.y + RUN.size + 14, GOLD)
-                AddVirtualKills(tithe)
+                Float("Tithe " .. GainText(AddVirtualKills(tithe), tithe), caught.x + RUN.size / 2,
+                    caught.y + RUN.size + 14, GOLD)
             end
             C_Timer.After(set.gap, Next)
         end

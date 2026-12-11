@@ -133,7 +133,7 @@ do
         local scene = companion.scene
         if not (ns.loaded and db.companionAt and companion:IsVisible()
                 and (Unlocked("rush") or set.forced or SPELLS.Frenzy()))
-                or companion.dragging or (scene and scene.raid)
+                or companion.dragging or companion.frozen or (scene and scene.raid)
                 or (scene and scene.rush and (scene.runner or scene.striking)) then
             return
         end

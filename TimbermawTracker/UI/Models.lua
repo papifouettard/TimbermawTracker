@@ -52,18 +52,32 @@ end
 -- model is shown and has no model file yet, SetCreature is tried again every second, 30 times at
 -- most. GetModelFileID tells whether it has one; on a client without it, OnModelLoaded (`loaded`)
 -- does. model.retry tells the current chain of tries, so showing it again starts a single new one.
+-- model.display (a creature display id), when set, is used instead of the NPC: SetDisplayInfo
+-- needs no creature cache, which a creature the player never met may not get after a game start
+-- (the raid boss's eye showed nothing after one, the user, 2026-12-12). Even so, the first time
+-- after a game start (and after a /reload) the eye stayed empty, and showing it a second time
+-- worked: probably the client reports the model file at once (it is in the display data) before reading
+-- it. So a display model is set again 3 times, a second apart, whatever it
+-- reports. Only display models: setting a runner again would restart its animation.
 local function ShowModel(model, shown)
     if shown and not model:IsShown() then
         model:Show()
         model.retry = (model.retry or 0) + 1
         local chain, tries = model.retry, 0
         local function Load()
-            model:SetCreature(model.npc or RUN.npc)
+            if model.display and model.SetDisplayInfo then
+                model:SetDisplayInfo(model.display)
+            else
+                model:SetCreature(model.npc or RUN.npc)
+            end
             ApplyPose(model)
             tries = tries + 1
             C_Timer.After(1, function()
                 local ok, fileId = pcall(model.GetModelFileID, model)
                 local loaded = (ok and fileId ~= nil and fileId ~= 0) or (not ok and model.loaded)
+                if model.display and tries <= 3 then
+                    loaded = false
+                end
                 if model.retry == chain and model:IsShown() and not loaded and tries < 30 then
                     Load()
                 end

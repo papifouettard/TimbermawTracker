@@ -407,7 +407,7 @@ do
             return
         end
         local state = State()
-        if not state.offered then
+        if not state.offered and not ns.raidBoss.Blocks() then -- paused by a raid boss (R6)
             state.wait = math.max(0, state.wait - elapsed)
             if state.wait <= 0 and #state.active < QUESTS.Max() then
                 state.offered = true

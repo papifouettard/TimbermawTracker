@@ -4,7 +4,7 @@
 local ADDON_NAME, ns = ...
 local SLASH, TEXTURES, COMPANION, GOLDEN = ns.SLASH, ns.TEXTURES, ns.COMPANION, ns.GOLDEN
 local SWARM, GIANT, EVENTS, SHOP, QUESTS = ns.SWARM, ns.GIANT, ns.EVENTS, ns.SHOP, ns.QUESTS
-local db, FormatKills = ns.db, ns.FormatKills
+local db, FormatKills, RAIDBOSS = ns.db, ns.FormatKills, ns.RAIDBOSS
 
 -- Titles of the shop tiers (the user's, 2026-12-06): from tier 4 (10T) each tier gives a title,
 -- six ranks per group. Divine in the Secret God's color; Godly the same, shining; Ultimate in
@@ -185,6 +185,19 @@ do
         table.insert(REWARDS, { kills = 10 * unit, key = key, text = text })
     end
 
+    -- A tier with a raid boss warns of the fight (its threshold read once every tier is listed).
+    for _, reward in ipairs(REWARDS) do
+        local boss = reward.key and RAIDBOSS.byTier[reward.key]
+        if boss then
+            for _, fallback in ipairs(REWARDS) do
+                if fallback.key == boss.defeat then
+                    reward.text = reward.text .. ". RAID BOSS: " .. boss.name .. " guards this tier, beat him to open it"
+                        .. " (lose, and your virtual kills fall back to " .. FormatKills(fallback.kills) .. ")"
+                end
+            end
+        end
+    end
+
     -- Tier titles (see TITLES): group by tier, rank by place in the group.
     for _, reward in ipairs(REWARDS) do
         local n = reward.key and tonumber(reward.key:match("^tier(%d+)$"))
@@ -211,8 +224,30 @@ for _, reward in ipairs(REWARDS) do
     end
 end
 
+-- A raid boss holds its tier back until its badge is won (docs/raid-bosses.md, R11), and every
+-- milestone above it too: a player already past his tier when he came (R3) keeps none of them.
+local function Holds(key)
+    local at = key and REWARD_AT[key]
+    if not at then
+        return false
+    end
+    for _, boss in ipairs(RAIDBOSS.bosses) do
+        if not db.badges[boss.key] and at >= REWARD_AT[boss.tier] then
+            return true
+        end
+    end
+    return false
+end
+
+-- Unlocks read the highest total ever reached, db.peakKills, not the lifetime total: a raid boss
+-- defeat lowers the total, and nothing unlocked or bought is taken back (R13).
 local function Unlocked(key)
-    return db.virtualKills >= REWARD_AT[key]
+    return db.peakKills >= REWARD_AT[key] and not Holds(key)
+end
+
+-- A milestone, titled or not, is reached (the same rule as Unlocked).
+local function Reached(reward)
+    return db.peakKills >= reward.kills and not Holds(reward.key)
 end
 
 -- Reward visuals the options window can hide (db.hidden[key] = true), each with the reward that
@@ -224,10 +259,6 @@ local TOGGLES = {
     { key = "companion", reward = "companion", text = "Furbolg companion" },
     { key = "giant",     reward = "giant",     text = "Giant furbolgs in front of the window" },
     { key = "statue",    reward = "legend",    text = "Golden statuette by the standing dial" },
-    -- The secret's Diablo theme (the user's wish, 2026-12-07): cow cries on catches, the Hell
-    -- Bovine portrait (until C'Thun's) and the companion's voice. Hidden from the options until
-    -- reached (`secret`), like the secret itself.
-    { key = "bovine",    reward = "secret",    text = "Hell Bovine theme: cow cries, portrait, companion voice", secret = true },
 }
 for _, toggle in ipairs(TOGGLES) do
     TOGGLES[toggle.key] = toggle
@@ -236,6 +267,30 @@ end
 -- A reward visual is shown: unlocked and not hidden in the options window.
 local function Shows(key)
     return Unlocked(TOGGLES[key].reward) and not db.hidden[key]
+end
+
+-- Portrait themes, one at a time, picked in the options (db.portrait; the user's, 2026-12-10, a
+-- dropdown replacing the Hell Bovine checkbox). The Hell Bovine (the secret's Diablo theme): cow
+-- cries on catches, its portrait, the companion's voice. C'Thun (from the curse's tier): his
+-- portrait, CThunDeathIsClose on reaching that tier and a wound every 20th furbolg. A theme not
+-- picked plays nothing of its own. The curse itself and the raid boss fight do not depend on it.
+-- db.portrait: nil follows the default, "none", or a key; the reward each key needs:
+local PORTRAITS = { bovine = "secret", cthun = EVENTS.curse.from }
+
+-- The portrait theme in use, or nil. Default (nothing picked yet): what showed before the
+-- dropdown, C'Thun from his tier, else the Hell Bovine unless its old checkbox was unchecked.
+local function PortraitTheme()
+    local picked = db.portrait
+    if picked == "none" then
+        return nil
+    elseif picked and PORTRAITS[picked] and Unlocked(PORTRAITS[picked]) then
+        return picked
+    elseif Unlocked(PORTRAITS.cthun) then
+        return "cthun"
+    elseif Unlocked(PORTRAITS.bovine) and not db.hidden.bovine then
+        return "bovine"
+    end
+    return nil
 end
 
 -- "a furbolg head and the title Timbermaw WoodBender", or "the title Timbermaw Warder" alone
@@ -252,7 +307,7 @@ end
 function TITLES.Current()
     local current
     for _, reward in ipairs(REWARDS) do
-        if reward.title and reward.kills <= db.virtualKills and not db.hidden.title then
+        if reward.title and Reached(reward) and not db.hidden.title then
             current = reward
         end
     end
@@ -261,20 +316,26 @@ end
 
 -- "Timbermaw WoodBender  Virtual kills: 37 (next reward at 50)", then the bank line.
 local function VirtualLine()
+    -- The first milestone not reached; a raid boss's tier already at hand waits for the fight.
     local nextReward
     for _, reward in ipairs(REWARDS) do
-        if reward.kills > db.virtualKills and not reward.secret then
-            nextReward = reward.kills
+        if not Reached(reward) and not reward.secret then
+            nextReward = reward
             break
         end
     end
     local current = TITLES.Current()
     local title = current and (TITLES.Text(current, GetTime()) .. "  ") or ""
-    local goal = nextReward and ("next reward at " .. FormatKills(nextReward)) or "all rewards unlocked"
+    local goal = "all rewards unlocked"
+    if nextReward and Holds(nextReward.key) and db.virtualKills >= nextReward.kills then
+        goal = "beat " .. RAIDBOSS.byTier[nextReward.key].name .. " for the next reward"
+    elseif nextReward then
+        goal = "next reward at " .. FormatKills(nextReward.kills)
+    end
     return string.format("%sVirtual kills: %s (%s)", title, FormatKills(db.virtualKills), goal) .. SHOP.BankLine()
 end
 
 -- Shared with the other files of the addon.
 ns.TITLES, ns.REWARDS, ns.THEMES, ns.REWARD_AT = TITLES, REWARDS, THEMES, REWARD_AT
 ns.Unlocked, ns.TOGGLES, ns.Shows, ns.RewardText = Unlocked, TOGGLES, Shows, RewardText
-ns.VirtualLine = VirtualLine
+ns.VirtualLine, ns.Holds, ns.Reached, ns.PortraitTheme = VirtualLine, Holds, Reached, PortraitTheme

@@ -71,16 +71,18 @@ const AFTER_HOURS = 5;    // a run goes on that long after its last purchase
 // to click a watched lone furbolg; swarm: clicks per second in a swarm, swarmAcc their accuracy;
 // giant: clicks per second; chain: odds to catch each chain runner; sword / shield: odds to click
 // them; raid: clicks per second in a raid, raidEscape: raider strikes landing per raid (x5 s);
-// totemCover: share of catches within the totem's radius; qph: quests done per hour.
+// totemCover: share of catches within the totem's radius; qph: quests done per hour; bossWin: odds
+// to beat a raid boss in one fight (assistant's guess, 2026-12-10: C'Thun's beams and missed claw
+// shields take 25 life points).
 const PROFILES = {
   good:    { attention: 0.9, single: 0.92, swarm: 2.5, swarmAcc: 0.8, giant: 6, chain: 0.85,
-             sword: 0.75, shield: 0.8, raid: 3, raidEscape: 2, totemCover: 0.7, qph: 5 },
+             sword: 0.75, shield: 0.8, raid: 3, raidEscape: 2, totemCover: 0.7, qph: 5, bossWin: 0.85 },
   regular: { attention: 0.75, single: 0.88, swarm: 2, swarmAcc: 0.7, giant: 5, chain: 0.8,
-             sword: 0.65, shield: 0.7, raid: 2.5, raidEscape: 3, totemCover: 0.6, qph: 4 },
+             sword: 0.65, shield: 0.7, raid: 2.5, raidEscape: 3, totemCover: 0.6, qph: 4, bossWin: 0.7 },
   average: { attention: 0.6, single: 0.85, swarm: 1.2, swarmAcc: 0.6, giant: 4, chain: 0.7,
-             sword: 0.5, shield: 0.55, raid: 1.5, raidEscape: 5, totemCover: 0.4, qph: 3 },
+             sword: 0.5, shield: 0.55, raid: 1.5, raidEscape: 5, totemCover: 0.4, qph: 3, bossWin: 0.5 },
   casual:  { attention: 0.5, single: 0.85, swarm: 1.5, swarmAcc: 0.6, giant: 4, chain: 0.75,
-             sword: 0.55, shield: 0.6, raid: 2, raidEscape: 4, totemCover: 0.5, qph: 3 },
+             sword: 0.55, shield: 0.6, raid: 2, raidEscape: 4, totemCover: 0.5, qph: 3, bossWin: 0.55 },
 };
 // Further assumptions of the rules, unverified in game: the companion's rush catches this share
 // of the lone runners the player misses (by Associate / Best Friend bought) and this many swarm
@@ -91,8 +93,12 @@ const PROFILES = {
 // x t25Kills kills per second (its one-shots are counted apart, from the Lua's odds). Quests: the
 // player is held back by the offers, so Questie Installed raises qph as the delay shrinks, and
 // Scribble's larger log raises it by scribbleQph (fewer offers lost while the log is full).
+// Raid bosses: a fight lasts bossOpen seconds (C'Thun's first eye beam) plus his life over the
+// player's clicks on him (giant clicks per second x bossClicks, the rest of the time on the adds)
+// and bossEventDps (his events' worths over an event and its gap: (200 + 400) / 2 every ~25 s); a
+// lost fight ends halfway on average.
 const ASSUME = { rushSingle: [0.4, 0.6, 0.8], rushSwarm: 0.3, crushKills: 1.5, aqKills: 1.3, raidCap: 1.5, caughtTime: 1.5,
-                 silithidStrikes: 2, t25Kills: 1.3, scribbleQph: 1.15 };
+                 silithidStrikes: 2, t25Kills: 1.3, scribbleQph: 1.15, bossOpen: 20, bossClicks: 0.6, bossEventDps: 12 };
 // "curse": the shares of the balance a cursed chain or boss gives (EVENTS.curse); "aggedon": a
 // golden swarm's catches with Swarmageddon (SWARM.aggedon).
 const SOURCES = ["single", "golden", "swarm", "giant", "chain", "tithe", "bonus", "boss", "raid", "curse", "aggedon"];
@@ -364,6 +370,11 @@ function readGame(src, toc) {
               shamelem: opt("SPELLS.shamelem", () => ({ max: need("SPELLS.shamelem.max"), fail: need("SPELLS.shamelem.fail") })),
               decursive: opt("SPELLS.decursive", () => ({ max: need("SPELLS.decursive.max"), mana: need("SPELLS.decursive.mana") })) },
     questDelay: need("QUESTS.delay"), questie: L.get("QUESTS.questie") ?? 0,
+    // Raid bosses (RAIDBOSS, none before them): the tier each guards, where a defeat sends back.
+    bosses: opt("RAIDBOSS", () => list("RAIDBOSS.bosses").map(b => {
+      if (!(b.tier in unlockAt) || !(b.defeat in unlockAt)) throw new Error("Raid boss " + b.key + ": unknown tier.");
+      return { key: b.key, tier: b.tier, at: unlockAt[b.tier], floor: unlockAt[b.defeat], life: b.life };
+    })) || [],
   };
   for (const p in PROFILES) if (PROFILES[p].qph > 3600 / C.questDelay) throw new Error("Profile " + p + " does quests faster than QUESTS.delay allows.");
 
@@ -376,7 +387,7 @@ function readGame(src, toc) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The rules: one pop at a time, as the addon plays it (see TimbermawTracker/CLAUDE.md).
+// The rules: one pop at a time, as the addon plays it (see docs/timbermaw/, by topic).
 // S is the whole state of a run (plain data, so a copy of it measures a purchase); T records the
 // report's figures, null while measuring.
 function rng(S) { // mulberry32, its state kept in S
@@ -391,13 +402,21 @@ const RI = (S, a, b) => a + Math.floor(rng(S) * (b - a + 1));
 function newState(G, seed) {
   const lvl = {};
   for (const k in G.items) lvl[k] = 0;
-  return { seed, lvl, total: 0, spent: 0, income: 0, t: 0, streak: 0, qmult: 1, mana: 0, totemLeft: 0, questClock: 0 };
+  return { seed, lvl, total: 0, peak: 0, badges: {}, fights: 0, defeats: 0,
+           spent: 0, income: 0, t: 0, streak: 0, qmult: 1, mana: 0, totemLeft: 0, questClock: 0 };
 }
-const cloneState = S => ({ ...S, lvl: { ...S.lvl } });
+const cloneState = S => ({ ...S, lvl: { ...S.lvl }, badges: { ...S.badges } });
+
+// Raid bosses (docs/raid-bosses.md): a tier guarded by a boss not beaten yet is not reached
+// (Holds), nor any above it; unlocks read the peak of the lifetime total, which a defeat does not lower.
+const holds = (G, S, key) => G.C.bosses.some(b => !S.badges[b.key] && G.unlockAt[key] >= b.at);
+const reached = (G, S, key) => S.peak >= G.unlockAt[key] && !holds(G, S, key);
+// The boss waiting for the player: the lowest not beaten whose tier the total has reached.
+const waiting = (G, S) => G.C.bosses.find(b => !S.badges[b.key] && S.total >= b.at);
 
 function play(G, P, S, T) {
   const C = G.C, items = G.items;
-  const has = k => S.total >= G.unlockAt[k];
+  const has = k => reached(G, S, k);
   const val = k => items[k].values[S.lvl[k]];
   const owned = k => S.lvl[k] > 0; // false for an item the Lua does not have (undefined)
   const chain = keys => { let v = val(keys[0]); for (let i = 1; i < keys.length; i++) if (owned(keys[i])) v = val(keys[i]); return v; };
@@ -407,7 +426,13 @@ function play(G, P, S, T) {
   const rush = () => has("rush") ? chain(["associate", "best"]) : -1;
   const greed = () => (S.totemLeft <= 0 || rng(S) >= P.totemCover) ? 1
     : owned("greeeed") ? C.spells.greeeedFactor : C.spells.totemFactor;
-  const credit = (g, src) => { S.total += g; S.income += g; if (T) T.gain(S, g, src); };
+  // A raid boss caps the gains at his tier's threshold and denies them while he waits (R1, R2).
+  const credit = (g, src) => {
+    if (waiting(G, S)) return;
+    const next = G.C.bosses.find(b => !S.badges[b.key] && b.at > S.total);
+    if (next && S.total + g > next.at) g = next.at - S.total;
+    S.total += g; S.peak = Math.max(S.peak, S.total); S.income += g; if (T) T.gain(S, g, src);
+  };
   const gain = (base, src) => { S.streak++; credit(Math.ceil(base * combo() * val("fed") * S.qmult), src); };
   const lose = amount => { const l = Math.min(amount, balance()); S.spent += l; S.income -= l; };
   const scale = base => base * combo() * val("fed");
@@ -513,6 +538,27 @@ function play(G, P, S, T) {
     if (T) T.end(S);
   }
 
+  // A raid boss waiting is fought at once (the shop stays open before: the run loop buys first).
+  // Nothing pops, no mana nor quest comes meanwhile (R6). Won: his badge. Lost: the total back to
+  // his defeat tier, the balance untouched (R12, R13).
+  const boss = waiting(G, S);
+  if (boss) {
+    const time = ASSUME.bossOpen + boss.life / (P.giant * ASSUME.bossClicks + ASSUME.bossEventDps);
+    S.fights++;
+    S.streak = 0;
+    if (rng(S) < P.bossWin) {
+      S.t += time;
+      S.badges[boss.key] = true;
+      if (T) T.gain(S, 0, "single"); // records the tier reached
+    } else {
+      S.t += time / 2;
+      S.defeats++;
+      const lost = S.total - boss.floor;
+      S.total -= lost; S.spent -= lost;
+    }
+    return;
+  }
+
   // One pop: wait for it, then a giant, a swarm or a lone furbolg.
   advance(U(S, ...C.runDelay) * val("bait"));
   const watch = rng(S) < P.attention;
@@ -572,7 +618,7 @@ function available(G, S) {
     const it = G.items[k], n = S.lvl[k];
     if (n >= it.prices.length) continue;
     const u = it.unlocks[n];
-    if (u && S.total < G.unlockAt[u]) continue;
+    if (u && !reached(G, S, u)) continue;
     if (it.requires && S.lvl[it.requires] === 0) continue;
     out.push({ key: k, level: n + 1, price: it.prices[n] });
   }
@@ -616,7 +662,7 @@ function run(G, P, seed) {
   const T = {
     ev: null, evGain: 0,
     gain(S, g, src) {
-      while (phase + 1 < stretches.length && S.total >= stretches[phase + 1].at) {
+      while (phase + 1 < stretches.length && reached(G, S, stretches[phase + 1].key)) {
         phase++;
         rec.reached[stretches[phase].key] = S.t / 3600;
       }
@@ -635,7 +681,7 @@ function run(G, P, seed) {
   const allLevels = Object.values(G.items).reduce((a, it) => a + it.prices.length, 0);
   const cap = CAP_HOURS * 3600;
   while (S.t < cap) {
-    if (S.total >= G.unlockAt.shop) {
+    if (reached(G, S, "shop")) {
       const open = available(G, S).length + Object.values(S.lvl).reduce((a, b) => a + b, 0);
       if (!target || S.t >= chooseAt || open !== opened) {
         target = choose(G, P, S, ++salt); chooseAt = S.t + EVAL.every * 3600; opened = open;
@@ -653,6 +699,7 @@ function run(G, P, seed) {
   }
   rec.hours = S.t / 3600;
   rec.complete = rec.bought.length === allLevels;
+  rec.fights = S.fights; rec.defeats = S.defeats;
   return rec;
 }
 
@@ -674,7 +721,7 @@ const pct = x => Math.round(x * 100) + "%";
 const stretchName = (G, i) => fmtKills(G.stretches[i].at) + " → " + (i + 1 < G.stretches.length ? fmtKills(G.stretches[i + 1].at) : "end");
 
 function analyse(G, runsBy) {
-  const A = { times: {}, alerts: [], sources: {}, late: [] };
+  const A = { times: {}, alerts: [], sources: {}, late: [], bosses: {} };
   const S = G.stretches;
   for (const p in runsBy) {
     const runs = runsBy[p];
@@ -683,6 +730,7 @@ function analyse(G, runsBy) {
       span: median(runs.map(r => (r.reached[s.key] ?? Infinity) - (i ? r.reached[S[i - 1].key] ?? Infinity : 0)).map(x => isNaN(x) ? Infinity : x)),
     }));
     A.times[p].end = median(runs.map(r => r.complete ? Math.max(...r.bought.map(b => b.at)) : Infinity));
+    A.bosses[p] = { fights: median(runs.map(r => r.fights || 0)), defeats: median(runs.map(r => r.defeats || 0)), most: Math.max(...runs.map(r => r.defeats || 0)) };
     A.sources[p] = S.map((s, i) => {
       const shares = {};
       for (const src of SOURCES) shares[src] = median(runs.map(r => {
@@ -774,6 +822,9 @@ function report(G, A, base, BA, seeds) {
     say([fmtKills(s.at)].concat(profs.map(p => (bi >= 0 ? cell(BA, p, bi) + " → " : base ? "new → " : "") + cell(A, p, i))).join(" | "));
   });
   say(["all bought"].concat(profs.map(p => (base ? fmtH(BA.times[p].end) + " → " : "") + fmtH(A.times[p].end))).join(" | "));
+  if (G.C.bosses.length) {
+    say(["raid boss defeats, median (most)"].concat(profs.map(p => A.bosses[p].defeats + " (" + A.bosses[p].most + ")")).join(" | "));
+  }
   say("");
 
   const fresh = [], silenced = [];
@@ -804,6 +855,7 @@ function report(G, A, base, BA, seeds) {
   say("   Call of the Tribe (the player only plants");
   say("   Totems of Greed), quest goals (a quest is done every 1/qph hours), the raid's companion slots and AQ40's crowd");
   say("   beyond the kill rate assumptions, the Diplomat bonus (reputation only). Assumptions: PROFILES and ASSUME in this page.");
+  if (G.C.bosses.length) say("   Raid bosses: fought at once, won by the odds PROFILES.bossWin, lasting ASSUME.boss* (guesses).");
   return lines.join("\n");
 }
 

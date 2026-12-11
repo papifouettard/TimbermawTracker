@@ -5,7 +5,7 @@ local RUN, EVENTS, SHOP, QUESTS, SOUNDS = ns.RUN, ns.EVENTS, ns.SHOP, ns.QUESTS,
 local db, FormatKills, Unlocked, Shows = ns.db, ns.FormatKills, ns.Unlocked, ns.Shows
 local frame, AddFade, decor, companion, Refresh = ns.frame, ns.AddFade, ns.decor, ns.companion, ns.Refresh
 local events, Busy, ScheduleRun = ns.events, ns.Busy, ns.ScheduleRun
-local AddVirtualKills, SPELLS = ns.AddVirtualKills, ns.SPELLS
+local AddVirtualKills, SPELLS, GainText = ns.AddVirtualKills, ns.SPELLS, ns.GainText
 
 -- Golden events (reward at 20000, the user's design; see EVENTS): a lone golden furbolg the player
 -- clicks sets off one at random: a golden chain, a raid on the companion (only while it shows), a
@@ -109,9 +109,8 @@ end
 function starters.bonus(token, caught)
     local x, y = CaughtPoint(caught)
     local amount = math.max(1, Share(SHOP.Value("lucky")))
-    Float("Lucky find! +" .. FormatKills(amount), x, y, GOLD, true)
+    Float("Lucky find! " .. GainText(AddVirtualKills(amount), amount), x, y, GOLD, true)
     PlaySound(SOUNDS.catch)
-    AddVirtualKills(amount)
     Finish(token)
 end
 
@@ -166,7 +165,7 @@ end
 -- time, else one of the others at random, the raid only while the companion shows. From the
 -- curse's tier a chain, boss or raid is cursed one time in EVENTS.curse.odds[kind].
 function events.Start(caught)
-    if events.active or not frame:IsShown() then
+    if events.active or not frame:IsShown() or ns.raidBoss.Blocks() then
         return
     end
     if Unlocked(EVENTS.tribute.from) and math.random() < EVENTS.tribute.odds then

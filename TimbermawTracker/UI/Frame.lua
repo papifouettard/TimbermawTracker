@@ -15,6 +15,7 @@ local LAYOUT = {
     widthBounds = { 260, 520 },
     headSize = 28,     -- furbolg head before the virtual kills line, at the default width
     bovineScale = 1.5, -- the secret Hell Bovine is a whole body: 1.5 times the head
+    badgeSize = 20,    -- raid boss badges above the portrait, at the default width
 }
 
 -- Window font: the small highlight font, one pixel larger (user's wish), scaled by LayoutText.

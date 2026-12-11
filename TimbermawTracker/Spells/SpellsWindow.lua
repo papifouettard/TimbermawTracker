@@ -124,6 +124,8 @@ do
             return "|cff1eff00In effect: " .. Clock(state.frenzy) .. " left.|r", false, true
         elseif key == "focus" and state.focus then
             return "|cff1eff00In effect: your next spell cannot fail.|r", false, true
+        elseif ns.raidBoss.Blocks() then -- the clicker is paused by a raid boss (R6)
+            return "|cffff2020Not while a raid boss is here.|r", false
         elseif key == "frenzy" and not companion:IsVisible() then
             return "Needs your companion on the screen.", false
         elseif POPS[key] and not frame:IsShown() then
@@ -367,7 +369,7 @@ do
             return
         end
         local max = SPELLS.Max()
-        if db.mana < max then
+        if db.mana < max and not ns.raidBoss.Blocks() then -- a raid boss pauses the regeneration (R6)
             db.manaTime = db.manaTime + elapsed
             local regen = SPELLS.Regen()
             while db.manaTime >= regen and db.mana < max do

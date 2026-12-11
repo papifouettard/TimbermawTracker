@@ -15,7 +15,7 @@ local bottomText, virtualText, flash, glow = ns.bottomText, ns.virtualText, ns.f
 local themeLight, decor, dial, sprig = ns.themeLight, ns.decor, ns.dial, ns.sprig
 local laurels, badge, NewModel, Pose = ns.laurels, ns.badge, ns.NewModel, ns.Pose
 local ShowModel, companion, PlaceCompanion = ns.ShowModel, ns.companion, ns.PlaceCompanion
-local Cheer = ns.Cheer
+local Cheer, PortraitTheme, RAIDBOSS = ns.Cheer, ns.PortraitTheme, ns.RAIDBOSS
 
 local statue = NewModel(decor, 40)
 statue:SetPoint("BOTTOMLEFT", dial, "BOTTOMRIGHT", 0, -6)
@@ -67,6 +67,46 @@ do
             ShowFrame()
         end
     end)
+end
+
+-- Raid boss badges (docs/raid-bosses.md R11): one icon per boss beaten, in a row above the
+-- portrait at the bottom left of the window, the badge's name in a tooltip. badges.count: how many
+-- show (Sync), read by LayoutText to make room for them.
+local badges = CreateFrame("Frame", nil, frame)
+badges:SetSize(1, 1)
+badges.icons, badges.count = {}, 0
+
+function badges.Sync()
+    local count = 0
+    for _, boss in ipairs(RAIDBOSS.bosses) do
+        if db.badges[boss.key] then
+            count = count + 1
+            local icon = badges.icons[count]
+            if not icon then
+                icon = CreateFrame("Frame", nil, badges)
+                icon.texture = icon:CreateTexture(nil, "ARTWORK")
+                icon.texture:SetAllPoints()
+                icon.texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                icon:EnableMouse(true)
+                icon:SetScript("OnEnter", function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                    GameTooltip:AddLine(self.boss.badge.name)
+                    GameTooltip:AddLine(self.boss.name .. " slain.", 1, 1, 1)
+                    GameTooltip:Show()
+                end)
+                icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                badges.icons[count] = icon
+            end
+            icon.boss = boss
+            icon.texture:SetTexture(boss.badge.icon)
+            icon:Show()
+        end
+    end
+    for i = count + 1, #badges.icons do
+        badges.icons[i]:Hide()
+    end
+    badges.count = count
+    badges:SetShown(count > 0)
 end
 
 -- Particles of a theme (leaves, snowflakes) drifting down over the window.
@@ -226,17 +266,23 @@ end)
 local function ApplyRewards()
     ShowModel(statue, Shows("statue"))
     statue.glow:SetShown(Shows("statue"))
-    -- The Hell Bovine takes the head's place, then C'Thun's portrait from the curse's tier (the
-    -- head model as his NPC, at the Bovine's size, LayoutText), so hiding the head hides them too.
-    local cthun = Shows("head") and Unlocked(EVENTS.curse.from)
-    local showBovine = not cthun and bovine.loaded and Shows("bovine") and not db.hidden.head
+    -- The portrait theme picked (PortraitTheme) takes the head's place: the Hell Bovine, or
+    -- C'Thun's portrait (the head model as his NPC, at the Bovine's size, LayoutText). Hiding the
+    -- head hides them too.
+    local theme = PortraitTheme()
+    local cthun = Shows("head") and theme == "cthun"
+    local showBovine = bovine.loaded and Shows("head") and theme == "bovine"
     bovine:SetShown(showBovine)
     local npc = cthun and EVENTS.curse.cthun.npc or nil
     if head.npc ~= npc then
         head.npc, head.zoom = npc, cthun and EVENTS.curse.cthun.zoom or 1
+        if head.SetCamDistanceScale then -- 1 is the client's default camera
+            head.camScale = cthun and EVENTS.curse.cthun.cam or 1
+        end
         ShowModel(head, false) -- shown again below with the new creature
     end
     ShowModel(head, Shows("head") and not showBovine)
+    badges.Sync()
     -- A balance other than the one seen last is a change: the bank line shows it for bank.show
     -- seconds, then is drawn again without it (unless a newer change came meanwhile).
     local bank, balance = SHOP.bank, SHOP.Balance()
@@ -280,9 +326,22 @@ local function LayoutText(width)
     if picture > 0 then
         margin = math.max(0, math.ceil((picture - virtualText:GetStringHeight()) / 2)) + 2
     end
+    -- The badges' row, if any, above the portrait and the line.
+    local row = 0
+    if badges.count > 0 then
+        local size = math.floor(LAYOUT.badgeSize * scale + 0.5)
+        for i, icon in ipairs(badges.icons) do
+            icon:SetSize(size, size)
+            icon:ClearAllPoints()
+            icon:SetPoint("TOPLEFT", badges, "TOPLEFT", (i - 1) * (size + 3), 0)
+        end
+        badges:ClearAllPoints()
+        badges:SetPoint("TOPLEFT", bottomText, "BOTTOMLEFT", 0, -4)
+        row = size + 2
+    end
     virtualText:ClearAllPoints()
-    virtualText:SetPoint("TOPLEFT", bottomText, "BOTTOMLEFT", indent, -4 - margin)
-    return 2 * margin
+    virtualText:SetPoint("TOPLEFT", bottomText, "BOTTOMLEFT", indent, -4 - row - margin)
+    return 2 * margin + row
 end
 
 -- Resize grip in the bottom right corner. While it is dragged the text follows the width, and
@@ -378,7 +437,10 @@ Refresh = function()
         PlaceCompanion() -- gives it its own place once the window has one
     end
     SHOP.DressCompanion()
-    ShowModel(companion, Shows("companion") and not frame.loading)
+    -- During a raid boss fight the companion shows even when hidden in the options: it blocks the
+    -- beams (the user's yes, 2026-12-10).
+    ShowModel(companion, (Shows("companion") or ns.raidBoss.fighting) and not frame.loading)
+    ns.raidBoss.Sync() -- the waiting button
     if not frame:IsShown() then
         return
     end
